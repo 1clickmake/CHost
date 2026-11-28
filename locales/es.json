@@ -435,5 +435,22 @@
   "uninstall_confirm_sub": "Los servicios dependientes pueden interrumpirse temporalmente.",
   "uninstall_started": ">>> Iniciando desinstalación del paquete [{name}]...",
   "uninstall_fail": "Error al solicitar la desinstalación.",
-  "pro_ai_select_ph": "-- Seleccionar sitio para diagnosticar --"
+  "pro_ai_select_ph": "-- Seleccionar sitio para diagnosticar --",
+  "pro_tab_diet": "🧹 Dieta de Disco",
+  "pro_diet_title": "🧹 Dieta Inteligente de Espacio",
+  "guide_pro_diet": "💡 Analiza y elimina cachés de compilación innecesarios, paquetes duplicados y archivos de prueba para reducir el uso del disco.",
+  "pro_diet_select_ph": "-- Seleccionar sitio --",
+  "pro_btn_diet_scan": "🔍 Analizar Espacio",
+  "pro_diet_scanning": "🔍 Analizando archivos y carpetas del sitio...",
+  "pro_diet_clean_already": "✨ No se encontraron archivos innecesarios. ¡El sitio ya está optimizado!",
+  "pro_diet_total": "Tamaño Total Actual",
+  "pro_diet_safe": "Seguro",
+  "pro_diet_optional": "Opcional",
+  "pro_diet_cleanable": "Recuperable",
+  "pro_btn_diet_run": "🚀 Ejecutar Dieta en 1 Clic",
+  "pro_diet_none_selected": "Selecciona al menos un elemento para eliminar.",
+  "pro_diet_confirm": "¿Deseas eliminar de forma segura los archivos y carpetas seleccionados?",
+  "pro_diet_done": "¡Dieta de Espacio Completada!",
+  "pro_diet_freed": "Espacio Liberado",
+  "pro_diet_after": "Nuevo Tamaño"
 }

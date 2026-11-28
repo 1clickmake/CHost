@@ -50,7 +50,46 @@ pub fn collect_site_diagnostics_logs(domain: &str, site_type: &str, app_svc: &st
     out
 }
 
+pub fn check_site_live_status(domain: &str, site_type: &str, proxy_port: i64, app_svc: &str) -> bool {
+    if !cfg!(unix) {
+        return false;
+    }
+    if site_type == "proxy" && proxy_port > 0 {
+        let active = Command::new("systemctl")
+            .args(["is-active", app_svc])
+            .output()
+            .map(|o| String::from_utf8_lossy(&o.stdout).trim() == "active")
+            .unwrap_or(false);
+        if !active {
+            return false;
+        }
+        if let Ok(addr) = format!("127.0.0.1:{}", proxy_port).parse() {
+            return std::net::TcpStream::connect_timeout(&addr, Duration::from_millis(800)).is_ok();
+        }
+        return false;
+    }
+    // Webserver site (PHP/static): check local HTTP response with Host header
+    if let Ok(o) = Command::new("curl")
+        .args([
+            "-s", "-o", "/dev/null", "-w", "%{http_code}", "--max-time", "2",
+            "-H", &format!("Host: {}", domain),
+            "http://127.0.0.1/"
+        ])
+        .output()
+    {
+        let code_str = String::from_utf8_lossy(&o.stdout).trim().to_string();
+        if let Ok(code) = code_str.parse::<u16>() {
+            return code > 0 && code < 500;
+        }
+    }
+    false
+}
+
 pub fn rule_diagnose(logs: &str, framework: &str, language: &str) -> Value {
+    rule_diagnose_with_status(logs, framework, language, false)
+}
+
+pub fn rule_diagnose_with_status(logs: &str, framework: &str, language: &str, is_currently_up: bool) -> Value {
     let low = logs.to_lowercase();
     let mut findings: Vec<Value> = Vec::new();
     let mut push = |code: &str, title: &str, cause: &str, fix: &str| {
@@ -58,20 +97,31 @@ pub fn rule_diagnose(logs: &str, framework: &str, language: &str) -> Value {
     };
 
     if low.contains("eaddrinuse") || low.contains("address already in use") {
-        push(
-            "PORT_CONFLICT",
-            "포트 충돌 (Address already in use)",
-            "동일한 포트를 다른 프로세스가 이미 점유하고 있어 앱이 시작되지 못했습니다.",
-            "앱 프로세스 탭에서 중복 실행 중인 앱을 중지하거나 사이트 설정에서 프록시 포트를 변경 후 재시작하세요.",
-        );
+        if !is_currently_up {
+            push(
+                "PORT_CONFLICT",
+                "포트 충돌 (Address already in use)",
+                "동일한 포트를 다른 프로세스가 이미 점유하고 있어 앱이 시작되지 못했습니다.",
+                "앱 프로세스 탭에서 중복 실행 중인 앱을 중지하거나 사이트 설정에서 프록시 포트를 변경 후 재시작하세요.",
+            );
+        }
     }
-    if low.contains("502 bad gateway") || low.contains("connect() failed") || low.contains("connection refused") && (low.contains("127.0.0.1") || low.contains("upstream")) {
-        push(
-            "UPSTREAM_DOWN",
-            "업스트림 앱 응답 없음 (502 Bad Gateway)",
-            "웹서버가 백엔드 앱 포트로 연결하지 못했습니다. 앱이 중지되었거나 시작 중 크래시했습니다.",
-            "앱 프로세스 탭에서 서비스 상태(active)와 포트를 확인하고 재시작하세요. 빌드 중이었다면 10~30초 후 다시 확인하세요.",
-        );
+    if low.contains("502 bad gateway") || low.contains("connect() failed") || (low.contains("connection refused") && (low.contains("127.0.0.1") || low.contains("upstream") || low.contains("backend"))) {
+        if !is_currently_up {
+            push(
+                "UPSTREAM_DOWN",
+                "업스트림 앱 응답 없음 (502 Bad Gateway)",
+                "웹서버가 백엔드 앱 포트로 연결하지 못했습니다. 앱이 중지되었거나 시작 중 크래시했습니다.",
+                "앱 프로세스 탭에서 서비스 상태(active)와 포트를 확인하고 재시작하세요. 빌드 중이었다면 10~30초 후 다시 확인하세요.",
+            );
+        } else {
+            push(
+                "PAST_502_RESOLVED",
+                "현재 사이트가 정상 가동 중입니다 (과거 502 기록 감지)",
+                "과거 빌드/초기화 시점의 일시적인 연결 실패 기록이 로그에 남아 있으나, 현재 백엔드 앱과 웹서버는 모두 정상 실행(Active) 중입니다.",
+                "현재 접속에 문제가 없다면 정상입니다. 오래된 에러 로그는 [저장 공간 및 로그] 탭에서 정리할 수 있습니다.",
+            );
+        }
     }
     if low.contains("sqlstate") || low.contains("access denied for user") || low.contains("password authentication failed") || low.contains("can't connect to local mysql") {
         push(
@@ -159,7 +209,20 @@ pub async fn ai_diagnose(
     language: &str,
     logs: &str,
 ) -> Value {
-    let mut base = rule_diagnose(logs, framework, language);
+    ai_diagnose_with_status(provider, api_key, model, domain, framework, language, logs, false).await
+}
+
+pub async fn ai_diagnose_with_status(
+    provider: &str,
+    api_key: &str,
+    model: &str,
+    domain: &str,
+    framework: &str,
+    language: &str,
+    logs: &str,
+    is_currently_up: bool,
+) -> Value {
+    let mut base = rule_diagnose_with_status(logs, framework, language, is_currently_up);
     if api_key.trim().is_empty() || provider == "builtin" {
         return base;
     }
@@ -525,6 +588,160 @@ pub async fn fetch_node_status(node: &NodeEntry) -> Value {
     })
 }
 
+// ───────────── Pro Site Storage Diet ─────────────
+
+fn dir_size_bytes(path: &Path) -> u64 {
+    let Ok(meta) = fs::symlink_metadata(path) else {
+        return 0;
+    };
+    if meta.file_type().is_symlink() {
+        return 0;
+    }
+    if meta.is_file() {
+        return meta.len();
+    }
+    if !meta.is_dir() {
+        return 0;
+    }
+    let mut total: u64 = 0;
+    if let Ok(entries) = fs::read_dir(path) {
+        for entry in entries.flatten() {
+            total = total.saturating_add(dir_size_bytes(&entry.path()));
+        }
+    }
+    total
+}
+
+pub fn format_bytes(bytes: u64) -> String {
+    const KB: f64 = 1024.0;
+    const MB: f64 = 1024.0 * 1024.0;
+    const GB: f64 = 1024.0 * 1024.0 * 1024.0;
+    let b = bytes as f64;
+    if b >= GB {
+        format!("{:.2} GB", b / GB)
+    } else if b >= MB {
+        format!("{:.1} MB", b / MB)
+    } else if b >= KB {
+        format!("{:.1} KB", b / KB)
+    } else {
+        format!("{} B", bytes)
+    }
+}
+
+struct DietCandidate {
+    rel_path: &'static str,
+    label: &'static str,
+    category: &'static str,
+    safety: &'static str,
+    default_checked: bool,
+}
+
+const DIET_CANDIDATES: &[DietCandidate] = &[
+    DietCandidate { rel_path: "target/release/build", label: "Rust 컴파일 중간 빌드 파일 (target/release/build)", category: "build_cache", safety: "safe", default_checked: true },
+    DietCandidate { rel_path: "target/release/deps", label: "Rust 컴파일 의존성 캐시 (target/release/deps)", category: "build_cache", safety: "safe", default_checked: true },
+    DietCandidate { rel_path: "target/release/incremental", label: "Rust 증분 빌드 캐시 (incremental)", category: "build_cache", safety: "safe", default_checked: true },
+    DietCandidate { rel_path: "target/release/.fingerprint", label: "Rust 빌드 지문 캐시 (.fingerprint)", category: "build_cache", safety: "safe", default_checked: true },
+    DietCandidate { rel_path: "target/release/examples", label: "Rust 빌드 예제 산출물 (examples)", category: "build_cache", safety: "safe", default_checked: true },
+    DietCandidate { rel_path: "target/debug", label: "Rust 디버그 빌드 캐시 (target/debug)", category: "build_cache", safety: "safe", default_checked: true },
+    DietCandidate { rel_path: "templates/_bundled", label: "프레임워크 초기 템플릿 원본 아카이브 (_bundled)", category: "bundle", safety: "safe", default_checked: true },
+    DietCandidate { rel_path: "modules/_bundled", label: "프레임워크 초기 모듈 원본 아카이브 (_bundled)", category: "bundle", safety: "safe", default_checked: true },
+    DietCandidate { rel_path: "plugins/_bundled", label: "프레임워크 초기 플러그인 원본 아카이브 (_bundled)", category: "bundle", safety: "safe", default_checked: true },
+    DietCandidate { rel_path: "tests", label: "자동화 테스트 코드 및 픽스처 (tests/)", category: "dev", safety: "safe", default_checked: true },
+    DietCandidate { rel_path: "docs", label: "내장 개발자 문서 (docs/)", category: "dev", safety: "safe", default_checked: true },
+    DietCandidate { rel_path: ".next/cache", label: "Next.js 빌드 캐시 (.next/cache)", category: "build_cache", safety: "safe", default_checked: true },
+    DietCandidate { rel_path: ".turbo", label: "Turborepo 캐시 (.turbo)", category: "build_cache", safety: "safe", default_checked: true },
+    DietCandidate { rel_path: "node_modules/.cache", label: "Node 모듈 캐시 (node_modules/.cache)", category: "build_cache", safety: "safe", default_checked: true },
+    DietCandidate { rel_path: ".vscode", label: "VSCode 에디터 설정 폴더 (.vscode)", category: "dev", safety: "safe", default_checked: true },
+    DietCandidate { rel_path: ".idea", label: "JetBrains IDE 설정 폴더 (.idea)", category: "dev", safety: "safe", default_checked: true },
+    DietCandidate { rel_path: ".git", label: "Git 커밋 히스토리 (.git/ · 삭제 시 Git 롤백 불가)", category: "vcs", safety: "optional", default_checked: false },
+    DietCandidate { rel_path: "storage/logs", label: "누적 프레임워크 로그 (storage/logs/)", category: "logs", safety: "optional", default_checked: false },
+];
+
+pub fn analyze_site_diet(root_path: &str) -> Value {
+    let root = Path::new(root_path);
+    let total_bytes = dir_size_bytes(root);
+    let mut items: Vec<Value> = Vec::new();
+    let mut cleanable_bytes: u64 = 0;
+
+    for c in DIET_CANDIDATES {
+        let target = root.join(c.rel_path);
+        if target.exists() {
+            let sz = dir_size_bytes(&target);
+            if sz > 0 {
+                if c.default_checked {
+                    cleanable_bytes = cleanable_bytes.saturating_add(sz);
+                }
+                items.push(json!({
+                    "rel_path": c.rel_path,
+                    "label": c.label,
+                    "category": c.category,
+                    "safety": c.safety,
+                    "checked": c.default_checked,
+                    "bytes": sz,
+                    "human": format_bytes(sz),
+                }));
+            }
+        }
+    }
+
+    items.sort_by(|a, b| {
+        let ba = a["bytes"].as_u64().unwrap_or(0);
+        let bb = b["bytes"].as_u64().unwrap_or(0);
+        bb.cmp(&ba)
+    });
+
+    json!({
+        "root_path": root_path,
+        "total_bytes": total_bytes,
+        "total_human": format_bytes(total_bytes),
+        "cleanable_bytes": cleanable_bytes,
+        "cleanable_human": format_bytes(cleanable_bytes),
+        "items": items
+    })
+}
+
+pub fn clean_site_diet(root_path: &str, rel_paths: &[String]) -> Result<Value, String> {
+    let root = Path::new(root_path);
+    if !root.exists() {
+        return Err("Site root path not found".to_string());
+    }
+    let allowed: std::collections::HashSet<&str> = DIET_CANDIDATES.iter().map(|c| c.rel_path).collect();
+    let mut freed_bytes: u64 = 0;
+    let mut cleaned_count: usize = 0;
+
+    for rp in rel_paths {
+        let trimmed = rp.trim();
+        if !allowed.contains(trimmed) || trimmed.contains("..") {
+            continue;
+        }
+        let target = root.join(trimmed);
+        if !target.exists() {
+            continue;
+        }
+        let sz = dir_size_bytes(&target);
+        if target.is_dir() {
+            if fs::remove_dir_all(&target).is_ok() {
+                freed_bytes = freed_bytes.saturating_add(sz);
+                cleaned_count += 1;
+            }
+        } else if target.is_file() {
+            if fs::remove_file(&target).is_ok() {
+                freed_bytes = freed_bytes.saturating_add(sz);
+                cleaned_count += 1;
+            }
+        }
+    }
+
+    let new_total = dir_size_bytes(root);
+    Ok(json!({
+        "freed_bytes": freed_bytes,
+        "freed_human": format_bytes(freed_bytes),
+        "new_total_bytes": new_total,
+        "new_total_human": format_bytes(new_total),
+        "cleaned_count": cleaned_count
+    }))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -565,5 +782,33 @@ mod tests {
         assert!(!valid_node_url("ftp://example.com"));
         let bad = RemoteBackupCfg { enabled: true, protocol: "ftp".into(), ..Default::default() };
         assert!(validate_remote_cfg(&bad).is_err());
+    }
+
+    #[test]
+    fn diagnose_live_status_and_diet() {
+        let d_up = rule_diagnose_with_status(
+            "connect() failed (111: Connection refused) while connecting to upstream",
+            "crust",
+            "rust",
+            true,
+        );
+        assert_eq!(d_up["findings"][0]["code"], "PAST_502_RESOLVED");
+
+        let tmp = std::env::temp_dir().join(format!("chost_diet_test_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&tmp);
+        fs::create_dir_all(tmp.join("target/release/build")).unwrap();
+        fs::write(tmp.join("target/release/build/dummy.rlib"), vec![0u8; 4096]).unwrap();
+        fs::create_dir_all(tmp.join("tests")).unwrap();
+        fs::write(tmp.join("tests/test.php"), b"<?php echo 1;").unwrap();
+
+        let analysis = analyze_site_diet(tmp.to_str().unwrap());
+        assert_eq!(analysis["items"].as_array().unwrap().len(), 2);
+
+        let cleaned = clean_site_diet(tmp.to_str().unwrap(), &["target/release/build".to_string()]).unwrap();
+        assert_eq!(cleaned["cleaned_count"], 1);
+        assert!(!tmp.join("target/release/build").exists());
+        assert!(tmp.join("tests").exists());
+
+        let _ = fs::remove_dir_all(&tmp);
     }
 }

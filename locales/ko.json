@@ -435,5 +435,22 @@
   "uninstall_confirm_sub": "패키지 삭제 중에는 일시적으로 서비스가 중단될 수 있습니다.",
   "uninstall_started": ">>> [{name}] 패키지 삭제 작업을 시작합니다...",
   "uninstall_fail": "삭제 요청에 실패했습니다.",
-  "pro_ai_select_ph": "-- 진단할 사이트 선택 --"
+  "pro_ai_select_ph": "-- 진단할 사이트 선택 --",
+  "pro_tab_diet": "🧹 용량 다이어트",
+  "pro_diet_title": "🧹 스마트 용량 다이어트",
+  "guide_pro_diet": "💡 불필요한 빌드 캐시, 프레임워크 초기 중복 백업본, 개발·테스트 파일 등을 진단하여 불필요한 파일 용량을 줄일 수 있습니다.",
+  "pro_diet_select_ph": "-- 다이어트할 사이트 선택 --",
+  "pro_btn_diet_scan": "🔍 디스크 거품 진단",
+  "pro_diet_scanning": "🔍 사이트 파일 및 폴더 용량을 정밀 진단하고 있습니다...",
+  "pro_diet_clean_already": "✨ 불필요한 빌드 캐시나 중복 아카이브가 없습니다. 이미 최적화된 상태입니다!",
+  "pro_diet_total": "현재 총 용량",
+  "pro_diet_safe": "안전",
+  "pro_diet_optional": "선택",
+  "pro_diet_cleanable": "권장 절감 가능",
+  "pro_btn_diet_run": "🚀 1클릭 용량 다이어트 실행",
+  "pro_diet_none_selected": "삭제할 항목을 하나 이상 선택해 주세요.",
+  "pro_diet_confirm": "선택한 불필요 파일·폴더를 안전하게 삭제하시겠습니까?",
+  "pro_diet_done": "용량 다이어트 완료!",
+  "pro_diet_freed": "확보된 디스크 용량",
+  "pro_diet_after": "정리 후 사이트 용량"
 }

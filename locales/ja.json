@@ -435,5 +435,22 @@
   "uninstall_confirm_sub": "パッケージの削除中、一時的にサービスが停止する場合があります。",
   "uninstall_started": ">>> [{name}] パッケージの削除を開始します...",
   "uninstall_fail": "削除リクエストに失敗しました。",
-  "pro_ai_select_ph": "-- 診断するサイトを選択 --"
+  "pro_ai_select_ph": "-- 診断するサイトを選択 --",
+  "pro_tab_diet": "🧹 容量ダイエット",
+  "pro_diet_title": "🧹 スマート容量ダイエット",
+  "guide_pro_diet": "💡 不要なビルドキャッシュ、フレームワークの初期重複アーカイブ、開発・テスト用ファイルを診断してディスク容量を削減できます。",
+  "pro_diet_select_ph": "-- サイトを選択 --",
+  "pro_btn_diet_scan": "🔍 ディスク容量診断",
+  "pro_diet_scanning": "🔍 サイト内のファイル・フォルダ容量を精密診断しています...",
+  "pro_diet_clean_already": "✨ 不要なキャッシュや重複ファイルはありません。すでに最適化されています！",
+  "pro_diet_total": "現在の総容量",
+  "pro_diet_safe": "安全",
+  "pro_diet_optional": "選択",
+  "pro_diet_cleanable": "削減可能容量",
+  "pro_btn_diet_run": "🚀 ワンクリック容量ダイエット実行",
+  "pro_diet_none_selected": "削除する項目を1つ以上選択してください。",
+  "pro_diet_confirm": "選択した不要ファイル・フォルダを安全に削除しますか？",
+  "pro_diet_done": "容量ダイエット完了！",
+  "pro_diet_freed": "解放された容量",
+  "pro_diet_after": "整理後のサイト容量"
 }

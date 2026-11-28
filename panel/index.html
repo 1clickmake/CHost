@@ -585,6 +585,7 @@
               <button class="conf-tab-btn" data-ptab="backup" onclick="switchProTab('backup')" data-i18n="pro_tab_backup">☁️ 원격 백업 (S3/WebDAV)</button>
               <button class="conf-tab-btn" data-ptab="ai" onclick="switchProTab('ai')" data-i18n="pro_tab_ai">🤖 AI 서버 닥터</button>
               <button class="conf-tab-btn" data-ptab="git" onclick="switchProTab('git')" data-i18n="pro_tab_git">↩️ Git 사이트 롤백 센터</button>
+              <button class="conf-tab-btn" data-ptab="diet" onclick="switchProTab('diet')" data-i18n="pro_tab_diet">🧹 용량 다이어트</button>
             </div>
           </div>
 
@@ -674,6 +675,19 @@
               <h3 style="margin-bottom:10px;font-size:15px" data-i18n="pro_git_center_title">↩️ Git 사이트 롤백 센터</h3>
               <div class="guide-sky" data-i18n="guide_pro_git_center">💡 Git 저장소에서 소스를 받아 설치된 모든 사이트의 현재 커밋 상태를 조회하고, 과거 정상 시점의 커밋으로 원클릭 롤백할 수 있습니다.</div>
               <div id="pro-git-sites-list" style="display:flex;flex-direction:column;gap:12px"></div>
+            </div>
+          </div>
+
+          <!-- Pro Pane 5: Site Storage Diet -->
+          <div id="pro-pane-diet" class="pro-pane hidden">
+            <div class="card">
+              <h3 style="margin-bottom:10px;font-size:15px" data-i18n="pro_diet_title">🧹 스마트 용량 다이어트</h3>
+              <div class="guide-sky" data-i18n="guide_pro_diet">💡 불필요한 빌드 캐시, 프레임워크 초기 중복 백업본, 개발·테스트 파일 등을 진단하여 불필요한 파일 용량을 줄일 수 있습니다.</div>
+              <div class="row" style="align-items:center;margin-bottom:12px">
+                <select id="pro-diet-site-sel" style="max-width:320px;min-width:220px"></select>
+                <button class="btn btn-primary btn-sm" onclick="runProDietAnalyze()" data-i18n="pro_btn_diet_scan">🔍 디스크 거품 진단</button>
+              </div>
+              <div id="pro-diet-results" class="hidden"></div>
             </div>
           </div>
         </section>
@@ -2360,6 +2374,7 @@ function switchProTab(tab) {
   if (tab === 'backup') loadRemoteBackup();
   if (tab === 'ai') { loadAiSettings(); loadProDiagSiteOptions(); }
   if (tab === 'git') loadProGitCenter();
+  if (tab === 'diet') loadProDietSiteOptions();
 }
 
 function loadProTab() {
@@ -2377,6 +2392,87 @@ async function loadProDiagSiteOptions() {
   }
   const ph = `<option value="" disabled selected>${escHtml(t('pro_ai_select_ph', '-- 진단할 사이트 선택 --'))}</option>`;
   sel.innerHTML = ph + sites.map(s => `<option value="${s.id}">${escHtml(s.domain)} (${s.site_type})</option>`).join('');
+}
+
+async function loadProDietSiteOptions() {
+  const r = await api('/api/sites');
+  const sel = document.getElementById('pro-diet-site-sel');
+  if (!r || !r.success || !sel) return;
+  const sites = r.sites || [];
+  if (!sites.length) {
+    sel.innerHTML = `<option value="">(${escHtml(t('no_sites', '등록된 사이트 없음'))})</option>`;
+    return;
+  }
+  const ph = `<option value="" disabled selected>${escHtml(t('pro_diet_select_ph', '-- 다이어트할 사이트 선택 --'))}</option>`;
+  sel.innerHTML = ph + sites.map(s => `<option value="${s.id}">${escHtml(s.domain)} (${s.site_type})</option>`).join('');
+}
+
+async function runProDietAnalyze() {
+  const sel = document.getElementById('pro-diet-site-sel');
+  const out = document.getElementById('pro-diet-results');
+  const id = parseInt(sel && sel.value, 10);
+  if (!id || !out) return;
+  out.classList.remove('hidden');
+  out.innerHTML = `<div style="color:var(--muted);font-size:13px">${escHtml(t('pro_diet_scanning', '🔍 사이트 파일 및 폴더 용량을 정밀 진단하고 있습니다...'))}</div>`;
+  const r = await api(`/api/sites/${id}/diet/analyze`, { method: 'POST', body: '{}' });
+  if (!r || !r.success) { out.textContent = (r && r.error) || 'Failed'; return; }
+  const a = r.analysis || {};
+  const items = a.items || [];
+  if (!items.length) {
+    out.innerHTML = `<div class="guide-sky" style="margin:0">${escHtml(t('pro_diet_clean_already', '✨ 불필요한 빌드 캐시나 중복 아카이브가 없습니다. 이미 최적화된 상태입니다!'))} (${escHtml(t('pro_diet_total', '현재 총 용량'))}: <strong>${escHtml(a.total_human || '0 B')}</strong>)</div>`;
+    return;
+  }
+  const rows = items.map((it, idx) => {
+    const badge = it.safety === 'safe'
+      ? `<span class="badge badge-ok" style="font-size:11px">${escHtml(t('pro_diet_safe', '안전'))}</span>`
+      : `<span class="badge" style="font-size:11px;background:rgba(251,191,36,.18);color:#fde68a;border:1px solid rgba(251,191,36,.35)">${escHtml(t('pro_diet_optional', '선택'))}</span>`;
+    return `
+      <label style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border:1px solid var(--border);border-radius:8px;background:rgba(255,255,255,.02);cursor:pointer">
+        <div style="display:flex;align-items:center;gap:10px;min-width:0">
+          <input type="checkbox" class="diet-item-chk" value="${escAttr(it.rel_path)}" ${it.checked ? 'checked' : ''} style="width:16px;height:16px;flex:0 0 auto" />
+          <div style="min-width:0">
+            <div style="font-size:13px;font-weight:600;display:flex;align-items:center;gap:6px;flex-wrap:wrap">${escHtml(it.label)} ${badge}</div>
+            <div style="font-size:11px;color:var(--muted);margin-top:2px"><code>${escHtml(it.rel_path)}</code></div>
+          </div>
+        </div>
+        <div style="font-weight:700;color:#7dd3fc;white-space:nowrap;font-size:13px">${escHtml(it.human)}</div>
+      </label>
+    `;
+  }).join('');
+  out.innerHTML = `
+    <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;padding:12px 14px;border-radius:8px;background:rgba(14,165,233,.08);border:1px solid rgba(56,189,248,.25);margin-bottom:12px">
+      <div style="font-size:13px">
+        ${escHtml(t('pro_diet_total', '현재 총 용량'))}: <strong>${escHtml(a.total_human)}</strong>
+        <span style="margin:0 8px;color:var(--muted)">|</span>
+        ${escHtml(t('pro_diet_cleanable', '권장 절감 가능'))}: <strong style="color:#6ee7b7">${escHtml(a.cleanable_human)}</strong>
+      </div>
+      <button class="btn btn-primary btn-sm" onclick="runProDietClean(${id})" data-i18n="pro_btn_diet_run">🚀 1클릭 용량 다이어트 실행</button>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:8px">${rows}</div>
+  `;
+}
+
+async function runProDietClean(siteId) {
+  const chks = Array.from(document.querySelectorAll('.diet-item-chk:checked'));
+  const items = chks.map(c => c.value);
+  if (!items.length) {
+    alert(t('pro_diet_none_selected', '삭제할 항목을 하나 이상 선택해 주세요.'));
+    return;
+  }
+  const out = document.getElementById('pro-diet-results');
+  if (!confirm(t('pro_diet_confirm', '선택한 불필요 파일·폴더를 안전하게 삭제하시겠습니까?'))) return;
+  const r = await api(`/api/sites/${siteId}/diet/clean`, { method: 'POST', body: JSON.stringify({ items }) });
+  if (!r || !r.success) {
+    alert((r && r.error) || 'Failed');
+    return;
+  }
+  const res = r.result || {};
+  out.innerHTML = `
+    <div class="guide-sky" style="margin:0;border-color:rgba(16,185,129,.4);background:rgba(16,185,129,.1);color:#a7f3d0">
+      🎉 <strong>${escHtml(t('pro_diet_done', '용량 다이어트 완료!'))}</strong><br/>
+      ${escHtml(t('pro_diet_freed', '확보된 디스크 용량'))}: <strong>${escHtml(res.freed_human)}</strong> (${res.cleaned_count}개 항목 정리) · ${escHtml(t('pro_diet_after', '정리 후 사이트 용량'))}: <strong>${escHtml(res.new_total_human)}</strong>
+    </div>
+  `;
 }
 
 async function runProSiteDiagnose() {

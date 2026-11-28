@@ -3289,13 +3289,15 @@ async fn handle_site_diagnose(
     let domain = site.domain.clone();
     let stype = site.site_type.clone();
     let root = site.root_path.clone();
+    let pport = site.proxy_port;
     let svc = app_service_name(&domain);
-    let (logs, fw, lang) = tokio::task::spawn_blocking(move || {
+    let (logs, fw, lang, is_up) = tokio::task::spawn_blocking(move || {
+        let is_up = pro::check_site_live_status(&domain, &stype, pport, &svc);
         let logs = pro::collect_site_diagnostics_logs(&domain, &stype, &svc);
         let det = engine::detect_project(FsPath::new(&root));
         let fw = det["framework"].as_str().unwrap_or("blank").to_string();
         let lang = det["language"].as_str().unwrap_or("static").to_string();
-        (logs, fw, lang)
+        (logs, fw, lang, is_up)
     })
     .await
     .unwrap_or_default();
@@ -3303,9 +3305,63 @@ async fn handle_site_diagnose(
     let provider = state.db.get_setting("ai_provider", "builtin");
     let api_key = state.db.get_setting("ai_api_key", "");
     let model = state.db.get_setting("ai_model", "");
-    let diag = pro::ai_diagnose(&provider, &api_key, &model, &site.domain, &fw, &lang, &logs).await;
+    let diag = pro::ai_diagnose_with_status(&provider, &api_key, &model, &site.domain, &fw, &lang, &logs, is_up).await;
     state.db.log_audit("admin", "AI_DIAGNOSE", &site.domain, diag["mode"].as_str().unwrap_or("builtin"));
     Json(json!({ "success": true, "diagnosis": diag })).into_response()
+}
+
+#[derive(Deserialize)]
+struct SiteDietCleanReq {
+    items: Vec<String>,
+}
+
+async fn handle_site_diet_analyze(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+) -> Response {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    let Ok(Some(site)) = state.db.get_site(id) else {
+        return (StatusCode::NOT_FOUND, Json(json!({ "success": false }))).into_response();
+    };
+    let root = site.root_path.clone();
+    let res = tokio::task::spawn_blocking(move || pro::analyze_site_diet(&root))
+        .await
+        .unwrap_or_else(|_| json!({ "items": [], "total_human": "0 B", "cleanable_human": "0 B" }));
+    Json(json!({ "success": true, "domain": site.domain, "analysis": res })).into_response()
+}
+
+async fn handle_site_diet_clean(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+    Json(req): Json<SiteDietCleanReq>,
+) -> Response {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    let Ok(Some(site)) = state.db.get_site(id) else {
+        return (StatusCode::NOT_FOUND, Json(json!({ "success": false }))).into_response();
+    };
+    let root = site.root_path.clone();
+    let items = req.items.clone();
+    let res = tokio::task::spawn_blocking(move || pro::clean_site_diet(&root, &items))
+        .await
+        .unwrap_or_else(|e| Err(e.to_string()));
+    match res {
+        Ok(v) => {
+            state.db.log_audit(
+                "admin",
+                "PRO_SITE_DIET",
+                &site.domain,
+                &format!("Freed {} ({} items)", v["freed_human"].as_str().unwrap_or("0 B"), v["cleaned_count"]),
+            );
+            Json(json!({ "success": true, "result": v })).into_response()
+        }
+        Err(e) => (StatusCode::BAD_REQUEST, Json(json!({ "success": false, "error": e }))).into_response(),
+    }
 }
 
 async fn handle_ai_settings_get(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Response {
@@ -5380,6 +5436,8 @@ async fn main() {
     .route("/api/sites/{id}/git/update", post(handle_site_git_update))
     .route("/api/sites/{id}/git/rollback", post(handle_site_git_rollback))
     .route("/api/sites/{id}/diagnose", post(handle_site_diagnose))
+    .route("/api/sites/{id}/diet/analyze", post(handle_site_diet_analyze))
+    .route("/api/sites/{id}/diet/clean", post(handle_site_diet_clean))
     .route("/api/pro/ai/settings", get(handle_ai_settings_get).post(handle_ai_settings_save))
     .route("/api/pro/remote-backup", get(handle_remote_backup_get).post(handle_remote_backup_save))
     .route("/api/pro/remote-backup/test", post(handle_remote_backup_test))

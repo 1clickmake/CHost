@@ -435,5 +435,22 @@
   "uninstall_confirm_sub": "Services depending on this package may be temporarily interrupted.",
   "uninstall_started": ">>> [{name}] package uninstallation started...",
   "uninstall_fail": "Failed to request uninstallation.",
-  "pro_ai_select_ph": "-- Select Site to Diagnose --"
+  "pro_ai_select_ph": "-- Select Site to Diagnose --",
+  "pro_tab_diet": "🧹 Storage Diet",
+  "pro_diet_title": "🧹 Smart Site Storage Diet",
+  "guide_pro_diet": "💡 Analyze and safely remove unnecessary build caches, duplicate framework bundles, and dev/test files to reduce disk usage.",
+  "pro_diet_select_ph": "-- Select site to analyze --",
+  "pro_btn_diet_scan": "🔍 Scan Disk Bloat",
+  "pro_diet_scanning": "🔍 Analyzing site files and directories...",
+  "pro_diet_clean_already": "✨ No unnecessary build cache or duplicate bundles found. Already optimized!",
+  "pro_diet_total": "Current Total Size",
+  "pro_diet_safe": "Safe",
+  "pro_diet_optional": "Optional",
+  "pro_diet_cleanable": "Reclaimable",
+  "pro_btn_diet_run": "🚀 1-Click Storage Diet",
+  "pro_diet_none_selected": "Please select at least one item to remove.",
+  "pro_diet_confirm": "Are you sure you want to safely remove the selected files/folders?",
+  "pro_diet_done": "Storage Diet Completed!",
+  "pro_diet_freed": "Disk Space Freed",
+  "pro_diet_after": "New Site Size"
 }

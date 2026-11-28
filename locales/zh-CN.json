@@ -435,5 +435,22 @@
   "uninstall_confirm_sub": "卸载过程中相关服务可能会短暂中断。",
   "uninstall_started": ">>> 开始卸载 [{name}] 软件包...",
   "uninstall_fail": "卸载请求失败。",
-  "pro_ai_select_ph": "-- 选择要诊断的网站 --"
+  "pro_ai_select_ph": "-- 选择要诊断的网站 --",
+  "pro_tab_diet": "🧹 空间瘦身",
+  "pro_diet_title": "🧹 智能站点空间瘦身",
+  "guide_pro_diet": "💡 智能分析并安全清理不必要的构建缓存、框架初始重复包及开发测试文件，大幅减少磁盘占用。",
+  "pro_diet_select_ph": "-- 请选择站点 --",
+  "pro_btn_diet_scan": "🔍 诊断空间占用",
+  "pro_diet_scanning": "🔍 正在精确扫描站点文件与目录占用...",
+  "pro_diet_clean_already": "✨ 未发现多余的缓存或重复文件，当前已处于最优状态！",
+  "pro_diet_total": "当前总占用",
+  "pro_diet_safe": "安全",
+  "pro_diet_optional": "可选",
+  "pro_diet_cleanable": "建议可释放",
+  "pro_btn_diet_run": "🚀 一键空间瘦身",
+  "pro_diet_none_selected": "请至少选择一项要清理的项目。",
+  "pro_diet_confirm": "确定要安全删除选中的冗余文件/目录吗？",
+  "pro_diet_done": "空间瘦身完成！",
+  "pro_diet_freed": "已释放磁盘空间",
+  "pro_diet_after": "清理后站点大小"
 }
