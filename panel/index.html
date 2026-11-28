@@ -1459,11 +1459,39 @@ function toggleInlinePw(btn) {
   code.textContent = show ? wrap.dataset.pw : '••••••••••';
   btn.innerHTML = show ? '<i class="bi bi-eye-slash"></i>' : '<i class="bi bi-eye"></i>';
 }
-function copyInlinePw(btn) {
+function copyTextToClipboard(text) {
+  if (navigator.clipboard && window.isSecureContext) {
+    return navigator.clipboard.writeText(text).catch(() => fallbackCopyText(text));
+  }
+  return fallbackCopyText(text);
+}
+function fallbackCopyText(text) {
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.left = '-9999px';
+    ta.style.top = '0';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.focus();
+    ta.select();
+    document.execCommand('copy');
+    document.body.removeChild(ta);
+    return Promise.resolve();
+  } catch (err) {
+    return Promise.reject(err);
+  }
+}
+async function copyInlinePw(btn) {
   const wrap = btn.closest('.pw-cell');
   if (!wrap || !wrap.dataset.pw) return;
-  navigator.clipboard.writeText(wrap.dataset.pw);
-  btn.innerHTML = '<i class="bi bi-check2" style="color:#6ee7b7"></i>';
+  try {
+    await copyTextToClipboard(wrap.dataset.pw);
+    btn.innerHTML = '<i class="bi bi-check2" style="color:#6ee7b7"></i>';
+  } catch (e) {
+    console.error('Clipboard copy failed:', e);
+  }
   setTimeout(() => { btn.innerHTML = '<i class="bi bi-clipboard"></i>'; }, 1200);
 }
 async function loadSites() {
@@ -1622,15 +1650,19 @@ function togglePwEye(elId, btn) {
   el.type = show ? 'text' : 'password';
   if (btn) btn.innerHTML = show ? '<i class="bi bi-eye-slash"></i>' : '<i class="bi bi-eye"></i>';
 }
-function copyVal(elId, btn) {
+async function copyVal(elId, btn) {
   const el = document.getElementById(elId);
   if (!el || !el.value) return;
-  navigator.clipboard.writeText(el.value);
-  if (btn) {
-    const span = btn.querySelector('span');
-    const orig = span ? span.textContent : '';
-    if (span) span.textContent = t('btn_copied', '복사됨!');
-    setTimeout(() => { if (span) span.textContent = orig; }, 1200);
+  try {
+    await copyTextToClipboard(el.value);
+    if (btn) {
+      const span = btn.querySelector('span');
+      const orig = span ? span.textContent : '';
+      if (span) span.textContent = t('btn_copied', '복사됨!');
+      setTimeout(() => { if (span) span.textContent = orig; }, 1200);
+    }
+  } catch (e) {
+    console.error('Clipboard copy failed:', e);
   }
 }
 async function saveSiteInfoCreds() {
