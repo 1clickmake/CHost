@@ -3709,6 +3709,23 @@ async fn handle_switch_site_php(
         return unauthorized();
     }
     let ver = req.php_version.trim();
+    if cfg!(unix) {
+        let sock = format!("/run/php/php{}-fpm.sock", ver);
+        let bin = format!("/usr/bin/php{}", ver);
+        let svc_active = Command::new("systemctl")
+            .args(["is-active", &format!("php{}-fpm", ver)])
+            .output()
+            .map(|o| String::from_utf8_lossy(&o.stdout).trim() == "active")
+            .unwrap_or(false);
+        if !FsPath::new(&sock).exists() && !svc_active {
+            let err_msg = if FsPath::new(&bin).exists() {
+                format!("PHP {} FPM 서비스가 실행 중이 아닙니다. [런타임 스토어]에서 상태를 확인해 주세요.", ver)
+            } else {
+                format!("PHP {} 버전이 서버에 설치되어 있지 않습니다. [런타임 스토어]에서 먼저 설치해 주세요.", ver)
+            };
+            return (StatusCode::BAD_REQUEST, Json(json!({ "success": false, "error": err_msg }))).into_response();
+        }
+    }
     if let Ok(Some(site)) = state.db.get_site(id) {
         if cfg!(unix) {
             let ws = detect_active_webserver();

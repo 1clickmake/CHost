@@ -1823,7 +1823,18 @@ async function openSiteConfModal(id, tab) {
   document.getElementById('sc-php-sel').value = s.php_version || '8.3';
   document.getElementById('sc-php-wrap').classList.toggle('hidden', s.site_type !== 'php');
   document.getElementById('sc-ini-box').classList.toggle('hidden', s.site_type !== 'php');
-  if (s.site_type === 'php') loadPhpIni(s.php_version || '8.3');
+  if (s.site_type === 'php') {
+    loadPhpIni(s.php_version || '8.3');
+    api('/api/php/versions').then(pv => {
+      if (!pv || !pv.success) return;
+      const sel = document.getElementById('sc-php-sel');
+      const cur = s.php_version || '8.3';
+      sel.innerHTML = pv.versions.map(v => {
+        const tag = v.installed ? t('rt_installed', '설치됨') : t('rt_not_installed', '미설치');
+        return `<option value="${escAttr(v.version)}" ${v.version === cur ? 'selected' : ''}>PHP ${escHtml(v.version)} (${escHtml(tag)})</option>`;
+      }).join('');
+    });
+  }
   document.getElementById('sc-ssl-status').textContent = s.ssl_enabled
     ? `${t('sc_ssl_on', 'HTTPS 활성')} (${r.ssl_expiry || 'Let\'s Encrypt'})`
     : t('sc_ssl_off', '미발급 (HTTP)');
