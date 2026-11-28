@@ -50,19 +50,11 @@ pub fn collect_site_diagnostics_logs(domain: &str, site_type: &str, app_svc: &st
     out
 }
 
-pub fn check_site_live_status(domain: &str, site_type: &str, proxy_port: i64, app_svc: &str) -> bool {
+pub fn check_site_live_status(domain: &str, site_type: &str, proxy_port: i64, _app_svc: &str) -> bool {
     if !cfg!(unix) {
         return false;
     }
     if site_type == "proxy" && proxy_port > 0 {
-        let active = Command::new("systemctl")
-            .args(["is-active", app_svc])
-            .output()
-            .map(|o| String::from_utf8_lossy(&o.stdout).trim() == "active")
-            .unwrap_or(false);
-        if !active {
-            return false;
-        }
         if let Ok(addr) = format!("127.0.0.1:{}", proxy_port).parse() {
             return std::net::TcpStream::connect_timeout(&addr, Duration::from_millis(800)).is_ok();
         }
