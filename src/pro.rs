@@ -131,7 +131,17 @@ pub fn rule_diagnose_with_status(logs: &str, framework: &str, language: &str, is
             "파일 관리자 또는 웹 터미널에서 storage / data / uploads 폴더 소유권(chown -R www-data:www-data)과 권한(755/775)을 확인하세요.",
         );
     }
-    if low.contains("enoent") || low.contains("no such file or directory") || low.contains("could not open input file") {
+    if low.contains("-fpm.sock") && (low.contains("no such file or directory") || low.contains("connection refused")) {
+        if !is_currently_up {
+            push(
+                "PHP_FPM_SOCK_MISSING",
+                "PHP-FPM 소켓 연결 실패 (502 Bad Gateway)",
+                "웹서버가 연결하려는 PHP 버전의 FPM 소켓(-fpm.sock)을 찾을 수 없습니다. 해당 PHP 버전이 설치되지 않았거나 FPM 서비스가 중지된 상태입니다.",
+                "런타임 스토어에서 해당 PHP 버전을 설치하거나, 사이트 설정(Conf)에서 현재 설치·구동 중인 PHP 버전(예: 8.3)으로 변경하세요.",
+            );
+        }
+    }
+    if !low.contains("-fpm.sock") && (low.contains("enoent") || low.contains("no such file or directory") || low.contains("could not open input file")) {
         push(
             "MISSING_FILE",
             "필수 파일 또는 빌드 산출물 누락",
