@@ -429,5 +429,11 @@
   "pro_btn_run_diag": "🤖 Ejecutar Diagnóstico",
   "pro_git_center_title": "↩️ Centro de Reversión Git",
   "guide_pro_git_center": "💡 Consulta el historial de commits de los sitios Git y revierte a cualquier commit anterior con un clic.",
-  "pro_git_empty": "No hay sitios instalados mediante Git."
+  "pro_git_empty": "No hay sitios instalados mediante Git.",
+  "btn_uninstall": "Desinstalar",
+  "uninstall_confirm": "¿Está seguro de que desea desinstalar [{name}] del servidor?",
+  "uninstall_confirm_sub": "Los servicios dependientes pueden interrumpirse temporalmente.",
+  "uninstall_started": ">>> Iniciando desinstalación del paquete [{name}]...",
+  "uninstall_fail": "Error al solicitar la desinstalación.",
+  "pro_ai_select_ph": "-- Seleccionar sitio para diagnosticar --"
 }

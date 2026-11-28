@@ -429,5 +429,11 @@
   "pro_btn_run_diag": "🤖 原因診断を実行",
   "pro_git_center_title": "↩️ Git サイトロールバックセンター",
   "guide_pro_git_center": "💡 Gitからインストールされた全サイトのコミット履歴を確認し、過去の正常コミットへワンクリックでロールバックできます。",
-  "pro_git_empty": "Gitからインストールされたサイトはありません。"
+  "pro_git_empty": "Gitからインストールされたサイトはありません。",
+  "btn_uninstall": "削除",
+  "uninstall_confirm": "本当に [{name}] パッケージをサーバーから削除しますか？",
+  "uninstall_confirm_sub": "パッケージの削除中、一時的にサービスが停止する場合があります。",
+  "uninstall_started": ">>> [{name}] パッケージの削除を開始します...",
+  "uninstall_fail": "削除リクエストに失敗しました。",
+  "pro_ai_select_ph": "-- 診断するサイトを選択 --"
 }

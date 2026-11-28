@@ -429,5 +429,11 @@
   "pro_btn_run_diag": "🤖 Run Diagnosis",
   "pro_git_center_title": "↩️ Git Site Rollback Center",
   "guide_pro_git_center": "💡 Inspect commit timelines of all Git-installed sites and rollback to any previous commit with one click.",
-  "pro_git_empty": "No sites installed via Git."
+  "pro_git_empty": "No sites installed via Git.",
+  "btn_uninstall": "Uninstall",
+  "uninstall_confirm": "Are you sure you want to uninstall [{name}] from the server?",
+  "uninstall_confirm_sub": "Services depending on this package may be temporarily interrupted.",
+  "uninstall_started": ">>> [{name}] package uninstallation started...",
+  "uninstall_fail": "Failed to request uninstallation.",
+  "pro_ai_select_ph": "-- Select Site to Diagnose --"
 }

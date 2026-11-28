@@ -429,5 +429,11 @@
   "pro_btn_run_diag": "🤖 执行故障诊断",
   "pro_git_center_title": "↩️ Git 站点回滚中心",
   "guide_pro_git_center": "💡 查看所有通过Git部署站点的提交历史，一键安全回滚到指定历史版本。",
-  "pro_git_empty": "暂无通过Git安装的站点。"
+  "pro_git_empty": "暂无通过Git安装的站点。",
+  "btn_uninstall": "卸载",
+  "uninstall_confirm": "确定要从服务器中卸载 [{name}] 软件包吗？",
+  "uninstall_confirm_sub": "卸载过程中相关服务可能会短暂中断。",
+  "uninstall_started": ">>> 开始卸载 [{name}] 软件包...",
+  "uninstall_fail": "卸载请求失败。",
+  "pro_ai_select_ph": "-- 选择要诊断的网站 --"
 }

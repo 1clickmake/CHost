@@ -95,6 +95,12 @@ struct InstallRuntimesReq {
 }
 
 #[derive(Debug, Deserialize)]
+struct UninstallRuntimeReq {
+    id: String,
+    force: Option<bool>,
+}
+
+#[derive(Debug, Deserialize)]
 struct CreateSiteReq {
     domain: String,
     site_type: String,
@@ -3967,6 +3973,149 @@ async fn handle_runtimes_install(
     Json(json!({ "success": true, "started": true })).into_response()
 }
 
+
+async fn handle_runtimes_uninstall(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Json(req): Json<UninstallRuntimeReq>,
+) -> Response {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    let target = req.id.trim();
+    if target.is_empty() {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "success": false, "error": "삭제할 패키지 ID가 올바르지 않습니다." })),
+        )
+            .into_response();
+    }
+
+    if state.install_running.swap(true, Ordering::SeqCst) {
+        return (
+            StatusCode::CONFLICT,
+            Json(json!({ "success": false, "error": "이미 다른 패키지 설치 또는 삭제 작업이 진행 중입니다." })),
+        )
+            .into_response();
+    }
+
+    // Dependency check for PHP
+    if target.starts_with("php") {
+        let ver = target.trim_start_matches("php");
+        if let Ok(sites) = state.db.list_sites() {
+            let in_use: Vec<String> = sites
+                .into_iter()
+                .filter(|s| s.site_type == "php" && (s.php_version == ver || s.php_version == target))
+                .map(|s| s.domain)
+                .collect();
+            if !in_use.is_empty() && !req.force.unwrap_or(false) {
+                state.install_running.store(false, Ordering::SeqCst);
+                return (
+                    StatusCode::BAD_REQUEST,
+                    Json(json!({
+                        "success": false,
+                        "error": format!(
+                            "현재 등록된 사이트 [{}]에서 {}을(를) 사용 중입니다. 사이트 설정에서 PHP 버전을 먼저 변경해 주세요.",
+                            in_use.join(", "),
+                            target
+                        )
+                    })),
+                )
+                    .into_response();
+            }
+        }
+    }
+
+    // Dependency check for Web Server
+    let nginx_act = service_is_active("nginx");
+    let apache_act = service_is_active("apache2");
+    if (target == "nginx" && nginx_act && !apache_act) || (target == "apache2" && apache_act && !nginx_act) {
+        if !req.force.unwrap_or(false) {
+            state.install_running.store(false, Ordering::SeqCst);
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(json!({
+                    "success": false,
+                    "error": "현재 유일하게 동작 중인 웹서버입니다. 삭제 전 대체 웹서버를 먼저 가동하거나 강제 확인이 필요합니다."
+                })),
+            )
+                .into_response();
+        }
+    }
+
+    let log_path = state.data_dir.join("install.log");
+    let _ = fs::write(
+        &log_path,
+        format!(
+            "=== CHost Runtime Uninstaller Started ({}) ===\nTarget: {}\n\n",
+            Utc::now().format("%Y-%m-%d %H:%M:%S"),
+            target
+        ),
+    );
+    state.db.log_audit("admin", "RUNTIME_UNINSTALL", "runtimes", target);
+
+    let st = state.clone();
+    let pkg_id = target.to_string();
+    tokio::task::spawn_blocking(move || {
+        use std::io::Write;
+        let append = |msg: &str| {
+            if let Ok(mut f) = fs::OpenOptions::new().create(true).append(true).open(&log_path) {
+                let _ = writeln!(f, "{}", msg);
+            }
+        };
+
+        if cfg!(unix) {
+            let run_step = |label: &str, cmd: &str| {
+                append(&format!("\n>>> [{}] 패키지 삭제 중...", label));
+                match Command::new("bash").args(["-c", cmd]).output() {
+                    Ok(o) => {
+                        let out = String::from_utf8_lossy(&o.stdout);
+                        let err = String::from_utf8_lossy(&o.stderr);
+                        let tail_out: Vec<&str> = out.lines().rev().take(10).collect();
+                        for l in tail_out.into_iter().rev() {
+                            append(l);
+                        }
+                        if !o.status.success() {
+                            let tail_err: Vec<&str> = err.lines().rev().take(10).collect();
+                            for l in tail_err.into_iter().rev() {
+                                append(&format!("[ERR] {}", l));
+                            }
+                            append(&format!(">>> [{}] 실패 (code: {:?})", label, o.status.code()));
+                        } else {
+                            append(&format!(">>> [{}] 삭제 완료!", label));
+                        }
+                    }
+                    Err(e) => append(&format!(">>> [{}] 실행 오류: {}", label, e)),
+                }
+            };
+
+            match pkg_id.as_str() {
+                "nginx" => run_step("Nginx", "systemctl stop nginx 2>/dev/null || true; DEBIAN_FRONTEND=noninteractive apt-get remove -y nginx nginx-common nginx-core && apt-get autoremove -y"),
+                "apache2" => run_step("Apache2", "systemctl stop apache2 2>/dev/null || true; DEBIAN_FRONTEND=noninteractive apt-get remove -y apache2 apache2-bin && apt-get autoremove -y"),
+                "mariadb" => run_step("MariaDB", "systemctl stop mariadb 2>/dev/null || true; DEBIAN_FRONTEND=noninteractive apt-get remove -y mariadb-server mariadb-client && apt-get autoremove -y"),
+                "postgresql" => run_step("PostgreSQL", "systemctl stop postgresql 2>/dev/null || true; DEBIAN_FRONTEND=noninteractive apt-get remove -y postgresql && apt-get autoremove -y"),
+                "certbot" => run_step("Certbot", "DEBIAN_FRONTEND=noninteractive apt-get remove -y certbot python3-certbot-nginx python3-certbot-apache && apt-get autoremove -y"),
+                "php8.4" => run_step("PHP 8.4", "systemctl stop php8.4-fpm 2>/dev/null || true; DEBIAN_FRONTEND=noninteractive apt-get remove -y php8.4-fpm php8.4-mysql php8.4-mbstring php8.4-xml php8.4-curl php8.4-zip php8.4-gd && apt-get autoremove -y"),
+                "php8.3" => run_step("PHP 8.3", "systemctl stop php8.3-fpm 2>/dev/null || true; DEBIAN_FRONTEND=noninteractive apt-get remove -y php8.3-fpm php8.3-mysql php8.3-mbstring php8.3-xml php8.3-curl php8.3-zip php8.3-gd && apt-get autoremove -y"),
+                "php8.2" => run_step("PHP 8.2", "systemctl stop php8.2-fpm 2>/dev/null || true; DEBIAN_FRONTEND=noninteractive apt-get remove -y php8.2-fpm php8.2-mysql php8.2-mbstring php8.2-xml php8.2-curl php8.2-zip php8.2-gd && apt-get autoremove -y"),
+                "php8.1" => run_step("PHP 8.1", "systemctl stop php8.1-fpm 2>/dev/null || true; DEBIAN_FRONTEND=noninteractive apt-get remove -y php8.1-fpm php8.1-mysql php8.1-mbstring php8.1-xml php8.1-curl php8.1-zip php8.1-gd && apt-get autoremove -y"),
+                "php7.4" => run_step("PHP 7.4", "systemctl stop php7.4-fpm 2>/dev/null || true; DEBIAN_FRONTEND=noninteractive apt-get remove -y php7.4-fpm php7.4-mysql php7.4-mbstring php7.4-xml php7.4-curl php7.4-zip php7.4-gd && apt-get autoremove -y"),
+                "python3" => run_step("Python 3 Modules", "DEBIAN_FRONTEND=noninteractive apt-get remove -y python3-pip python3-venv && apt-get autoremove -y"),
+                "node" => run_step("Node.js", "DEBIAN_FRONTEND=noninteractive apt-get remove -y nodejs && rm -f /etc/apt/sources.list.d/nodesource.list && apt-get autoremove -y"),
+                "rust" => run_step("Rust", "rustup self uninstall -y 2>/dev/null || rm -rf /root/.cargo /root/.rustup"),
+                "java" => run_step("OpenJDK 21", "DEBIAN_FRONTEND=noninteractive apt-get remove -y openjdk-21-jdk openjdk-21-jre-headless && apt-get autoremove -y"),
+                _ => append(&format!(">>> 알 수 없는 패키지 ID: {}", pkg_id)),
+            }
+            append("\n=== 패키지 삭제 작업이 종료되었습니다 ===");
+        } else {
+            append("Non-Unix environment: simulated uninstall complete.");
+        }
+        st.install_running.store(false, Ordering::SeqCst);
+    });
+
+    Json(json!({ "success": true, "started": true })).into_response()
+}
+
 async fn handle_php_versions(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Response {
     if !is_authed(&state, &headers) {
         return unauthorized();
@@ -5177,6 +5326,7 @@ async fn main() {
         .route("/api/system/stats", get(handle_system_stats))
         .route("/api/runtimes/status", get(handle_runtimes_status))
         .route("/api/runtimes/install", post(handle_runtimes_install))
+            .route("/api/runtimes/uninstall", post(handle_runtimes_uninstall))
         .route("/api/runtimes/log", get(handle_runtimes_log))
         .route("/api/runtimes/skip-setup", post(handle_runtimes_skip_setup))
         .route("/api/sites", get(handle_list_sites).post(handle_create_site))

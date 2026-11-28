@@ -429,5 +429,11 @@
   "pro_btn_run_diag": "🤖 원인 진단 실행",
   "pro_git_center_title": "↩️ Git 사이트 롤백 센터",
   "guide_pro_git_center": "💡 Git 저장소에서 소스를 받아 설치된 모든 사이트의 현재 커밋 상태를 조회하고, 과거 정상 시점의 커밋으로 원클릭 롤백할 수 있습니다.",
-  "pro_git_empty": "Git 주소로 설치된 사이트가 없습니다."
+  "pro_git_empty": "Git 주소로 설치된 사이트가 없습니다.",
+  "btn_uninstall": "삭제",
+  "uninstall_confirm": "정말로 [{name}] 패키지를 서버에서 삭제하시겠습니까?",
+  "uninstall_confirm_sub": "패키지 삭제 중에는 일시적으로 서비스가 중단될 수 있습니다.",
+  "uninstall_started": ">>> [{name}] 패키지 삭제 작업을 시작합니다...",
+  "uninstall_fail": "삭제 요청에 실패했습니다.",
+  "pro_ai_select_ph": "-- 진단할 사이트 선택 --"
 }

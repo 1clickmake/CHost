@@ -661,7 +661,7 @@
               <h3 style="margin-bottom:10px;font-size:15px" data-i18n="pro_ai_quick_title">🩺 등록된 사이트 빠른 에러 진단</h3>
               <div class="guide-sky" data-i18n="guide_pro_ai_quick">💡 진단하고 싶은 사이트를 선택하고 [원인 진단 실행]을 누르면, 웹서버 에러 로그와 systemd 저널을 수집해 즉시 문제 원인과 해결책을 분석합니다.</div>
               <div class="row" style="margin-bottom:8px">
-                <select id="pro-diag-site-sel" class="compact" style="max-width:240px"></select>
+                <select id="pro-diag-site-sel" class="compact" style="min-width:220px;max-width:320px"></select>
                 <button class="btn btn-primary btn-sm" onclick="runProSiteDiagnose()" data-i18n="pro_btn_run_diag">🤖 원인 진단 실행</button>
               </div>
               <div id="pro-diag-out" class="hidden" style="margin-top:10px;padding:12px;border:1px solid rgba(56,189,248,.35);border-radius:8px;background:rgba(14,165,233,.08);font-size:12px;line-height:1.6"></div>
@@ -1193,6 +1193,9 @@ async function createUnifiedSite() {
       btn.innerHTML = origHtml;
     }
   }
+}
+function escHtml(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 function escHtmlDetect(x) {
   return String(x == null ? '' : x).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -2340,7 +2343,8 @@ async function loadProDiagSiteOptions() {
     sel.innerHTML = `<option value="">(${escHtml(t('no_sites', '등록된 사이트 없음'))})</option>`;
     return;
   }
-  sel.innerHTML = sites.map(s => `<option value="${s.id}">${escHtml(s.domain)} (${s.site_type})</option>`).join('');
+  const ph = `<option value="" disabled selected>${escHtml(t('pro_ai_select_ph', '-- 진단할 사이트 선택 --'))}</option>`;
+  sel.innerHTML = ph + sites.map(s => `<option value="${s.id}">${escHtml(s.domain)} (${s.site_type})</option>`).join('');
 }
 
 async function runProSiteDiagnose() {
@@ -2638,13 +2642,16 @@ async function loadRuntimes(checkFirstSetup) {
       const ctrl = isWebServer
         ? `<input type="radio" name="rt-web" class="rt-chk" value="${it.id}" data-installed="${it.active ? '1' : '0'}" style="width:auto" ${it.active ? 'checked' : ''}>`
         : `<input type="checkbox" class="rt-chk" value="${it.id}" data-installed="${it.installed ? '1' : '0'}" style="width:auto" ${it.installed ? 'disabled' : ''}>`;
+      const uninstallBtn = it.installed
+        ? `<button class="btn btn-sm btn-danger" onclick="uninstallRuntime('${it.id}', '${escAttr(it.name)}')" style="padding:2px 8px;font-size:11px;margin-left:6px" data-i18n="btn_uninstall">🗑️ ${escHtml(t('btn_uninstall', '삭제'))}</button>`
+        : '';
       return `
       <tr>
         <td>${ctrl}</td>
         <td><strong>${it.name}</strong></td>
         <td>${catMap[it.category] || it.category}</td>
         <td style="color:var(--muted)">${it.desc}</td>
-        <td>${badgeHtml}</td>
+        <td><div style="display:inline-flex;align-items:center;gap:4px">${badgeHtml}${uninstallBtn}</div></td>
       </tr>`;
     }).join('');
   }
@@ -2705,6 +2712,30 @@ function setInstallLocked(mode, locked) {
     document.querySelectorAll('.rt-chk').forEach(el => { el.disabled = locked || el.dataset.installed === '1'; });
   }
 }
+async function uninstallRuntime(id, name) {
+  const confirmMsg = t('uninstall_confirm', `정말로 [${name}] 패키지를 서버에서 삭제하시겠습니까?`) + '\n' + t('uninstall_confirm_sub', '패키지 삭제 중에는 일시적으로 서비스가 중단될 수 있습니다.');
+  if (!confirm(confirmMsg)) return;
+
+  const logEl = document.getElementById('rt-install-log');
+  if (logEl) {
+    logEl.classList.remove('hidden');
+    logEl.textContent = t('uninstall_started', `>>> [${name}] 패키지 삭제 작업을 시작합니다...\n`);
+  }
+
+  const r = await api('/api/runtimes/uninstall', {
+    method: 'POST',
+    body: JSON.stringify({ id: id })
+  });
+
+  if (!r.success) {
+    if (logEl) logEl.textContent += `\n[오류] ${r.error || t('uninstall_fail', '삭제 요청에 실패했습니다.')}\n`;
+    alert(r.error || t('uninstall_fail', '삭제 요청에 실패했습니다.'));
+    return;
+  }
+
+  pollInstallLog('store');
+}
+
 async function startRuntimeInstall(mode) {
   const cls = mode === 'setup' ? '.setup-chk:checked' : '.rt-chk:checked';
   const items = Array.from(document.querySelectorAll(cls)).map(el => el.value);
