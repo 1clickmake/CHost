@@ -822,7 +822,10 @@
         <section id="tab-security" class="hidden">
           <div class="card">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;flex-wrap:wrap;gap:8px">
-              <h3 style="margin:0;font-size:15px" data-i18n="audit_title">보안 감사 로그</h3>
+              <div style="display:flex;align-items:center;gap:8px">
+                <h3 style="margin:0;font-size:15px" data-i18n="audit_title">보안 감사 로그</h3>
+                <button id="audit-refresh-btn" class="btn btn-sm" onclick="refreshAudits()" data-i18n-title="audit_refresh" title="현재 페이지 새로고침" style="padding:3px 7px;line-height:1;display:inline-flex;align-items:center;justify-content:center" aria-label="새로고침">🔄</button>
+              </div>
               <span id="audits-meta" style="font-size:12px;color:var(--muted)"></span>
             </div>
             <table>
@@ -3288,6 +3291,15 @@ async function execTerm() {
   document.getElementById('term-out').textContent = r.output || '';
 }
 let _auditCurPage = 1;
+async function refreshAudits() {
+  const btn = document.getElementById('audit-refresh-btn');
+  if (btn) btn.disabled = true;
+  try {
+    await loadAudits(_auditCurPage || 1);
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
 async function loadAudits(page = 1) {
   _auditCurPage = page;
   const r = await api(`/api/audits?page=${page}&per_page=30`);

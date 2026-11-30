@@ -520,5 +520,6 @@
   "msg_hashed_ok": "✅ Password hashed! Click [💾 Edit] to save.",
   "guide_apps_intro": "⚙️ <strong>What is App Process Management?</strong> Register and manage 24/7 background processes—such as <strong>bots, workers, API microservices, or manually uploaded apps</strong>—separately from websites with Start/Stop controls.",
   "empty_apps_list": "No app processes registered yet. Register a 24/7 app or bot above to get started.",
-  "ph_app_desc": "Short description (e.g., Health-check bot every 30s)"
+  "ph_app_desc": "Short description (e.g., Health-check bot every 30s)",
+  "audit_refresh": "Refresh current page"
 }
