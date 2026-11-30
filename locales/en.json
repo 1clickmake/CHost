@@ -499,5 +499,14 @@
   "btn_scan_sqlite": "Scan DB Files",
   "db_no_sqlite_files": "(No SQLite files found)",
   "db_tables_unit": "tables",
-  "db_empty_badge": "empty DB"
+  "db_empty_badge": "empty DB",
+  "btn_browse_table": "🔍 Browse Data",
+  "btn_db_insert": "➕ Add Row (INSERT)",
+  "db_total_rows": "Total",
+  "db_rows_unit": " rows",
+  "db_empty_table_rows": "No data in this table. Click [➕ Add Row] to insert a record.",
+  "btn_edit": "Edit",
+  "db_edit_row": "Edit Row (UPDATE)",
+  "db_pk_auto_ph": "Leave blank for AUTO",
+  "db_confirm_delete": "Are you sure you want to delete this row ({pk}={val})?"
 }

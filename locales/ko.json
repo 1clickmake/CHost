@@ -499,5 +499,14 @@
   "btn_scan_sqlite": "DB 파일 자동 스캔",
   "db_no_sqlite_files": "(감지된 SQLite 파일 없음)",
   "db_tables_unit": "테이블",
-  "db_empty_badge": "빈 DB"
+  "db_empty_badge": "빈 DB",
+  "btn_browse_table": "🔍 데이터 보기",
+  "btn_db_insert": "➕ 새 행 추가 (INSERT)",
+  "db_total_rows": "총",
+  "db_rows_unit": "건",
+  "db_empty_table_rows": "데이터가 없습니다. [➕ 새 행 추가] 버튼으로 데이터를 입력해 보세요.",
+  "btn_edit": "수정",
+  "db_edit_row": "행 수정 (UPDATE)",
+  "db_pk_auto_ph": "비워두면 자동 생성 (AUTO)",
+  "db_confirm_delete": "정말로 이 행({pk}={val})을 삭제하시겠습니까?"
 }

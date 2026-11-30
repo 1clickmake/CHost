@@ -451,7 +451,8 @@
               </div>
               <div id="maria-tables" style="margin-bottom:10px;font-size:12px;color:var(--muted)"></div>
               <div class="row" style="margin-bottom:10px">
-                <select id="maria-table-select" class="compact"></select>
+                <select id="maria-table-select" class="compact" onchange="browseDbTable('mariadb', 1)"></select>
+                <button class="btn btn-primary btn-sm" onclick="browseDbTable('mariadb', 1)" data-i18n="btn_browse_table">🔍 데이터 보기</button>
                 <button class="btn btn-sm" onclick="exportCsv('mariadb')" data-i18n="btn_export_csv">📄 CSV 내보내기</button>
               </div>
               <textarea id="maria-sql" rows="3" data-i18n-ph="ph_maria_sql" placeholder="SHOW TABLES; 또는 SELECT * FROM 테이블명 LIMIT 20;"></textarea>
@@ -487,7 +488,8 @@
                   <button class="btn btn-primary" onclick="downloadPgBackup()" data-i18n="btn_backup_sql">SQL 백업 다운로드</button>
                 </div>
                 <div class="row" style="margin-bottom:10px">
-                  <select id="pg-table-select" class="compact"></select>
+                  <select id="pg-table-select" class="compact" onchange="browseDbTable('pg', 1)"></select>
+                  <button class="btn btn-primary btn-sm" onclick="browseDbTable('pg', 1)" data-i18n="btn_browse_table">🔍 데이터 보기</button>
                   <button class="btn btn-sm" onclick="exportCsv('pg')" data-i18n="btn_export_csv">📄 CSV 내보내기</button>
                 </div>
                 <textarea id="pg-sql" rows="3" placeholder="SELECT * FROM table_name LIMIT 20;"></textarea>
@@ -524,7 +526,8 @@
               </div>
               <div id="db-tables" style="margin-bottom:10px;font-size:12px;color:var(--muted)"></div>
               <div class="row" style="margin-bottom:10px">
-                <select id="sqlite-table-select" class="compact"></select>
+                <select id="sqlite-table-select" class="compact" onchange="browseDbTable('sqlite', 1)"></select>
+                <button class="btn btn-primary btn-sm" onclick="browseDbTable('sqlite', 1)" data-i18n="btn_browse_table">🔍 데이터 보기</button>
                 <button class="btn btn-sm" onclick="exportCsv('sqlite')" data-i18n="btn_export_csv">📄 CSV 내보내기</button>
               </div>
               <textarea id="db-sql" rows="3" data-i18n-ph="ph_db_sql" placeholder="SELECT * FROM sites LIMIT 20;"></textarea>
@@ -533,6 +536,37 @@
                 <button class="btn btn-sm" onclick="document.getElementById('db-sql').value='SELECT * FROM sites LIMIT 20;'" data-i18n="btn_ex_sites">예제: SELECT * FROM sites</button>
               </div>
               <pre id="db-result" class="console"></pre>
+            </div>
+            <div id="db-browser-box" class="hidden" style="margin-top:16px;padding-top:14px;border-top:1px solid var(--border)">
+              <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:10px">
+                <div style="font-size:14px;font-weight:700" id="db-browser-title">📊 테이블 데이터</div>
+                <div style="display:flex;gap:6px;align-items:center">
+                  <button class="btn btn-primary btn-sm" onclick="openDbRowModal('insert')" data-i18n="btn_db_insert">➕ 새 행 추가 (INSERT)</button>
+                  <button class="btn btn-sm" onclick="browseDbTable(_dbCur.kind, _dbCur.page)" title="새로고침"><i class="bi bi-arrow-clockwise"></i></button>
+                </div>
+              </div>
+              <div style="overflow-x:auto;border:1px solid var(--border);border-radius:8px">
+                <table style="margin:0;font-size:12px">
+                  <thead id="db-browser-thead"></thead>
+                  <tbody id="db-browser-tbody"></tbody>
+                </table>
+              </div>
+              <div id="db-browser-pager" style="display:flex;align-items:center;justify-content:center;gap:8px;margin-top:10px"></div>
+            </div>
+          </div>
+
+          <div id="db-row-modal" class="modal hidden">
+            <div class="modal-card" style="max-width:600px;width:92%">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+                <h3 id="db-row-modal-title" style="margin:0;font-size:16px">행 편집</h3>
+                <button class="btn btn-sm" onclick="closeDbRowModal()">✕</button>
+              </div>
+              <div id="db-row-fields" style="display:flex;flex-direction:column;gap:10px;max-height:60vh;overflow-y:auto;padding-right:4px"></div>
+              <div id="db-row-msg" style="font-size:12px;margin-top:10px;min-height:16px"></div>
+              <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px">
+                <button class="btn" onclick="closeDbRowModal()" data-i18n="btn_cancel">취소</button>
+                <button class="btn btn-primary" onclick="submitDbRowModal()" data-i18n="btn_save">저장</button>
+              </div>
             </div>
           </div>
           <div class="card">
@@ -2297,6 +2331,8 @@ async function loadMariaTables() {
     ? ('Tables: ' + (tbls.length ? tbls.join(', ') : t('db_no_tables', '(테이블 없음 - 비어 있는 DB)')))
     : (r.error || '');
   fillSelect('maria-table-select', tbls);
+  if (tbls.length) browseDbTable('mariadb', 1);
+  else document.getElementById('db-browser-box').classList.add('hidden');
 }
 async function runMariaQuery() {
   const db = document.getElementById('maria-db-select').value;
@@ -2342,6 +2378,165 @@ async function loadSqliteTables() {
     ? ('Tables: ' + (tbls.length ? tbls.join(', ') : t('db_no_tables', '(테이블 없음 - 비어 있는 DB)')))
     : r.error;
   fillSelect('sqlite-table-select', tbls);
+  if (tbls.length) browseDbTable('sqlite', 1);
+  else document.getElementById('db-browser-box').classList.add('hidden');
+}
+let _dbCur = { kind: 'mariadb', db: '', table: '', page: 1, per_page: 20, columns: [], rows: [], row_pks: [], pk_col: '', total: 0 };
+let _dbModalMode = 'insert';
+let _dbEditPkVal = '';
+
+async function browseDbTable(kind, page = 1) {
+  let db = '', table = '';
+  if (kind === 'mariadb') {
+    db = document.getElementById('maria-db-select').value;
+    table = document.getElementById('maria-table-select').value;
+  } else if (kind === 'sqlite') {
+    db = document.getElementById('db-path').value.trim();
+    table = document.getElementById('sqlite-table-select').value;
+  } else if (kind === 'pg') {
+    db = document.getElementById('pg-db-select').value;
+    table = document.getElementById('pg-table-select').value;
+  }
+  const box = document.getElementById('db-browser-box');
+  if (!db || !table) {
+    if (box) box.classList.add('hidden');
+    return;
+  }
+  const r = await api(`/api/db/browse?kind=${encodeURIComponent(kind)}&db=${encodeURIComponent(db)}&table=${encodeURIComponent(table)}&page=${page}&per_page=20`);
+  if (!r || !r.success) {
+    if (box) box.classList.add('hidden');
+    return;
+  }
+  _dbCur = {
+    kind, db, table,
+    page: r.page || 1,
+    per_page: r.per_page || 20,
+    columns: r.columns || [],
+    rows: r.rows || [],
+    row_pks: r.row_pks || [],
+    pk_col: r.pk_col || '',
+    total: r.total || 0
+  };
+  box.classList.remove('hidden');
+  document.getElementById('db-browser-title').textContent = `📊 ${table} (${t('db_total_rows', '총')} ${_dbCur.total}${t('db_rows_unit', '건')})`;
+  const hasPk = !!_dbCur.pk_col;
+  document.getElementById('db-browser-thead').innerHTML = `<tr>${_dbCur.columns.map(c =>
+    `<th style="white-space:nowrap">${c.pk ? '🔑 ' : ''}${escHtml(c.name)}<div style="font-size:10px;font-weight:400;color:var(--muted)">${escHtml(c.type || '')}</div></th>`
+  ).join('')}<th style="white-space:nowrap">${escHtml(t('actions', 'Actions'))}</th></tr>`;
+
+  const tbody = document.getElementById('db-browser-tbody');
+  if (!_dbCur.rows.length) {
+    tbody.innerHTML = `<tr><td colspan="${_dbCur.columns.length + 1}" style="text-align:center;padding:20px;color:var(--muted)">${escHtml(t('db_empty_table_rows', '데이터가 없습니다. [➕ 새 행 추가] 버튼으로 데이터를 입력해 보세요.'))}</td></tr>`;
+  } else {
+    tbody.innerHTML = _dbCur.rows.map((row, idx) => {
+      const cells = _dbCur.columns.map((_, ci) => {
+        const v = row[ci];
+        if (v === null || v === undefined) return `<td><span style="color:var(--muted);font-style:italic">NULL</span></td>`;
+        const s = String(v);
+        const disp = s.length > 60 ? s.slice(0, 60) + '…' : s;
+        return `<td title="${escAttr(s)}" style="max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escHtml(disp)}</td>`;
+      }).join('');
+      const actBtns = hasPk
+        ? `<div style="display:flex;gap:4px;white-space:nowrap">
+            <button class="btn btn-sm" onclick="openDbRowModal('update', ${idx})" style="padding:2px 8px;font-size:11px">✏️ ${escHtml(t('btn_edit', '수정'))}</button>
+            <button class="btn btn-sm btn-danger" onclick="deleteDbRow(${idx})" style="padding:2px 8px;font-size:11px">🗑️ ${escHtml(t('btn_delete', '삭제'))}</button>
+          </div>`
+        : `<span style="color:var(--muted);font-size:11px">No PK</span>`;
+      return `<tr>${cells}<td>${actBtns}</td></tr>`;
+    }).join('');
+  }
+
+  const totalPages = Math.max(1, Math.ceil(_dbCur.total / _dbCur.per_page));
+  const cur = _dbCur.page;
+  let pagerHtml = `<button class="btn btn-sm" ${cur <= 1 ? 'disabled' : ''} onclick="browseDbTable('${kind}', ${cur - 1})">◀ ${escHtml(t('page_prev', '이전'))}</button>`;
+  pagerHtml += `<span style="font-size:12px;color:var(--muted)">${cur} / ${totalPages}</span>`;
+  pagerHtml += `<button class="btn btn-sm" ${cur >= totalPages ? 'disabled' : ''} onclick="browseDbTable('${kind}', ${cur + 1})">${escHtml(t('page_next', '다음'))} ▶</button>`;
+  document.getElementById('db-browser-pager').innerHTML = pagerHtml;
+}
+
+function openDbRowModal(mode, rowIdx = -1) {
+  _dbModalMode = mode;
+  _dbEditPkVal = (mode === 'update' && rowIdx >= 0) ? (_dbCur.row_pks[rowIdx] || '') : '';
+  document.getElementById('db-row-modal-title').textContent = mode === 'insert'
+    ? `➕ ${_dbCur.table} — ${t('btn_db_insert', '새 행 추가 (INSERT)')}`
+    : `✏️ ${_dbCur.table} — ${t('db_edit_row', '행 수정 (UPDATE)')}`;
+  document.getElementById('db-row-msg').textContent = '';
+  const row = (mode === 'update' && rowIdx >= 0) ? (_dbCur.rows[rowIdx] || []) : [];
+  const fieldsEl = document.getElementById('db-row-fields');
+  fieldsEl.innerHTML = _dbCur.columns.map((c, idx) => {
+    const isPk = c.name === _dbCur.pk_col;
+    const val = (mode === 'update' && row[idx] !== null && row[idx] !== undefined) ? String(row[idx]) : '';
+    const isLong = val.length > 80 || val.includes('\n') || (c.type || '').toLowerCase().includes('text');
+    const ph = (mode === 'insert' && isPk) ? t('db_pk_auto_ph', '비워두면 자동 생성 (AUTO)') : '';
+    const disabled = (mode === 'update' && isPk) ? 'disabled' : '';
+    const inputHtml = isLong
+      ? `<textarea class="db-row-inp" data-col="${escAttr(c.name)}" data-pk="${isPk ? '1' : '0'}" rows="3" placeholder="${escAttr(ph)}" ${disabled}>${escHtml(val)}</textarea>`
+      : `<input class="db-row-inp" data-col="${escAttr(c.name)}" data-pk="${isPk ? '1' : '0'}" value="${escAttr(val)}" placeholder="${escAttr(ph)}" ${disabled} />`;
+    return `<div>
+      <label style="display:block;font-size:12px;font-weight:700;margin-bottom:4px">${isPk ? '🔑 ' : ''}${escHtml(c.name)} <span style="font-weight:400;color:var(--muted)">(${escHtml(c.type || 'text')})</span></label>
+      ${inputHtml}
+    </div>`;
+  }).join('');
+  document.getElementById('db-row-modal').classList.remove('hidden');
+}
+
+function closeDbRowModal() {
+  document.getElementById('db-row-modal').classList.add('hidden');
+}
+
+async function submitDbRowModal() {
+  const values = {};
+  document.querySelectorAll('#db-row-fields .db-row-inp').forEach(el => {
+    const col = el.dataset.col;
+    const isPk = el.dataset.pk === '1';
+    if (_dbModalMode === 'insert' && isPk && el.value.trim() === '') {
+      values[col] = '__AUTO__';
+    } else if (!el.disabled) {
+      values[col] = el.value;
+    }
+  });
+  const msgEl = document.getElementById('db-row-msg');
+  msgEl.style.color = '#93c5fd';
+  msgEl.textContent = t('msg_saving', '⏳ 처리 중...');
+  const url = _dbModalMode === 'insert' ? '/api/db/row/insert' : '/api/db/row/update';
+  const payload = {
+    kind: _dbCur.kind,
+    db: _dbCur.db,
+    table: _dbCur.table,
+    pk_col: _dbCur.pk_col,
+    pk_val: _dbEditPkVal,
+    values
+  };
+  const r = await api(url, { method: 'POST', body: JSON.stringify(payload) });
+  if (r && r.success) {
+    closeDbRowModal();
+    browseDbTable(_dbCur.kind, _dbCur.page);
+  } else {
+    msgEl.style.color = '#fca5a5';
+    msgEl.textContent = '❌ ' + ((r && r.error) || 'Failed');
+  }
+}
+
+async function deleteDbRow(rowIdx) {
+  const pkVal = _dbCur.row_pks[rowIdx] || '';
+  if (!pkVal) return;
+  const msg = t('db_confirm_delete', '정말로 이 행({pk}={val})을 삭제하시겠습니까?').replace('{pk}', _dbCur.pk_col).replace('{val}', pkVal);
+  if (!confirm(msg)) return;
+  const r = await api('/api/db/row/delete', {
+    method: 'POST',
+    body: JSON.stringify({
+      kind: _dbCur.kind,
+      db: _dbCur.db,
+      table: _dbCur.table,
+      pk_col: _dbCur.pk_col,
+      pk_val: pkVal
+    })
+  });
+  if (r && r.success) {
+    browseDbTable(_dbCur.kind, _dbCur.page);
+  } else {
+    alert('❌ ' + ((r && r.error) || 'Delete failed'));
+  }
 }
 async function runSqliteQuery() {
   const db_path = document.getElementById('db-path').value;

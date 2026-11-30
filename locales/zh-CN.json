@@ -499,5 +499,14 @@
   "btn_scan_sqlite": "自动扫描 DB 文件",
   "db_no_sqlite_files": "(未检测到 SQLite 文件)",
   "db_tables_unit": "张表",
-  "db_empty_badge": "空库"
+  "db_empty_badge": "空库",
+  "btn_browse_table": "🔍 浏览数据",
+  "btn_db_insert": "➕ 新增行 (INSERT)",
+  "db_total_rows": "共",
+  "db_rows_unit": "条",
+  "db_empty_table_rows": "暂无数据，可点击 [➕ 新增行] 添加记录。",
+  "btn_edit": "编辑",
+  "db_edit_row": "编辑行 (UPDATE)",
+  "db_pk_auto_ph": "留空则自动生成 (AUTO)",
+  "db_confirm_delete": "确定要删除该行 ({pk}={val}) 吗？"
 }

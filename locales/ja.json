@@ -499,5 +499,14 @@
   "btn_scan_sqlite": "DBファイル自動スキャン",
   "db_no_sqlite_files": "(SQLiteファイルが見つかりません)",
   "db_tables_unit": "テーブル",
-  "db_empty_badge": "空DB"
+  "db_empty_badge": "空DB",
+  "btn_browse_table": "🔍 データ表示",
+  "btn_db_insert": "➕ 新規行追加 (INSERT)",
+  "db_total_rows": "計",
+  "db_rows_unit": "件",
+  "db_empty_table_rows": "データがありません。[➕ 新規行追加] から追加できます。",
+  "btn_edit": "編集",
+  "db_edit_row": "行を編集 (UPDATE)",
+  "db_pk_auto_ph": "空欄で自動採番 (AUTO)",
+  "db_confirm_delete": "この行（{pk}={val}）を本当に削除しますか？"
 }

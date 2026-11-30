@@ -499,5 +499,14 @@
   "btn_scan_sqlite": "Escanear archivos DB",
   "db_no_sqlite_files": "(No se encontraron archivos SQLite)",
   "db_tables_unit": "tablas",
-  "db_empty_badge": "BD vacía"
+  "db_empty_badge": "BD vacía",
+  "btn_browse_table": "🔍 Ver Datos",
+  "btn_db_insert": "➕ Añadir Fila (INSERT)",
+  "db_total_rows": "Total",
+  "db_rows_unit": " filas",
+  "db_empty_table_rows": "Sin datos. Haga clic en [➕ Añadir Fila] para insertar un registro.",
+  "btn_edit": "Editar",
+  "db_edit_row": "Editar Fila (UPDATE)",
+  "db_pk_auto_ph": "Vacío para AUTO",
+  "db_confirm_delete": "¿Está seguro de eliminar esta fila ({pk}={val})?"
 }

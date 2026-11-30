@@ -4584,6 +4584,539 @@ async fn handle_sqlite_query(
     }
 }
 
+#[derive(Deserialize)]
+struct DbBrowseQuery {
+    kind: String,
+    db: String,
+    table: String,
+    page: Option<i64>,
+    per_page: Option<i64>,
+}
+
+#[derive(Deserialize)]
+struct DbRowMutReq {
+    kind: String,
+    db: String,
+    table: String,
+    pk_col: Option<String>,
+    pk_val: Option<String>,
+    values: Option<serde_json::Map<String, Value>>,
+}
+
+fn sql_escape_str(s: &str, is_mysql: bool) -> String {
+    if is_mysql {
+        s.replace('\\', "\\\\").replace('\'', "\\'").replace('\0', "")
+    } else {
+        s.replace('\'', "''").replace('\0', "")
+    }
+}
+
+fn unescape_mysql_batch(s: &str) -> Option<String> {
+    if s == "\\N" {
+        return None;
+    }
+    let mut out = String::with_capacity(s.len());
+    let mut chars = s.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '\\' {
+            match chars.next() {
+                Some('n') => out.push('\n'),
+                Some('r') => out.push('\r'),
+                Some('t') => out.push('\t'),
+                Some('\\') => out.push('\\'),
+                Some('0') => out.push('\0'),
+                Some(other) => {
+                    out.push('\\');
+                    out.push(other);
+                }
+                None => out.push('\\'),
+            }
+        } else {
+            out.push(c);
+        }
+    }
+    Some(out)
+}
+
+async fn handle_db_browse(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Query(q): Query<DbBrowseQuery>,
+) -> Response {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    let table = sanitize_ident(Some(&q.table), 64);
+    if table.is_empty() {
+        return Json(json!({ "success": false, "error": "유효하지 않은 테이블명입니다." })).into_response();
+    }
+    let page = q.page.unwrap_or(1).max(1);
+    let per_page = q.per_page.unwrap_or(20).clamp(5, 100);
+    let offset = (page - 1) * per_page;
+
+    match q.kind.as_str() {
+        "sqlite" => {
+            let Ok(conn) = Connection::open(q.db.trim()) else {
+                return Json(json!({ "success": false, "error": "SQLite DB를 열 수 없습니다." })).into_response();
+            };
+            let pragma_sql = format!("PRAGMA table_info(\"{}\")", table);
+            let mut cols: Vec<Value> = Vec::new();
+            let mut pk_col = String::new();
+            if let Ok(mut stmt) = conn.prepare(&pragma_sql) {
+                if let Ok(mapped) = stmt.query_map([], |r| {
+                    let name: String = r.get(1)?;
+                    let ctype: String = r.get(2)?;
+                    let pk: i64 = r.get(5)?;
+                    Ok((name, ctype, pk > 0))
+                }) {
+                    for item in mapped.filter_map(Result::ok) {
+                        if item.2 && pk_col.is_empty() {
+                            pk_col = item.0.clone();
+                        }
+                        cols.push(json!({ "name": item.0, "type": item.1, "pk": item.2 }));
+                    }
+                }
+            }
+            let use_rowid = pk_col.is_empty();
+            if use_rowid {
+                pk_col = "_chost_rowid".to_string();
+            }
+            let total: i64 = conn
+                .query_row(&format!("SELECT COUNT(*) FROM \"{}\"", table), [], |r| r.get(0))
+                .unwrap_or(0);
+            let sel_sql = if use_rowid {
+                format!("SELECT rowid AS _chost_rowid, * FROM \"{}\" LIMIT {} OFFSET {}", table, per_page, offset)
+            } else {
+                format!("SELECT * FROM \"{}\" LIMIT {} OFFSET {}", table, per_page, offset)
+            };
+            let mut rows: Vec<Vec<Option<String>>> = Vec::new();
+            let mut row_pks: Vec<String> = Vec::new();
+            if let Ok(mut stmt) = conn.prepare(&sel_sql) {
+                let col_cnt = stmt.column_count();
+                let pk_idx = if use_rowid {
+                    0
+                } else {
+                    cols.iter().position(|c| c["name"].as_str() == Some(&pk_col)).unwrap_or(0)
+                };
+                if let Ok(mapped) = stmt.query_map([], |r| {
+                    let mut vals: Vec<Option<String>> = Vec::with_capacity(col_cnt);
+                    for i in 0..col_cnt {
+                        let v = r.get_ref(i)?;
+                        let s = match v {
+                            rusqlite::types::ValueRef::Null => None,
+                            rusqlite::types::ValueRef::Integer(n) => Some(n.to_string()),
+                            rusqlite::types::ValueRef::Real(f) => Some(f.to_string()),
+                            rusqlite::types::ValueRef::Text(t) => Some(String::from_utf8_lossy(t).to_string()),
+                            rusqlite::types::ValueRef::Blob(b) => Some(format!("<BLOB {}B>", b.len())),
+                        };
+                        vals.push(s);
+                    }
+                    Ok(vals)
+                }) {
+                    for mut vals in mapped.filter_map(Result::ok) {
+                        let pk_v = vals.get(pk_idx).and_then(|x| x.clone()).unwrap_or_default();
+                        row_pks.push(pk_v);
+                        if use_rowid && !vals.is_empty() {
+                            vals.remove(0);
+                        }
+                        rows.push(vals);
+                    }
+                }
+            }
+            Json(json!({
+                "success": true,
+                "columns": cols,
+                "rows": rows,
+                "row_pks": row_pks,
+                "pk_col": pk_col,
+                "total": total,
+                "page": page,
+                "per_page": per_page
+            }))
+            .into_response()
+        }
+        "mariadb" => {
+            let db = sanitize_ident(Some(&q.db), 32);
+            if db.is_empty() || !cfg!(unix) {
+                return Json(json!({ "success": false, "error": "유효하지 않은 DB입니다." })).into_response();
+            }
+            let desc_out = Command::new("mysql").args(["-D", &db, "-N", "-B", "-e", &format!("DESCRIBE `{}`;", table)]).output();
+            let mut cols: Vec<Value> = Vec::new();
+            let mut pk_col = String::new();
+            if let Ok(o) = desc_out {
+                if o.status.success() {
+                    for line in String::from_utf8_lossy(&o.stdout).lines() {
+                        let parts: Vec<&str> = line.split('\t').collect();
+                        if parts.len() >= 4 {
+                            let is_pk = parts[3] == "PRI";
+                            if is_pk && pk_col.is_empty() {
+                                pk_col = parts[0].to_string();
+                            }
+                            cols.push(json!({ "name": parts[0], "type": parts[1], "pk": is_pk }));
+                        }
+                    }
+                }
+            }
+            let cnt_out = Command::new("mysql").args(["-D", &db, "-N", "-B", "-e", &format!("SELECT COUNT(*) FROM `{}`;", table)]).output();
+            let total: i64 = cnt_out
+                .ok()
+                .and_then(|o| String::from_utf8_lossy(&o.stdout).trim().parse::<i64>().ok())
+                .unwrap_or(0);
+            let sel_out = Command::new("mysql")
+                .args(["-D", &db, "-N", "-B", "-e", &format!("SELECT * FROM `{}` LIMIT {} OFFSET {};", table, per_page, offset)])
+                .output();
+            let mut rows: Vec<Vec<Option<String>>> = Vec::new();
+            let mut row_pks: Vec<String> = Vec::new();
+            let pk_idx = cols.iter().position(|c| c["name"].as_str() == Some(&pk_col)).unwrap_or(0);
+            if let Ok(o) = sel_out {
+                if o.status.success() {
+                    for line in String::from_utf8_lossy(&o.stdout).lines() {
+                        let vals: Vec<Option<String>> = line.split('\t').map(unescape_mysql_batch).collect();
+                        let pk_v = if !pk_col.is_empty() {
+                            vals.get(pk_idx).and_then(|x| x.clone()).unwrap_or_default()
+                        } else {
+                            String::new()
+                        };
+                        row_pks.push(pk_v);
+                        rows.push(vals);
+                    }
+                }
+            }
+            Json(json!({
+                "success": true,
+                "columns": cols,
+                "rows": rows,
+                "row_pks": row_pks,
+                "pk_col": pk_col,
+                "total": total,
+                "page": page,
+                "per_page": per_page
+            }))
+            .into_response()
+        }
+        "pg" => {
+            let db = sanitize_ident(Some(&q.db), 64);
+            if db.is_empty() || !cfg!(unix) {
+                return Json(json!({ "success": false, "error": "유효하지 않은 DB입니다." })).into_response();
+            }
+            let pk_q = format!(
+                "SELECT a.attname FROM pg_index i JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = ANY(i.indkey) WHERE i.indrelid = '{}'::regclass AND i.indisprimary LIMIT 1;",
+                table
+            );
+            let pk_col = Command::new("su")
+                .args(["-", "postgres", "-c", &format!("psql -d {} -t -A -c \"{}\"", db, pk_q)])
+                .output()
+                .ok()
+                .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+                .unwrap_or_default();
+            let col_q = format!(
+                "SELECT column_name, data_type FROM information_schema.columns WHERE table_schema='public' AND table_name='{}' ORDER BY ordinal_position;",
+                table
+            );
+            let col_out = Command::new("su")
+                .args(["-", "postgres", "-c", &format!("psql -d {} -t -A -F $'\\t' -c \"{}\"", db, col_q)])
+                .output();
+            let mut cols: Vec<Value> = Vec::new();
+            if let Ok(o) = col_out {
+                for line in String::from_utf8_lossy(&o.stdout).lines() {
+                    let parts: Vec<&str> = line.split('\t').collect();
+                    if parts.len() >= 2 {
+                        let is_pk = !pk_col.is_empty() && parts[0] == pk_col;
+                        cols.push(json!({ "name": parts[0], "type": parts[1], "pk": is_pk }));
+                    }
+                }
+            }
+            let total: i64 = Command::new("su")
+                .args(["-", "postgres", "-c", &format!("psql -d {} -t -A -c \"SELECT COUNT(*) FROM \\\"{}\\\";\"", db, table)])
+                .output()
+                .ok()
+                .and_then(|o| String::from_utf8_lossy(&o.stdout).trim().parse::<i64>().ok())
+                .unwrap_or(0);
+            let sel_out = Command::new("su")
+                .args(["-", "postgres", "-c", &format!("psql -d {} -t -A -F $'\\t' -P 'null=\\N' -c \"SELECT * FROM \\\"{}\\\" LIMIT {} OFFSET {};\"", db, table, per_page, offset)])
+                .output();
+            let mut rows: Vec<Vec<Option<String>>> = Vec::new();
+            let mut row_pks: Vec<String> = Vec::new();
+            let pk_idx = cols.iter().position(|c| c["name"].as_str() == Some(&pk_col)).unwrap_or(0);
+            if let Ok(o) = sel_out {
+                for line in String::from_utf8_lossy(&o.stdout).lines() {
+                    let vals: Vec<Option<String>> = line.split('\t').map(|s| if s == "\\N" { None } else { Some(s.to_string()) }).collect();
+                    let pk_v = if !pk_col.is_empty() {
+                        vals.get(pk_idx).and_then(|x| x.clone()).unwrap_or_default()
+                    } else {
+                        String::new()
+                    };
+                    row_pks.push(pk_v);
+                    rows.push(vals);
+                }
+            }
+            Json(json!({
+                "success": true,
+                "columns": cols,
+                "rows": rows,
+                "row_pks": row_pks,
+                "pk_col": pk_col,
+                "total": total,
+                "page": page,
+                "per_page": per_page
+            }))
+            .into_response()
+        }
+        _ => Json(json!({ "success": false, "error": "Unsupported DB kind" })).into_response(),
+    }
+}
+
+async fn handle_db_row_insert(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Json(req): Json<DbRowMutReq>,
+) -> Response {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    let table = sanitize_ident(Some(&req.table), 64);
+    let Some(vals) = req.values else {
+        return Json(json!({ "success": false, "error": "No values provided." })).into_response();
+    };
+    let mut cols: Vec<String> = Vec::new();
+    let mut raw_vals: Vec<String> = Vec::new();
+    for (k, v) in &vals {
+        let ck = sanitize_ident(Some(k), 64);
+        if ck.is_empty() {
+            continue;
+        }
+        if let Some(s) = v.as_str() {
+            if s == "__AUTO__" {
+                continue;
+            }
+            cols.push(ck);
+            raw_vals.push(s.to_string());
+        } else if !v.is_null() {
+            cols.push(ck);
+            raw_vals.push(v.to_string());
+        }
+    }
+    if table.is_empty() || cols.is_empty() {
+        return Json(json!({ "success": false, "error": "입력된 컬럼 값이 없습니다." })).into_response();
+    }
+    match req.kind.as_str() {
+        "sqlite" => {
+            let Ok(conn) = Connection::open(req.db.trim()) else {
+                return Json(json!({ "success": false, "error": "Cannot open SQLite DB." })).into_response();
+            };
+            let col_list = cols.iter().map(|c| format!("\"{}\"", c)).collect::<Vec<_>>().join(", ");
+            let ph_list = (1..=cols.len()).map(|i| format!("?{}", i)).collect::<Vec<_>>().join(", ");
+            let sql = format!("INSERT INTO \"{}\" ({}) VALUES ({})", table, col_list, ph_list);
+            let params: Vec<&dyn rusqlite::ToSql> = raw_vals.iter().map(|s| s as &dyn rusqlite::ToSql).collect();
+            match conn.execute(&sql, params.as_slice()) {
+                Ok(n) => {
+                    state.db.log_audit("admin", "DB_ROW_INSERT", &table, &format!("sqlite rows={}", n));
+                    Json(json!({ "success": true, "affected": n })).into_response()
+                }
+                Err(e) => Json(json!({ "success": false, "error": e.to_string() })).into_response(),
+            }
+        }
+        "mariadb" => {
+            let db = sanitize_ident(Some(&req.db), 32);
+            let col_list = cols.iter().map(|c| format!("`{}`", c)).collect::<Vec<_>>().join(", ");
+            let val_list = raw_vals.iter().map(|s| format!("'{}'", sql_escape_str(s, true))).collect::<Vec<_>>().join(", ");
+            let sql = format!("INSERT INTO `{}` ({}) VALUES ({});", table, col_list, val_list);
+            let out = Command::new("mysql").args(["-D", &db, "-e", &sql]).output();
+            match out {
+                Ok(o) if o.status.success() => {
+                    state.db.log_audit("admin", "DB_ROW_INSERT", &format!("{}.{}", db, table), "ok");
+                    Json(json!({ "success": true })).into_response()
+                }
+                Ok(o) => Json(json!({ "success": false, "error": String::from_utf8_lossy(&o.stderr).to_string() })).into_response(),
+                Err(e) => Json(json!({ "success": false, "error": e.to_string() })).into_response(),
+            }
+        }
+        "pg" => {
+            let db = sanitize_ident(Some(&req.db), 64);
+            let col_list = cols.iter().map(|c| format!("\"{}\"", c)).collect::<Vec<_>>().join(", ");
+            let val_list = raw_vals.iter().map(|s| format!("'{}'", sql_escape_str(s, false))).collect::<Vec<_>>().join(", ");
+            let sql = format!("INSERT INTO \"{}\" ({}) VALUES ({});", table, col_list, val_list);
+            let out = Command::new("su").args(["-", "postgres", "-c", &format!("psql -d {} -c \"{}\"", db, sql.replace('"', "\\\""))]).output();
+            match out {
+                Ok(o) if o.status.success() => {
+                    state.db.log_audit("admin", "DB_ROW_INSERT", &format!("{}.{}", db, table), "ok");
+                    Json(json!({ "success": true })).into_response()
+                }
+                Ok(o) => Json(json!({ "success": false, "error": String::from_utf8_lossy(&o.stderr).to_string() })).into_response(),
+                Err(e) => Json(json!({ "success": false, "error": e.to_string() })).into_response(),
+            }
+        }
+        _ => Json(json!({ "success": false, "error": "Unsupported DB kind" })).into_response(),
+    }
+}
+
+async fn handle_db_row_update(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Json(req): Json<DbRowMutReq>,
+) -> Response {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    let table = sanitize_ident(Some(&req.table), 64);
+    let pk_col_raw = req.pk_col.as_deref().unwrap_or("");
+    let pk_col = if pk_col_raw == "_chost_rowid" { "rowid".to_string() } else { sanitize_ident(Some(pk_col_raw), 64) };
+    let pk_val = req.pk_val.unwrap_or_default();
+    let Some(vals) = req.values else {
+        return Json(json!({ "success": false, "error": "No values provided." })).into_response();
+    };
+    if table.is_empty() || pk_col.is_empty() || pk_val.is_empty() {
+        return Json(json!({ "success": false, "error": "PK 컬럼 정보가 없어 수정할 수 없습니다." })).into_response();
+    }
+    let mut cols: Vec<String> = Vec::new();
+    let mut raw_vals: Vec<Option<String>> = Vec::new();
+    for (k, v) in &vals {
+        let ck = sanitize_ident(Some(k), 64);
+        if ck.is_empty() || ck == pk_col {
+            continue;
+        }
+        cols.push(ck);
+        if v.is_null() {
+            raw_vals.push(None);
+        } else if let Some(s) = v.as_str() {
+            raw_vals.push(Some(s.to_string()));
+        } else {
+            raw_vals.push(Some(v.to_string()));
+        }
+    }
+    if cols.is_empty() {
+        return Json(json!({ "success": false, "error": "수정할 컬럼이 없습니다." })).into_response();
+    }
+    match req.kind.as_str() {
+        "sqlite" => {
+            let Ok(conn) = Connection::open(req.db.trim()) else {
+                return Json(json!({ "success": false, "error": "Cannot open SQLite DB." })).into_response();
+            };
+            let set_clause = cols.iter().enumerate().map(|(i, c)| format!("\"{}\" = ?{}", c, i + 1)).collect::<Vec<_>>().join(", ");
+            let sql = format!("UPDATE \"{}\" SET {} WHERE \"{}\" = ?{}", table, set_clause, pk_col, cols.len() + 1);
+            let mut params: Vec<rusqlite::types::Value> = raw_vals
+                .into_iter()
+                .map(|opt| match opt {
+                    Some(s) => rusqlite::types::Value::Text(s),
+                    None => rusqlite::types::Value::Null,
+                })
+                .collect();
+            params.push(rusqlite::types::Value::Text(pk_val.clone()));
+            match conn.execute(&sql, rusqlite::params_from_iter(params.iter())) {
+                Ok(n) => {
+                    state.db.log_audit("admin", "DB_ROW_UPDATE", &table, &format!("{}={}", pk_col, pk_val));
+                    Json(json!({ "success": true, "affected": n })).into_response()
+                }
+                Err(e) => Json(json!({ "success": false, "error": e.to_string() })).into_response(),
+            }
+        }
+        "mariadb" => {
+            let db = sanitize_ident(Some(&req.db), 32);
+            let set_clause = cols
+                .iter()
+                .zip(raw_vals.iter())
+                .map(|(c, v)| match v {
+                    Some(s) => format!("`{}` = '{}'", c, sql_escape_str(s, true)),
+                    None => format!("`{}` = NULL", c),
+                })
+                .collect::<Vec<_>>()
+                .join(", ");
+            let sql = format!("UPDATE `{}` SET {} WHERE `{}` = '{}';", table, set_clause, pk_col, sql_escape_str(&pk_val, true));
+            let out = Command::new("mysql").args(["-D", &db, "-e", &sql]).output();
+            match out {
+                Ok(o) if o.status.success() => {
+                    state.db.log_audit("admin", "DB_ROW_UPDATE", &format!("{}.{}", db, table), &format!("{}={}", pk_col, pk_val));
+                    Json(json!({ "success": true })).into_response()
+                }
+                Ok(o) => Json(json!({ "success": false, "error": String::from_utf8_lossy(&o.stderr).to_string() })).into_response(),
+                Err(e) => Json(json!({ "success": false, "error": e.to_string() })).into_response(),
+            }
+        }
+        "pg" => {
+            let db = sanitize_ident(Some(&req.db), 64);
+            let set_clause = cols
+                .iter()
+                .zip(raw_vals.iter())
+                .map(|(c, v)| match v {
+                    Some(s) => format!("\"{}\" = '{}'", c, sql_escape_str(s, false)),
+                    None => format!("\"{}\" = NULL", c),
+                })
+                .collect::<Vec<_>>()
+                .join(", ");
+            let sql = format!("UPDATE \"{}\" SET {} WHERE \"{}\" = '{}';", table, set_clause, pk_col, sql_escape_str(&pk_val, false));
+            let out = Command::new("su").args(["-", "postgres", "-c", &format!("psql -d {} -c \"{}\"", db, sql.replace('"', "\\\""))]).output();
+            match out {
+                Ok(o) if o.status.success() => {
+                    state.db.log_audit("admin", "DB_ROW_UPDATE", &format!("{}.{}", db, table), &format!("{}={}", pk_col, pk_val));
+                    Json(json!({ "success": true })).into_response()
+                }
+                Ok(o) => Json(json!({ "success": false, "error": String::from_utf8_lossy(&o.stderr).to_string() })).into_response(),
+                Err(e) => Json(json!({ "success": false, "error": e.to_string() })).into_response(),
+            }
+        }
+        _ => Json(json!({ "success": false, "error": "Unsupported DB kind" })).into_response(),
+    }
+}
+
+async fn handle_db_row_delete(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Json(req): Json<DbRowMutReq>,
+) -> Response {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    let table = sanitize_ident(Some(&req.table), 64);
+    let pk_col_raw = req.pk_col.as_deref().unwrap_or("");
+    let pk_col = if pk_col_raw == "_chost_rowid" { "rowid".to_string() } else { sanitize_ident(Some(pk_col_raw), 64) };
+    let pk_val = req.pk_val.unwrap_or_default();
+    if table.is_empty() || pk_col.is_empty() || pk_val.is_empty() {
+        return Json(json!({ "success": false, "error": "PK 컬럼 정보가 없어 삭제할 수 없습니다." })).into_response();
+    }
+    match req.kind.as_str() {
+        "sqlite" => {
+            let Ok(conn) = Connection::open(req.db.trim()) else {
+                return Json(json!({ "success": false, "error": "Cannot open SQLite DB." })).into_response();
+            };
+            let sql = format!("DELETE FROM \"{}\" WHERE \"{}\" = ?1", table, pk_col);
+            match conn.execute(&sql, [pk_val.as_str()]) {
+                Ok(n) => {
+                    state.db.log_audit("admin", "DB_ROW_DELETE", &table, &format!("{}={}", pk_col, pk_val));
+                    Json(json!({ "success": true, "affected": n })).into_response()
+                }
+                Err(e) => Json(json!({ "success": false, "error": e.to_string() })).into_response(),
+            }
+        }
+        "mariadb" => {
+            let db = sanitize_ident(Some(&req.db), 32);
+            let sql = format!("DELETE FROM `{}` WHERE `{}` = '{}';", table, pk_col, sql_escape_str(&pk_val, true));
+            let out = Command::new("mysql").args(["-D", &db, "-e", &sql]).output();
+            match out {
+                Ok(o) if o.status.success() => {
+                    state.db.log_audit("admin", "DB_ROW_DELETE", &format!("{}.{}", db, table), &format!("{}={}", pk_col, pk_val));
+                    Json(json!({ "success": true })).into_response()
+                }
+                Ok(o) => Json(json!({ "success": false, "error": String::from_utf8_lossy(&o.stderr).to_string() })).into_response(),
+                Err(e) => Json(json!({ "success": false, "error": e.to_string() })).into_response(),
+            }
+        }
+        "pg" => {
+            let db = sanitize_ident(Some(&req.db), 64);
+            let sql = format!("DELETE FROM \"{}\" WHERE \"{}\" = '{}';", table, pk_col, sql_escape_str(&pk_val, false));
+            let out = Command::new("su").args(["-", "postgres", "-c", &format!("psql -d {} -c \"{}\"", db, sql.replace('"', "\\\""))]).output();
+            match out {
+                Ok(o) if o.status.success() => {
+                    state.db.log_audit("admin", "DB_ROW_DELETE", &format!("{}.{}", db, table), &format!("{}={}", pk_col, pk_val));
+                    Json(json!({ "success": true })).into_response()
+                }
+                Ok(o) => Json(json!({ "success": false, "error": String::from_utf8_lossy(&o.stderr).to_string() })).into_response(),
+                Err(e) => Json(json!({ "success": false, "error": e.to_string() })).into_response(),
+            }
+        }
+        _ => Json(json!({ "success": false, "error": "Unsupported DB kind" })).into_response(),
+    }
+}
+
 fn is_protected_path(p: &FsPath) -> bool {
     let s = p.to_string_lossy().to_lowercase();
     s.contains("uploads") || s.ends_with(".db") || s.contains("/var/lib/mysql") || s.contains("chost.db")
@@ -5721,6 +6254,10 @@ async fn main() {
         .route("/api/db/sqlite/files", get(handle_sqlite_files))
         .route("/api/db/sqlite/tables", get(handle_sqlite_tables))
         .route("/api/db/sqlite/query", post(handle_sqlite_query))
+        .route("/api/db/browse", get(handle_db_browse))
+        .route("/api/db/row/insert", post(handle_db_row_insert))
+        .route("/api/db/row/update", post(handle_db_row_update))
+        .route("/api/db/row/delete", post(handle_db_row_delete))
         .route("/api/db/mariadb/databases", get(handle_mariadb_databases))
         .route("/api/db/mariadb/tables", get(handle_mariadb_tables))
         .route("/api/db/mariadb/query", post(handle_mariadb_query))
