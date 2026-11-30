@@ -171,24 +171,24 @@
 
         <section id="tab-settings" class="hidden">
           <div class="card" style="margin-bottom:16px;border-color:rgba(99,102,241,.4)">
-            <h3 style="margin-bottom:10px;font-size:15px">🌐 패널 접속 도메인 설정 (Panel Domain)</h3>
-            <div class="guide-sky">
+            <h3 style="margin-bottom:10px;font-size:15px" data-i18n="pd_title">🌐 패널 접속 도메인 설정 (Panel Domain)</h3>
+            <div class="guide-sky" data-i18n="guide_panel_domain">
               💡 <strong>안내:</strong> IP:포트 대신 <strong>본인 소유 도메인(예: panel.mydomain.com)</strong>으로 패널에 접속할 수 있도록 연결합니다. 도메인의 DNS A 레코드가 이 서버 IP를 가리키고 있어야 합니다.
             </div>
             <div style="display:flex;flex-direction:column;gap:8px;max-width:520px">
-              <input type="text" id="panel-domain-input" placeholder="예: panel.mydomain.com (비워두면 도메인 연결 해제)" />
+              <input type="text" id="panel-domain-input" data-i18n-ph="ph_pd_domain" placeholder="예: panel.mydomain.com (비워두면 도메인 연결 해제)" />
               <label style="display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer">
                 <input type="checkbox" id="panel-domain-ssl" checked style="width:auto" />
-                <span>🔒 Let's Encrypt SSL (HTTPS) 자동 발급 및 적용</span>
+                <span data-i18n="pd_ssl_label">🔒 Let's Encrypt SSL (HTTPS) 자동 발급 및 적용</span>
               </label>
               <label style="display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer">
                 <input type="checkbox" id="panel-domain-lock" style="width:auto" />
-                <span>🛡️ 도메인 연결 후 IP:포트 직접 접속 제한 (선택)</span>
+                <span data-i18n="pd_lock_label">🛡️ 도메인 연결 후 IP:포트 직접 접속 제한 (선택)</span>
               </label>
             </div>
             <div id="panel-domain-msg" style="font-size:12px;margin-top:8px;min-height:16px"></div>
             <div style="margin-top:8px">
-              <button class="btn btn-primary btn-sm" onclick="savePanelDomainSetting()">도메인 적용 및 저장</button>
+              <button class="btn btn-primary btn-sm" onclick="savePanelDomainSetting()" data-i18n="pd_btn_save">도메인 적용 및 저장</button>
             </div>
           </div>
 
@@ -900,7 +900,7 @@ async function loadPanelDomainSetting() {
         if (msgEl) {
           const proto = r.ssl ? 'https://' : 'http://';
           msgEl.style.color = '#6ee7b7';
-          msgEl.innerHTML = `현재 연결된 주소: <a href="${proto}${r.domain}" target="_blank" style="color:#38bdf8;text-decoration:underline">${proto}${r.domain}</a>`;
+          msgEl.innerHTML = `${escHtml(t('pd_current_url', '현재 연결된 주소:'))} <a href="${proto}${r.domain}" target="_blank" style="color:#38bdf8;text-decoration:underline">${proto}${r.domain}</a>`;
         }
       }
     }
@@ -910,7 +910,7 @@ async function savePanelDomainSetting() {
   const domain = (document.getElementById('panel-domain-input').value || '').trim();
   const ssl = document.getElementById('panel-domain-ssl').checked;
   const lock_ip = document.getElementById('panel-domain-lock').checked;
-  opsMsg('panel-domain-msg', true, '⏳ Nginx 프록시 설정 및 SSL 적용 중입니다... 잠시만 기다려주세요.');
+  opsMsg('panel-domain-msg', true, t('pd_applying', '⏳ Nginx 프록시 설정 및 SSL 적용 중입니다... 잠시만 기다려주세요.'));
   try {
     const r = await api('/api/settings/panel-domain', {
       method: 'POST',
@@ -921,16 +921,16 @@ async function savePanelDomainSetting() {
       if (msgEl) {
         msgEl.style.color = '#6ee7b7';
         if (r.url) {
-          msgEl.innerHTML = `${r.message} &nbsp;<a href="${r.url}" target="_blank" style="color:#38bdf8;font-weight:700;text-decoration:underline">[새 창으로 열기 ↗]</a>`;
+          msgEl.innerHTML = `${r.message} &nbsp;<a href="${r.url}" target="_blank" style="color:#38bdf8;font-weight:700;text-decoration:underline">${escHtml(t('pd_open_new', '[새 창으로 열기 ↗]'))}</a>`;
         } else {
-          msgEl.textContent = r.message || '✅ 저장되었습니다.';
+          msgEl.textContent = r.message || t('pd_saved', '✅ 저장되었습니다.');
         }
       }
     } else {
-      opsMsg('panel-domain-msg', false, '❌ ' + (r?.error || '적용 실패'));
+      opsMsg('panel-domain-msg', false, '❌ ' + (r?.error || t('pd_fail', '적용 실패')));
     }
   } catch (e) {
-    opsMsg('panel-domain-msg', false, '❌ 통신 오류: ' + e);
+    opsMsg('panel-domain-msg', false, t('pd_comm_err', '❌ 통신 오류: ') + e);
   }
 }
 async function loadAlertSettings() {
@@ -2829,13 +2829,13 @@ let _installPollTimer = null;
 const RECOMMENDED_STACK = ['nginx', 'mariadb', 'certbot', 'php8.3'];
 function getRuntimeRoleBadge(id) {
   if (id === 'nginx') {
-    return '<span style="background:rgba(239,68,68,.15);color:#f87171;border:1px solid rgba(239,68,68,.3);padding:1px 6px;border-radius:4px;font-size:10px;font-weight:700;margin-left:6px">필수</span><span style="background:rgba(16,185,129,.15);color:#34d399;border:1px solid rgba(16,185,129,.3);padding:1px 6px;border-radius:4px;font-size:10px;font-weight:700;margin-left:4px">권장</span>';
+    return `<span style="background:rgba(239,68,68,.15);color:#f87171;border:1px solid rgba(239,68,68,.3);padding:1px 6px;border-radius:4px;font-size:10px;font-weight:700;margin-left:6px">${escHtml(t('rt_badge_required', '필수'))}</span><span style="background:rgba(16,185,129,.15);color:#34d399;border:1px solid rgba(16,185,129,.3);padding:1px 6px;border-radius:4px;font-size:10px;font-weight:700;margin-left:4px">${escHtml(t('rt_badge_recommended', '권장'))}</span>`;
   }
   if (id === 'apache2') {
-    return '<span style="background:rgba(239,68,68,.15);color:#f87171;border:1px solid rgba(239,68,68,.3);padding:1px 6px;border-radius:4px;font-size:10px;font-weight:700;margin-left:6px">택1 필수</span>';
+    return `<span style="background:rgba(239,68,68,.15);color:#f87171;border:1px solid rgba(239,68,68,.3);padding:1px 6px;border-radius:4px;font-size:10px;font-weight:700;margin-left:6px">${escHtml(t('rt_badge_one_required', '택1 필수'))}</span>`;
   }
   if (RECOMMENDED_STACK.includes(id)) {
-    return '<span style="background:rgba(56,189,248,.15);color:#38bdf8;border:1px solid rgba(56,189,248,.3);padding:1px 6px;border-radius:4px;font-size:10px;font-weight:700;margin-left:6px">기본 권장</span>';
+    return `<span style="background:rgba(56,189,248,.15);color:#38bdf8;border:1px solid rgba(56,189,248,.3);padding:1px 6px;border-radius:4px;font-size:10px;font-weight:700;margin-left:6px">${escHtml(t('rt_badge_default_rec', '기본 권장'))}</span>`;
   }
   return '';
 }
@@ -2872,7 +2872,7 @@ async function loadRuntimes(checkFirstSetup) {
         <td>${ctrl}</td>
         <td><strong>${it.name}</strong>${getRuntimeRoleBadge(it.id)}</td>
         <td>${catMap[it.category] || it.category}</td>
-        <td style="color:var(--muted)">${it.desc}</td>
+        <td style="color:var(--muted)">${escHtml(t('rt_desc_' + it.id, it.desc))}</td>
         <td><div style="display:inline-flex;align-items:center;gap:4px">${badgeHtml}${uninstallBtn}</div></td>
       </tr>`;
     }).join('');
@@ -2905,7 +2905,7 @@ async function loadRuntimes(checkFirstSetup) {
       return `<label style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:var(--bg);font-size:13px">
         <span style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
           ${ctrl}
-          <strong>${it.name}</strong>${getRuntimeRoleBadge(it.id)} <span style="color:var(--muted);font-size:12px">- ${it.desc}</span>
+          <strong>${it.name}</strong>${getRuntimeRoleBadge(it.id)} <span style="color:var(--muted);font-size:12px">- ${escHtml(t('rt_desc_' + it.id, it.desc))}</span>
         </span>
         ${it.installed ? `<span class="badge badge-ok">${lblInstalled}</span>` : `<span class="badge badge-warn">${lblNotInstalled}</span>`}
       </label>`;
