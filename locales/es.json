@@ -454,7 +454,7 @@
   "pro_diet_freed": "Espacio Liberado",
   "pro_diet_after": "Nuevo Tamaño",
   "pd_title": "🌐 Configuración de Dominio del Panel (Panel Domain)",
-  "guide_panel_domain": "💡 <strong>Aviso:</strong> Acceda al panel usando <strong>su propio dominio (ej. panel.midominio.com)</strong> en lugar de IP:Puerto. Asegúrese de que el registro DNS A apunte a esta IP.<br/>※ Si hay una <strong>ruta segura de entrada (ej. /2nabueidso)</strong>, se añadirá automáticamente al final del dominio.",
+  "guide_panel_domain": "💡 <strong>Aviso:</strong> Acceda al panel usando <strong>su propio dominio (ej. panel.midominio.com)</strong> en lugar de IP:Puerto. Asegúrese de que el registro DNS A apunte a esta IP.<br/>※ Si tiene configurada una <strong>ruta segura de entrada (ej. /2nabueidso)</strong>, debe incluirla después del dominio para poder acceder (ej.: <code>https://sudominio/ruta-segura</code>).",
   "ph_pd_domain": "ej. panel.midominio.com (vacío para desvincular)",
   "pd_ssl_label": "🔒 Emitir y aplicar SSL Let's Encrypt (HTTPS) automáticamente",
   "pd_lock_label": "🛡️ Restringir acceso directo por IP:Puerto tras vincular dominio (Opcional)",

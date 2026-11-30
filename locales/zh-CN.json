@@ -454,7 +454,7 @@
   "pro_diet_freed": "已释放磁盘空间",
   "pro_diet_after": "清理后站点大小",
   "pd_title": "🌐 面板访问域名设置 (Panel Domain)",
-  "guide_panel_domain": "💡 <strong>提示：</strong> 使用 <strong>自有域名（如 panel.mydomain.com）</strong> 代替 IP:端口 访问面板。请确保域名的 DNS A 记录已指向本服务器 IP。<br/>※ 若已启用<strong>安全入口路径（如 /2nabueidso）</strong>，系统会自动将其附加到域名地址之后。",
+  "guide_panel_domain": "💡 <strong>提示：</strong> 使用 <strong>自有域名（如 panel.mydomain.com）</strong> 代替 IP:端口 访问面板。请确保域名的 DNS A 记录已指向本服务器 IP。<br/>※ 若设置了<strong>安全入口路径（如 /2nabueidso）</strong>，必须在域名后附带该路径才能访问（例如: <code>https://您的域名/安全路径</code>）。",
   "ph_pd_domain": "例如: panel.mydomain.com（留空则解除绑定）",
   "pd_ssl_label": "🔒 自动签发并应用 Let's Encrypt SSL (HTTPS)",
   "pd_lock_label": "🛡️ 绑定域名后限制通过 IP:端口 直接访问（可选）",

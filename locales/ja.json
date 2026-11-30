@@ -454,7 +454,7 @@
   "pro_diet_freed": "解放された容量",
   "pro_diet_after": "整理後のサイト容量",
   "pd_title": "🌐 パネル接続ドメイン設定 (Panel Domain)",
-  "guide_panel_domain": "💡 <strong>ヒント:</strong> IP:ポートの代わりに <strong>独自ドメイン（例: panel.mydomain.com）</strong> でパネルに接続します。DNSのAレコードがこのサーバーIPを指している必要があります。<br/>※ <strong>シークレット進入パス（例: /2nabueidso）</strong> が有効な場合、ドメイン末尾にも同じパスが自動で付与されます。",
+  "guide_panel_domain": "💡 <strong>ヒント:</strong> IP:ポートの代わりに <strong>独自ドメイン（例: panel.mydomain.com）</strong> でパネルに接続します。DNSのAレコードがこのサーバーIPを指している必要があります。<br/>※ <strong>シークレット進入パス（例: /2nabueidso）</strong> が設定されている場合は、ドメインの後ろに該当パスを付けてアクセスする必要があります（例: <code>https://独自ドメイン/シークレットパス</code>）。",
   "ph_pd_domain": "例: panel.mydomain.com（空欄でドメイン解除）",
   "pd_ssl_label": "🔒 Let's Encrypt SSL (HTTPS) 自動発行および適用",
   "pd_lock_label": "🛡️ ドメイン接続後にIP:ポート直接アクセスを制限（任意）",
