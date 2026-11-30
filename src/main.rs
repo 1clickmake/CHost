@@ -3830,10 +3830,20 @@ async fn handle_site_health(
         .await
         .ok()
         .flatten();
-    let status = match (code, service.as_str()) {
-        (Some(c), _) if c < 500 => "healthy",
-        (Some(_), _) => "error",
-        (None, "active") | (None, "activating") => "starting",
+    let is_building = if code.is_none() && cfg!(unix) && !site.root_path.is_empty() {
+        Command::new("pgrep")
+            .args(["-f", &site.root_path])
+            .output()
+            .map(|o| o.status.success())
+            .unwrap_or(false)
+    } else {
+        false
+    };
+    let status = match (code, service.as_str(), is_building) {
+        (Some(c), _, _) if c < 500 => "healthy",
+        (Some(_), _, _) => "error",
+        (None, _, true) => "building",
+        (None, "active", _) | (None, "activating", _) => "starting",
         _ => "down",
     };
     Json(json!({

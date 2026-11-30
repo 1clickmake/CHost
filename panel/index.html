@@ -1651,6 +1651,7 @@ async function refreshSiteHealth(round = 0) {
   if (!spans.length) return;
   const MAP = {
     healthy: ['#4ade80', 'health_healthy', '🟢 Running'],
+    building: ['#fbbf24', 'health_building', '⏳ 컴파일 중...'],
     starting: ['#fcd34d', 'health_starting', '🟡 Starting...'],
     error: ['#f87171', 'health_error', '🔴 Error'],
     down: ['#f87171', 'health_down', '⚫ Stopped']
@@ -1662,10 +1663,10 @@ async function refreshSiteHealth(round = 0) {
       if (!r || !r.success || !r.applicable) { sp.textContent = ''; return; }
       const m = MAP[r.status] || MAP.down;
       sp.innerHTML = `<span style="color:${m[0]};font-size:12px;font-weight:700;white-space:nowrap">${t(m[1], m[2])}</span>`;
-      if (r.status === 'starting' || r.status === 'down') pending = true;
+      if (r.status === 'building' || r.status === 'starting' || r.status === 'down') pending = true;
     } catch (e) { sp.textContent = ''; }
   }));
-  if (pending && round < 24) _healthTimer = setTimeout(() => refreshSiteHealth(round + 1), 5000);
+  if (pending && round < 48) _healthTimer = setTimeout(() => refreshSiteHealth(round + 1), 5000);
 }
 async function quickProvisionCred(id, kind, btn) {
   const origHtml = btn ? btn.innerHTML : '';

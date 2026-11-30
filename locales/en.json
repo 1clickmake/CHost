@@ -486,5 +486,6 @@
   "err_need_webserver": "⚠️ No web server (Nginx or Apache2) is installed.\nPlease install one in [Runtime Store] first!",
   "err_runtime_missing": "⚠️ {name} runtime is not installed on this server.\nPlease install it in [Runtime Store] first!",
   "err_db_missing_for_site": "⚠️ MariaDB is not installed.\nPlease install MariaDB in [Runtime Store] or uncheck Auto-create DB!",
-  "empty_sites_list": "No sites found. Please create a new site or subdomain above."
+  "empty_sites_list": "No sites found. Please create a new site or subdomain above.",
+  "health_building": "⏳ Building..."
 }
