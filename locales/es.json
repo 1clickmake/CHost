@@ -521,5 +521,9 @@
   "guide_apps_intro": "⚙️ <strong>¿Qué es la gestión de procesos de apps?</strong> Registra y controla procesos en segundo plano 24/7 (como <strong>bots, workers, microservicios API o apps subidas manualmente</strong>) de forma independiente a los sitios web.",
   "empty_apps_list": "No hay procesos de apps registrados. Registra arriba una app o bot para ejecutarlo 24/7.",
   "ph_app_desc": "Descripción breve (ej: Bot de chequeo cada 30s)",
-  "audit_refresh": "Actualizar página actual"
+  "audit_refresh": "Actualizar página actual",
+  "tz_title": "🕒 Zona horaria de visualización",
+  "guide_tz": "💡 <strong>Nota:</strong> Elige la zona horaria para mostrar las marcas de tiempo en los registros de auditoría. Útil para servidores internacionales o comparar con logs UTC. (Guardado en el navegador)",
+  "tz_opt_auto": "🌐 Automático del navegador (Hora local)",
+  "tz_preview_label": "Hora aplicada"
 }

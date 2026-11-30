@@ -170,6 +170,27 @@
         </section>
 
         <section id="tab-settings" class="hidden">
+          <div class="card" style="margin-bottom:16px;border-color:rgba(56,189,248,.35)">
+            <h3 style="margin-bottom:10px;font-size:15px" data-i18n="tz_title">🕒 표시 시간대 설정 (Display Timezone)</h3>
+            <div class="guide-sky" data-i18n="guide_tz">
+              💡 <strong>안내:</strong> 보안 감사 로그 등의 시간 표시 기준을 선택합니다. 해외 리전 서버를 관리하거나 서버 시스템 로그(UTC)와 대조할 때 원하는 시간대로 전환할 수 있습니다. (브라우저에 자동 저장)
+            </div>
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+              <select id="panel-tz-select" onchange="savePanelTimezone(this.value)" style="max-width:320px">
+                <option value="auto" data-i18n="tz_opt_auto">🌐 브라우저 자동 (현재 접속 기기 시간)</option>
+                <option value="Asia/Seoul">🇰🇷 Asia/Seoul (KST, UTC+9)</option>
+                <option value="Asia/Tokyo">🇯🇵 Asia/Tokyo (JST, UTC+9)</option>
+                <option value="Asia/Shanghai">🇨🇳 Asia/Shanghai (CST, UTC+8)</option>
+                <option value="UTC">🌍 UTC (협정 세계시, +00:00)</option>
+                <option value="America/New_York">🇺🇸 America/New_York (EST/EDT)</option>
+                <option value="America/Los_Angeles">🇺🇸 America/Los_Angeles (PST/PDT)</option>
+                <option value="Europe/London">🇬🇧 Europe/London (GMT/BST)</option>
+                <option value="Europe/Berlin">🇩🇪 Europe/Berlin (CET/CEST)</option>
+              </select>
+              <span id="panel-tz-preview" style="font-size:12px;color:var(--muted);font-family:monospace"></span>
+            </div>
+          </div>
+
           <div class="card" style="margin-bottom:16px;border-color:rgba(99,102,241,.4)">
             <h3 style="margin-bottom:10px;font-size:15px" data-i18n="pd_title">🌐 패널 접속 도메인 설정 (Panel Domain)</h3>
             <div class="guide-sky" data-i18n="guide_panel_domain">
@@ -915,7 +936,7 @@ async function loadLocale(lang) {
 function showTab(name, btn) {
   if (name === 'storage') loadLogPolicy();
   if (name === 'db') { loadBackupPanel(); loadMariaUsers(); loadRemoteBackup(); }
-  if (name === 'settings') { loadAlertSettings(); loadFirewall(); loadSecurity(); loadAiSettings(); initPanelResetQuiz(); }
+  if (name === 'settings') { updateTimezonePreview(); loadAlertSettings(); loadFirewall(); loadSecurity(); loadAiSettings(); initPanelResetQuiz(); }
   if (name === 'pro') { loadProTab(); }
   document.querySelectorAll('main > section').forEach(s => s.classList.add('hidden'));
   document.getElementById('tab-' + name).classList.remove('hidden');
@@ -3291,6 +3312,37 @@ async function execTerm() {
   document.getElementById('term-out').textContent = r.output || '';
 }
 let _auditCurPage = 1;
+function getPanelTimezone() {
+  return localStorage.getItem('chost_timezone') || 'auto';
+}
+function formatPanelDateTime(isoStr) {
+  if (!isoStr) return '-';
+  try {
+    const d = new Date(isoStr);
+    if (isNaN(d.getTime())) return String(isoStr).slice(0, 19).replace('T', ' ');
+    const tz = getPanelTimezone();
+    const opts = {
+      year: 'numeric', month: '2-digit', day: '2-digit',
+      hour: '2-digit', minute: '2-digit', second: '2-digit',
+      hour12: false
+    };
+    if (tz && tz !== 'auto') opts.timeZone = tz;
+    return new Intl.DateTimeFormat('sv-SE', opts).format(d);
+  } catch (e) {
+    return String(isoStr).slice(0, 19).replace('T', ' ');
+  }
+}
+function updateTimezonePreview() {
+  const sel = document.getElementById('panel-tz-select');
+  if (sel) sel.value = getPanelTimezone();
+  const prev = document.getElementById('panel-tz-preview');
+  if (prev) prev.textContent = `${t('tz_preview_label', '현재 적용 시간')}: ${formatPanelDateTime(new Date().toISOString())}`;
+}
+function savePanelTimezone(val) {
+  localStorage.setItem('chost_timezone', val || 'auto');
+  updateTimezonePreview();
+  if (document.getElementById('audits-tbody')) loadAudits(_auditCurPage || 1);
+}
 async function refreshAudits() {
   const btn = document.getElementById('audit-refresh-btn');
   if (btn) btn.disabled = true;
@@ -3309,7 +3361,7 @@ async function loadAudits(page = 1) {
     tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:18px">${escHtml(t('audit_empty', '기록된 감사 로그가 없습니다.'))}</td></tr>`;
   } else {
     tbody.innerHTML = r.logs.map(l =>
-      `<tr><td>${escHtml(l.created_at.slice(0,19))}</td><td><span class="badge">${escHtml(l.actor)}</span></td><td><strong>${escHtml(l.action)}</strong></td><td><code>${escHtml(l.target)}</code></td><td style="color:var(--muted);word-break:break-all">${escHtml(l.detail)}</td></tr>`
+      `<tr><td>${escHtml(formatPanelDateTime(l.created_at))}</td><td><span class="badge">${escHtml(l.actor)}</span></td><td><strong>${escHtml(l.action)}</strong></td><td><code>${escHtml(l.target)}</code></td><td style="color:var(--muted);word-break:break-all">${escHtml(l.detail)}</td></tr>`
     ).join('');
   }
   const meta = document.getElementById('audits-meta');

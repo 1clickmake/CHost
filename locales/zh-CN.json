@@ -521,5 +521,9 @@
   "guide_apps_intro": "⚙️ <strong>什么是应用进程管理？</strong> 用于独立于网站在后台 24 小时常驻运行<strong>机器人、Worker、API 微服务或手动上传的应用</strong>，并通过 Start/Stop 进行状态管理。",
   "empty_apps_list": "暂无已注册的应用进程。请在上方注册需要 24 小时运行的应用或机器人。",
   "ph_app_desc": "简短说明 (例如: 每30秒健康检查机器人)",
-  "audit_refresh": "刷新当前页"
+  "audit_refresh": "刷新当前页",
+  "tz_title": "🕒 显示时区设置 (Display Timezone)",
+  "guide_tz": "💡 <strong>说明:</strong> 选择安全审计日志等的时间显示时区。管理海外服务器或与系统日志(UTC)核对时可随时切换。(自动保存在浏览器中)",
+  "tz_opt_auto": "🌐 浏览器自动 (当前设备本地时间)",
+  "tz_preview_label": "当前应用时间"
 }

@@ -521,5 +521,9 @@
   "guide_apps_intro": "⚙️ <strong>앱 프로세스 관리란?</strong> 웹 사이트와 별개로 서버 뒤편(백그라운드)에서 24시간 상시 실행할 <strong>봇, 워커, API 마이크로서비스, 수동 업로드 앱</strong> 등을 등록하고 Start/Stop 상태로 관리하는 메뉴입니다.",
   "empty_apps_list": "등록된 앱 프로세스가 없습니다. 위에서 24시간 실행할 앱이나 봇을 등록해 보세요.",
   "ph_app_desc": "간단 설명 (예: 30초마다 헬스체크 봇)",
-  "audit_refresh": "현재 페이지 새로고침"
+  "audit_refresh": "현재 페이지 새로고침",
+  "tz_title": "🕒 표시 시간대 설정 (Display Timezone)",
+  "guide_tz": "💡 <strong>안내:</strong> 보안 감사 로그 등의 시간 표시 기준을 선택합니다. 해외 리전 서버를 관리하거나 서버 시스템 로그(UTC)와 대조할 때 원하는 시간대로 전환할 수 있습니다. (브라우저에 자동 저장)",
+  "tz_opt_auto": "🌐 브라우저 자동 (현재 접속 기기 시간)",
+  "tz_preview_label": "현재 적용 시간"
 }
