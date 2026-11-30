@@ -85,13 +85,13 @@ fi
 # 새 설치는 보안 접속 경로를 자동 생성 (기존 설치는 유지)
 sleep 2
 if [ "$FRESH" = "1" ]; then
-  ENTRY=$(CHOST_DATA_DIR="$DATA_DIR" "$INSTALL_DIR/chost" --set-entry random 2>/dev/null || echo "/")
+  ENTRY=$(timeout 5 env CHOST_DATA_DIR="$DATA_DIR" "$INSTALL_DIR/chost" --set-entry random 2>/dev/null || echo "/")
 else
-  ENTRY=$(CHOST_DATA_DIR="$DATA_DIR" "$INSTALL_DIR/chost" --show-entry 2>/dev/null || echo "/")
+  ENTRY=$(timeout 5 env CHOST_DATA_DIR="$DATA_DIR" "$INSTALL_DIR/chost" --show-entry 2>/dev/null || echo "/")
 fi
 
-IP=$(curl -sSL https://api.ipify.org || hostname -I | awk '{print $1}')
+IP=$(curl -sSL --max-time 5 https://api.ipify.org 2>/dev/null || hostname -I | awk '{print $1}')
 echo "=== CHost Installed Successfully ==="
 echo "URL: http://${IP}:${PORT}${ENTRY}"
-echo "Default Password: Check /var/lib/chost/init_password.txt"
+echo "Default Password: $(cat /var/lib/chost/init_password.txt 2>/dev/null || echo 'Check /var/lib/chost/init_password.txt')"
 echo "Forgot the URL?  sudo CHOST_DATA_DIR=/var/lib/chost /opt/chost/chost --show-entry"

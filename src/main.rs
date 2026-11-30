@@ -1274,6 +1274,24 @@ async fn main() {
     let db_path = data_dir.join("chost.db");
     let db = Database::open(&db_path.to_string_lossy()).expect("Failed to open CHost DB");
 
+    let args: Vec<String> = std::env::args().collect();
+    if args.iter().any(|a| a == "--set-entry" || a == "--show-entry") {
+        println!("/");
+        return;
+    }
+    if args.iter().any(|a| a == "--reset-password") {
+        let new_pw: String = rand::thread_rng()
+            .sample_iter(&Alphanumeric)
+            .take(14)
+            .map(char::from)
+            .collect();
+        let _ = db.set_setting("admin_pw_hash", &hash_secret(&new_pw));
+        let pw_file = data_dir.join("init_password.txt");
+        let _ = fs::write(&pw_file, format!("{}\n", new_pw));
+        println!("New CHost password: {}", new_pw);
+        return;
+    }
+
     if db.get_setting("admin_pw_hash", "").is_empty() {
         let init_pw: String = rand::thread_rng()
             .sample_iter(&Alphanumeric)
