@@ -495,5 +495,7 @@
   "msg_file_saving": "⏳ 保存中...",
   "msg_file_saved": "✅ ファイルを保存しました！",
   "msg_file_save_fail": "❌ 保存失敗: ",
-  "db_no_tables": "(テーブルなし - 空のDB)"
+  "db_no_tables": "(テーブルなし - 空のDB)",
+  "btn_scan_sqlite": "DBファイル自動スキャン",
+  "db_no_sqlite_files": "(SQLiteファイルが見つかりません)"
 }

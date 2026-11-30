@@ -4458,6 +4458,60 @@ async fn handle_delete_app(
     Json(json!({ "success": true })).into_response()
 }
 
+async fn handle_sqlite_files(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Response {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    let mut roots = vec![state.data_dir.clone()];
+    let www = PathBuf::from("/www/wwwroot");
+    if www.exists() {
+        roots.push(www);
+    }
+    let mut files: Vec<Value> = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    for root in roots {
+        let walker = walkdir::WalkDir::new(&root)
+            .max_depth(5)
+            .into_iter()
+            .filter_entry(|e| {
+                let name = e.file_name().to_string_lossy();
+                if e.file_type().is_dir() && (name == "target" || name == "node_modules" || name == ".git" || name == "vendor") {
+                    return false;
+                }
+                true
+            });
+        for entry in walker.filter_map(Result::ok) {
+            if !entry.file_type().is_file() {
+                continue;
+            }
+            let p = entry.path();
+            let fname = p.file_name().and_then(|s| s.to_str()).unwrap_or("");
+            if fname.eq_ignore_ascii_case("Thumbs.db") {
+                continue;
+            }
+            let ext = p.extension().and_then(|s| s.to_str()).unwrap_or("").to_lowercase();
+            if ext == "db" || ext == "sqlite" || ext == "sqlite3" {
+                let full = p.to_string_lossy().to_string();
+                if seen.insert(full.clone()) {
+                    let sz = entry.metadata().map(|m| m.len()).unwrap_or(0);
+                    let short = full.strip_prefix("/www/wwwroot/").unwrap_or(&full);
+                    let size_lbl = if sz >= 1024 * 1024 {
+                        format!("{:.1} MB", sz as f64 / 1048576.0)
+                    } else {
+                        format!("{} KB", (sz + 1023) / 1024)
+                    };
+                    files.push(json!({
+                        "path": full,
+                        "label": format!("{} ({})", short, size_lbl),
+                        "size": sz
+                    }));
+                }
+            }
+        }
+    }
+    Json(json!({ "success": true, "files": files })).into_response()
+}
+
 async fn handle_sqlite_tables(
     State(state): State<Arc<AppState>>,
     headers: HeaderMap,
@@ -5648,6 +5702,7 @@ async fn main() {
         .route("/api/apps", get(handle_list_apps).post(handle_create_app))
         .route("/api/apps/{id}", delete(handle_delete_app))
         .route("/api/apps/{id}/action", post(handle_app_action))
+        .route("/api/db/sqlite/files", get(handle_sqlite_files))
         .route("/api/db/sqlite/tables", get(handle_sqlite_tables))
         .route("/api/db/sqlite/query", post(handle_sqlite_query))
         .route("/api/db/mariadb/databases", get(handle_mariadb_databases))

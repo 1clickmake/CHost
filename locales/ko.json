@@ -495,5 +495,7 @@
   "msg_file_saving": "⏳ 저장 중...",
   "msg_file_saved": "✅ 파일이 저장되었습니다!",
   "msg_file_save_fail": "❌ 저장 실패: ",
-  "db_no_tables": "(테이블 없음 - 비어 있는 DB)"
+  "db_no_tables": "(테이블 없음 - 비어 있는 DB)",
+  "btn_scan_sqlite": "DB 파일 자동 스캔",
+  "db_no_sqlite_files": "(감지된 SQLite 파일 없음)"
 }

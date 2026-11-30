@@ -495,5 +495,7 @@
   "msg_file_saving": "⏳ Guardando...",
   "msg_file_saved": "✅ ¡Archivo guardado!",
   "msg_file_save_fail": "❌ Error al guardar: ",
-  "db_no_tables": "(Sin tablas - BD vacía)"
+  "db_no_tables": "(Sin tablas - BD vacía)",
+  "btn_scan_sqlite": "Escanear archivos DB",
+  "db_no_sqlite_files": "(No se encontraron archivos SQLite)"
 }

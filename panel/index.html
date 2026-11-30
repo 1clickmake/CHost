@@ -515,6 +515,10 @@
             </div>
             <div id="db-pane-sqlite" class="hidden">
               <div class="row" style="margin-bottom:10px">
+                <select id="sqlite-file-select" onchange="onSqliteFileSelect()"></select>
+                <button class="btn" onclick="loadSqliteFiles()" data-i18n="btn_scan_sqlite">DB 파일 자동 스캔</button>
+              </div>
+              <div class="row" style="margin-bottom:10px">
                 <input id="db-path" value="/var/lib/chost/chost.db" data-i18n-ph="ph_db_path" placeholder="/path/to/database.db" />
                 <button class="btn btn-primary" onclick="loadSqliteTables()" data-i18n="btn_load_tables">테이블 불러오기</button>
               </div>
@@ -2143,6 +2147,7 @@ function switchDbMode(mode) {
   document.getElementById('db-mode-pg').classList.toggle('btn-primary', mode === 'pg');
   if (mode === 'pg') loadPgDatabases();
   if (mode === 'mariadb') loadMariaUsers();
+  if (mode === 'sqlite') loadSqliteFiles();
 }
 function fillSelect(id, items) {
   const el = document.getElementById(id);
@@ -2293,6 +2298,31 @@ function downloadMariaBackup() {
   const db = document.getElementById('maria-db-select').value;
   if (!db) return;
   window.location.href = '/api/db/mariadb/backup?db=' + encodeURIComponent(db);
+}
+async function loadSqliteFiles() {
+  const r = await api('/api/db/sqlite/files');
+  const sel = document.getElementById('sqlite-file-select');
+  if (!sel) return;
+  const list = (r && r.success && r.files) ? r.files : [];
+  if (!list.length) {
+    sel.innerHTML = `<option value="">${escHtml(t('db_no_sqlite_files', '(감지된 SQLite 파일 없음)'))}</option>`;
+    return;
+  }
+  const cur = document.getElementById('db-path').value.trim();
+  sel.innerHTML = list.map(f => `<option value="${escAttr(f.path)}">${escHtml(f.label)}</option>`).join('');
+  if (cur && list.some(f => f.path === cur)) {
+    sel.value = cur;
+  } else {
+    document.getElementById('db-path').value = list[0].path;
+  }
+  loadSqliteTables();
+}
+function onSqliteFileSelect() {
+  const sel = document.getElementById('sqlite-file-select');
+  if (sel && sel.value) {
+    document.getElementById('db-path').value = sel.value;
+    loadSqliteTables();
+  }
 }
 async function loadSqliteTables() {
   const p = document.getElementById('db-path').value;
