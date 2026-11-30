@@ -513,5 +513,9 @@
   "btn_confirm_insert": "Confirm",
   "btn_remove_row": "Remove",
   "msg_row_inserted": "✅ New row inserted!",
-  "msg_row_updated": "✅ Row updated!"
+  "msg_row_updated": "✅ Row updated!",
+  "btn_hash_pw_title": "Convert plain password to hash",
+  "prompt_new_pw_hash": "Enter new plain password to hash:",
+  "msg_hashing": "🔒 Hashing password...",
+  "msg_hashed_ok": "✅ Password hashed! Click [💾 Edit] to save."
 }

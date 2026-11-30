@@ -513,5 +513,9 @@
   "btn_confirm_insert": "确认",
   "btn_remove_row": "移除",
   "msg_row_inserted": "✅ 新行已添加！",
-  "msg_row_updated": "✅ 修改已保存！"
+  "msg_row_updated": "✅ 修改已保存！",
+  "btn_hash_pw_title": "将明文密码转换为哈希",
+  "prompt_new_pw_hash": "请输入要加密的新明文密码:",
+  "msg_hashing": "🔒 正在加密转换...",
+  "msg_hashed_ok": "✅ 已转换为密码哈希！请点击 [💾 编辑] 保存。"
 }

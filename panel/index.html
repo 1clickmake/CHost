@@ -543,7 +543,12 @@
                   <div style="font-size:14px;font-weight:700" id="db-browser-title">📊 테이블 데이터</div>
                   <span id="db-browser-toast" style="font-size:12px;font-weight:600"></span>
                 </div>
-                <div style="display:flex;gap:6px;align-items:center">
+                <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+                  <select id="db-hash-algo" class="compact" style="width:auto;font-size:11px;padding:3px 6px" title="비밀번호 해시 방식">
+                    <option value="argon2id">🔒 Argon2id (CRust/CHost)</option>
+                    <option value="bcrypt">🔒 Bcrypt (PHP/그누7/라라벨)</option>
+                    <option value="sha256">🔒 SHA-256</option>
+                  </select>
                   <button class="btn btn-primary btn-sm" onclick="addInlineDbRow()" data-i18n="btn_db_insert">➕ 새 행 추가 (INSERT)</button>
                   <button class="btn btn-sm" onclick="browseDbTable(_dbCur.kind, _dbCur.page)" title="새로고침"><i class="bi bi-arrow-clockwise"></i></button>
                 </div>
@@ -2437,13 +2442,21 @@ async function browseDbTable(kind, page = 1) {
       const cells = _dbCur.columns.map((c, ci) => {
         const isPk = c.name === _dbCur.pk_col;
         const v = row[ci];
-        const valStr = (v === null || v === undefined) ? '' : String(v);
-        const ph = (v === null || v === undefined) ? 'NULL' : '';
+        const isNull = (v === null || v === undefined);
+        const valStr = isNull ? '' : String(v);
+        const ph = isNull ? 'NULL' : '';
         if (isPk || !hasPk) {
-          return `<td style="padding:4px 6px;border-right:1px solid var(--border);white-space:nowrap;color:var(--muted);background:rgba(255,255,255,0.02)">${escHtml(v === null || v === undefined ? 'NULL' : valStr)}</td>`;
+          return `<td style="padding:4px 6px;border-right:1px solid var(--border);white-space:nowrap;color:var(--muted);background:rgba(255,255,255,0.02)">${escHtml(isNull ? 'NULL' : valStr)}</td>`;
         }
-        return `<td style="padding:2px 3px;border-right:1px solid var(--border);min-width:110px">
-          <input class="db-cell-inp" data-row="${idx}" data-col="${escAttr(c.name)}" value="${escAttr(valStr)}" placeholder="${escAttr(ph)}" oninput="this.closest('tr').style.background='rgba(56,189,248,0.08)'" style="width:100%;padding:4px 6px;font-size:12px;border:1px solid transparent;background:transparent;color:var(--text);border-radius:4px;outline:none" onfocus="this.style.borderColor='#38bdf8';this.style.background='var(--bg)'" onblur="this.style.borderColor='transparent';this.style.background='transparent'" />
+        const isPw = isPasswordCol(c.name, valStr);
+        const lockBtn = isPw
+          ? `<button type="button" class="btn btn-sm" onclick="hashInlineCell(this)" title="${escAttr(t('btn_hash_pw_title', '평문 비밀번호를 해시로 변환'))}" style="padding:2px 5px;font-size:11px;flex-shrink:0">🔒</button>`
+          : '';
+        return `<td style="padding:2px 3px;border-right:1px solid var(--border);min-width:${isPw ? '150px' : '110px'}">
+          <div style="display:flex;align-items:center;gap:2px">
+            <input class="db-cell-inp" data-row="${idx}" data-col="${escAttr(c.name)}" data-was-null="${isNull ? '1' : '0'}" value="${escAttr(valStr)}" placeholder="${escAttr(ph)}" oninput="this.dataset.wasNull='0';this.closest('tr').style.background='rgba(56,189,248,0.08)'" style="width:100%;padding:4px 6px;font-size:12px;border:1px solid transparent;background:transparent;color:var(--text);border-radius:4px;outline:none" onfocus="this.select();this.style.borderColor='#38bdf8';this.style.background='var(--bg)'" onblur="this.style.borderColor='transparent';this.style.background='transparent'" />
+            ${lockBtn}
+          </div>
         </td>`;
       }).join('');
       const actBtns = hasPk
@@ -2464,6 +2477,37 @@ async function browseDbTable(kind, page = 1) {
   document.getElementById('db-browser-pager').innerHTML = pagerHtml;
 }
 
+function isPasswordCol(colName, valStr) {
+  const n = (colName || '').toLowerCase();
+  if (n.includes('pass') || n.includes('pw') || n.includes('pwd')) return true;
+  if (valStr && (valStr.startsWith('$argon2') || valStr.startsWith('$2y$') || valStr.startsWith('$2a$') || valStr.startsWith('$2b$'))) return true;
+  return false;
+}
+
+async function hashInlineCell(btn) {
+  const wrap = btn.closest('div');
+  const inp = wrap ? wrap.querySelector('input') : null;
+  if (!inp) return;
+  let plain = inp.value.trim();
+  if (!plain || plain.startsWith('$argon2') || plain.startsWith('$2y$') || plain.startsWith('$2a$') || plain.startsWith('$2b$')) {
+    const asked = prompt(t('prompt_new_pw_hash', '변환할 새 평문 비밀번호를 입력하세요:'));
+    if (!asked) return;
+    plain = asked;
+  }
+  const algo = (document.getElementById('db-hash-algo')?.value) || 'argon2id';
+  showDbToast(true, t('msg_hashing', '🔒 암호화 변환 중...'));
+  const r = await api('/api/db/hash', { method: 'POST', body: JSON.stringify({ plain, algo }) });
+  if (r && r.success && r.hash) {
+    inp.value = r.hash;
+    inp.dataset.wasNull = '0';
+    const tr = inp.closest('tr');
+    if (tr) tr.style.background = 'rgba(56,189,248,0.08)';
+    showDbToast(true, t('msg_hashed_ok', '✅ 비밀번호 해시로 변환되었습니다! [💾 수정]을 눌러 저장하세요.'));
+  } else {
+    showDbToast(false, '❌ ' + ((r && r.error) || 'Hash failed'));
+  }
+}
+
 function showDbToast(ok, msg) {
   const el = document.getElementById('db-browser-toast');
   if (!el) return;
@@ -2481,9 +2525,16 @@ function addInlineDbRow() {
   tr.style.background = 'rgba(16,185,129,0.08)';
   const cellsHtml = _dbCur.columns.map(c => {
     const isPk = c.name === _dbCur.pk_col;
-    const ph = isPk ? t('db_pk_auto_short', 'AUTO') : c.name;
-    return `<td style="padding:2px 3px;border-right:1px solid var(--border);min-width:110px">
-      <input class="db-new-cell-inp" data-col="${escAttr(c.name)}" data-pk="${isPk ? '1' : '0'}" placeholder="${escAttr(ph)}" style="width:100%;padding:4px 6px;font-size:12px;border:1px solid rgba(16,185,129,0.4);background:var(--bg);color:var(--text);border-radius:4px" />
+    const isPw = !isPk && isPasswordCol(c.name, '');
+    const ph = isPk ? t('db_pk_auto_short', 'AUTO') : (c.name + ' (NULL)');
+    const lockBtn = isPw
+      ? `<button type="button" class="btn btn-sm" onclick="hashInlineCell(this)" title="${escAttr(t('btn_hash_pw_title', '평문 비밀번호를 해시로 변환'))}" style="padding:2px 5px;font-size:11px;flex-shrink:0">🔒</button>`
+      : '';
+    return `<td style="padding:2px 3px;border-right:1px solid var(--border);min-width:${isPw ? '150px' : '110px'}">
+      <div style="display:flex;align-items:center;gap:2px">
+        <input class="db-new-cell-inp" data-col="${escAttr(c.name)}" data-pk="${isPk ? '1' : '0'}" placeholder="${escAttr(ph)}" onfocus="this.select()" style="width:100%;padding:4px 6px;font-size:12px;border:1px solid rgba(16,185,129,0.4);background:var(--bg);color:var(--text);border-radius:4px" />
+        ${lockBtn}
+      </div>
     </td>`;
   }).join('');
   const actHtml = `<td style="padding:4px 6px">
@@ -2504,6 +2555,8 @@ async function confirmInlineDbInsert(btn) {
     const isPk = el.dataset.pk === '1';
     if (isPk && el.value.trim() === '') {
       values[col] = '__AUTO__';
+    } else if (el.value.trim().toUpperCase() === 'NULL') {
+      values[col] = '__NULL__';
     } else {
       values[col] = el.value;
     }
@@ -2527,7 +2580,11 @@ async function saveInlineDbRow(rowIdx, btn) {
   if (!pkVal) return;
   const values = {};
   tr.querySelectorAll('.db-cell-inp').forEach(el => {
-    values[el.dataset.col] = el.value;
+    if ((el.dataset.wasNull === '1' && el.value === '') || el.value.trim().toUpperCase() === 'NULL') {
+      values[el.dataset.col] = '__NULL__';
+    } else {
+      values[el.dataset.col] = el.value;
+    }
   });
   showDbToast(true, t('msg_saving', '⏳ 처리 중...'));
   const r = await api('/api/db/row/update', {

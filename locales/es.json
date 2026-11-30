@@ -513,5 +513,9 @@
   "btn_confirm_insert": "Confirmar",
   "btn_remove_row": "Quitar",
   "msg_row_inserted": "✅ ¡Fila añadida!",
-  "msg_row_updated": "✅ ¡Cambios guardados!"
+  "msg_row_updated": "✅ ¡Cambios guardados!",
+  "btn_hash_pw_title": "Convertir contraseña a hash",
+  "prompt_new_pw_hash": "Ingrese la nueva contraseña en texto plano:",
+  "msg_hashing": "🔒 Generando hash...",
+  "msg_hashed_ok": "✅ ¡Contraseña cifrada! Haga clic en [💾 Editar] para guardar."
 }

@@ -4879,21 +4879,29 @@ async fn handle_db_row_insert(
         return Json(json!({ "success": false, "error": "No values provided." })).into_response();
     };
     let mut cols: Vec<String> = Vec::new();
-    let mut raw_vals: Vec<String> = Vec::new();
+    let mut raw_vals: Vec<Option<String>> = Vec::new();
     for (k, v) in &vals {
         let ck = sanitize_ident(Some(k), 64);
         if ck.is_empty() {
             continue;
         }
-        if let Some(s) = v.as_str() {
+        if v.is_null() {
+            cols.push(ck);
+            raw_vals.push(None);
+        } else if let Some(s) = v.as_str() {
             if s == "__AUTO__" {
                 continue;
             }
+            if s == "__NULL__" {
+                cols.push(ck);
+                raw_vals.push(None);
+            } else {
+                cols.push(ck);
+                raw_vals.push(Some(s.to_string()));
+            }
+        } else {
             cols.push(ck);
-            raw_vals.push(s.to_string());
-        } else if !v.is_null() {
-            cols.push(ck);
-            raw_vals.push(v.to_string());
+            raw_vals.push(Some(v.to_string()));
         }
     }
     if table.is_empty() || cols.is_empty() {
@@ -4907,8 +4915,14 @@ async fn handle_db_row_insert(
             let col_list = cols.iter().map(|c| format!("\"{}\"", c)).collect::<Vec<_>>().join(", ");
             let ph_list = (1..=cols.len()).map(|i| format!("?{}", i)).collect::<Vec<_>>().join(", ");
             let sql = format!("INSERT INTO \"{}\" ({}) VALUES ({})", table, col_list, ph_list);
-            let params: Vec<&dyn rusqlite::ToSql> = raw_vals.iter().map(|s| s as &dyn rusqlite::ToSql).collect();
-            match conn.execute(&sql, params.as_slice()) {
+            let params: Vec<rusqlite::types::Value> = raw_vals
+                .into_iter()
+                .map(|opt| match opt {
+                    Some(s) => rusqlite::types::Value::Text(s),
+                    None => rusqlite::types::Value::Null,
+                })
+                .collect();
+            match conn.execute(&sql, rusqlite::params_from_iter(params.iter())) {
                 Ok(n) => {
                     state.db.log_audit("admin", "DB_ROW_INSERT", &table, &format!("sqlite rows={}", n));
                     Json(json!({ "success": true, "affected": n })).into_response()
@@ -4919,7 +4933,14 @@ async fn handle_db_row_insert(
         "mariadb" => {
             let db = sanitize_ident(Some(&req.db), 32);
             let col_list = cols.iter().map(|c| format!("`{}`", c)).collect::<Vec<_>>().join(", ");
-            let val_list = raw_vals.iter().map(|s| format!("'{}'", sql_escape_str(s, true))).collect::<Vec<_>>().join(", ");
+            let val_list = raw_vals
+                .iter()
+                .map(|opt| match opt {
+                    Some(s) => format!("'{}'", sql_escape_str(s, true)),
+                    None => "NULL".to_string(),
+                })
+                .collect::<Vec<_>>()
+                .join(", ");
             let sql = format!("INSERT INTO `{}` ({}) VALUES ({});", table, col_list, val_list);
             let out = Command::new("mysql").args(["-D", &db, "-e", &sql]).output();
             match out {
@@ -4934,7 +4955,14 @@ async fn handle_db_row_insert(
         "pg" => {
             let db = sanitize_ident(Some(&req.db), 64);
             let col_list = cols.iter().map(|c| format!("\"{}\"", c)).collect::<Vec<_>>().join(", ");
-            let val_list = raw_vals.iter().map(|s| format!("'{}'", sql_escape_str(s, false))).collect::<Vec<_>>().join(", ");
+            let val_list = raw_vals
+                .iter()
+                .map(|opt| match opt {
+                    Some(s) => format!("'{}'", sql_escape_str(s, false)),
+                    None => "NULL".to_string(),
+                })
+                .collect::<Vec<_>>()
+                .join(", ");
             let sql = format!("INSERT INTO \"{}\" ({}) VALUES ({});", table, col_list, val_list);
             let out = Command::new("su").args(["-", "postgres", "-c", &format!("psql -d {} -c \"{}\"", db, sql.replace('"', "\\\""))]).output();
             match out {
@@ -4979,7 +5007,11 @@ async fn handle_db_row_update(
         if v.is_null() {
             raw_vals.push(None);
         } else if let Some(s) = v.as_str() {
-            raw_vals.push(Some(s.to_string()));
+            if s == "__NULL__" {
+                raw_vals.push(None);
+            } else {
+                raw_vals.push(Some(s.to_string()));
+            }
         } else {
             raw_vals.push(Some(v.to_string()));
         }
@@ -5114,6 +5146,45 @@ async fn handle_db_row_delete(
             }
         }
         _ => Json(json!({ "success": false, "error": "Unsupported DB kind" })).into_response(),
+    }
+}
+
+#[derive(Deserialize)]
+struct DbHashReq {
+    plain: String,
+    algo: String,
+}
+
+async fn handle_db_hash(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Json(req): Json<DbHashReq>,
+) -> Response {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    if req.plain.is_empty() {
+        return Json(json!({ "success": false, "error": "평문 비밀번호를 입력하세요." })).into_response();
+    }
+    match req.algo.as_str() {
+        "argon2id" => Json(json!({ "success": true, "hash": db::hash_password(&req.plain) })).into_response(),
+        "sha256" => Json(json!({ "success": true, "hash": db::hash_secret(&req.plain) })).into_response(),
+        "bcrypt" => {
+            if !cfg!(unix) {
+                return Json(json!({ "success": false, "error": "Bcrypt requires Linux PHP CLI." })).into_response();
+            }
+            let out = Command::new("php")
+                .args(["-r", "echo password_hash($argv[1], PASSWORD_BCRYPT);", "--", &req.plain])
+                .output();
+            match out {
+                Ok(o) if o.status.success() => {
+                    let h = String::from_utf8_lossy(&o.stdout).trim().to_string();
+                    Json(json!({ "success": true, "hash": h })).into_response()
+                }
+                _ => Json(json!({ "success": false, "error": "Bcrypt 변환에는 PHP CLI 설치가 필요합니다. (런타임 스토어에서 PHP 설치 또는 Argon2id 사용)" })).into_response(),
+            }
+        }
+        _ => Json(json!({ "success": false, "error": "Unsupported algorithm" })).into_response(),
     }
 }
 
@@ -6258,6 +6329,7 @@ async fn main() {
         .route("/api/db/row/insert", post(handle_db_row_insert))
         .route("/api/db/row/update", post(handle_db_row_update))
         .route("/api/db/row/delete", post(handle_db_row_delete))
+        .route("/api/db/hash", post(handle_db_hash))
         .route("/api/db/mariadb/databases", get(handle_mariadb_databases))
         .route("/api/db/mariadb/tables", get(handle_mariadb_tables))
         .route("/api/db/mariadb/query", post(handle_mariadb_query))

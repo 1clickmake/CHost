@@ -513,5 +513,9 @@
   "btn_confirm_insert": "確認",
   "btn_remove_row": "削除",
   "msg_row_inserted": "✅ 新しい行が追加されました！",
-  "msg_row_updated": "✅ 更新が保存されました！"
+  "msg_row_updated": "✅ 更新が保存されました！",
+  "btn_hash_pw_title": "平文パスワードをハッシュに変換",
+  "prompt_new_pw_hash": "変換する新しい平文パスワードを入力してください:",
+  "msg_hashing": "🔒 ハッシュ変換中...",
+  "msg_hashed_ok": "✅ ハッシュに変換されました！[💾 編集] を押して保存してください。"
 }
