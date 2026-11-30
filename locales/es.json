@@ -489,5 +489,11 @@
   "empty_sites_list": "No hay sitios registrados. Cree un nuevo sitio o subdominio arriba.",
   "health_building": "⏳ Compilando...",
   "err_invalid_domain": "⚠️ Formato de dominio no válido.\n(ej.: example.com o sub.chost.work)",
-  "err_invalid_subdomain": "⚠️ Prefijo de subdominio o dominio principal no válido.\n(ej.: prefijo g5 + dominio chost.work)"
+  "err_invalid_subdomain": "⚠️ Prefijo de subdominio o dominio principal no válido.\n(ej.: prefijo g5 + dominio chost.work)",
+  "btn_reset_form_title": "Restablecer formulario",
+  "msg_file_path_req": "⚠️ Ingrese la ruta del archivo.",
+  "msg_file_saving": "⏳ Guardando...",
+  "msg_file_saved": "✅ ¡Archivo guardado!",
+  "msg_file_save_fail": "❌ Error al guardar: ",
+  "db_no_tables": "(Sin tablas - BD vacía)"
 }

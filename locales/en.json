@@ -489,5 +489,11 @@
   "empty_sites_list": "No sites found. Please create a new site or subdomain above.",
   "health_building": "⏳ Building...",
   "err_invalid_domain": "⚠️ Invalid domain format.\n(e.g., example.com or sub.chost.work)",
-  "err_invalid_subdomain": "⚠️ Invalid subdomain prefix or parent domain.\n(e.g., prefix g5 + domain chost.work)"
+  "err_invalid_subdomain": "⚠️ Invalid subdomain prefix or parent domain.\n(e.g., prefix g5 + domain chost.work)",
+  "btn_reset_form_title": "Reset form inputs",
+  "msg_file_path_req": "⚠️ Please enter a file path.",
+  "msg_file_saving": "⏳ Saving...",
+  "msg_file_saved": "✅ File saved successfully!",
+  "msg_file_save_fail": "❌ Save failed: ",
+  "db_no_tables": "(No tables - empty DB)"
 }

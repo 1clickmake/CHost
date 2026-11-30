@@ -489,5 +489,11 @@
   "empty_sites_list": "暂无已注册的站点数据。请在上方创建新站点或子域名。",
   "health_building": "⏳ 编译构建中...",
   "err_invalid_domain": "⚠️ 域名格式不正确。\n（例如: example.com 或 sub.chost.work）",
-  "err_invalid_subdomain": "⚠️ 子域名前缀或主域名格式不正确。\n（例如: 前缀 g5 + 域名 chost.work）"
+  "err_invalid_subdomain": "⚠️ 子域名前缀或主域名格式不正确。\n（例如: 前缀 g5 + 域名 chost.work）",
+  "btn_reset_form_title": "重置输入表单",
+  "msg_file_path_req": "⚠️ 请输入文件路径。",
+  "msg_file_saving": "⏳ 保存中...",
+  "msg_file_saved": "✅ 文件已保存！",
+  "msg_file_save_fail": "❌ 保存失败: ",
+  "db_no_tables": "(无数据表 - 空数据库)"
 }

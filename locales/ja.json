@@ -489,5 +489,11 @@
   "empty_sites_list": "登録されたサイトがありません。上から新しいサイトまたはサブドメインを作成してください。",
   "health_building": "⏳ コンパイル中...",
   "err_invalid_domain": "⚠️ ドメイン形式が正しくありません。\n（例: example.com または sub.chost.work）",
-  "err_invalid_subdomain": "⚠️ サブドメインまたは親ドメインの形式が正しくありません。\n（例: g5 + chost.work）"
+  "err_invalid_subdomain": "⚠️ サブドメインまたは親ドメインの形式が正しくありません。\n（例: g5 + chost.work）",
+  "btn_reset_form_title": "入力フォームをリセット",
+  "msg_file_path_req": "⚠️ ファイルパスを入力してください。",
+  "msg_file_saving": "⏳ 保存中...",
+  "msg_file_saved": "✅ ファイルを保存しました！",
+  "msg_file_save_fail": "❌ 保存失敗: ",
+  "db_no_tables": "(テーブルなし - 空のDB)"
 }

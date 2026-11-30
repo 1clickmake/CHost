@@ -322,7 +322,10 @@
 
         <section id="tab-sites" class="hidden">
           <div class="card">
-            <h3 style="margin-bottom:12px;font-size:15px" data-i18n="add_site">새 사이트 / 서브도메인 생성</h3>
+            <div style="display:flex;align-items:center;gap:8px;margin-bottom:12px">
+              <h3 style="margin:0;font-size:15px" data-i18n="add_site">새 사이트 / 서브도메인 생성</h3>
+              <button type="button" class="btn btn-sm" onclick="resetSiteProvisionForm()" data-i18n-title="btn_reset_form_title" title="입력 폼 초기화" style="padding:2px 8px;font-size:12px;line-height:1.2"><i class="bi bi-arrow-clockwise"></i></button>
+            </div>
             <div class="row" style="margin-bottom:10px">
               <select id="site-mode" class="compact" onchange="onSiteModeChange()">
                 <option value="domain" data-i18n="opt_mode_domain">직접 도메인 입력 (예: example.com)</option>
@@ -736,6 +739,7 @@
               <button class="btn" onclick="readFile()" data-i18n="btn_open">열기</button>
               <button class="btn btn-primary" onclick="saveFile()" data-i18n="btn_save">저장</button>
             </div>
+            <div id="file-save-msg" style="font-size:12px;min-height:16px;margin-bottom:6px"></div>
             <textarea id="file-content" rows="8"></textarea>
           </div>
           <div class="card">
@@ -1227,6 +1231,21 @@ function toggleProvisionInputs() {
     if (!du.value.trim() || du.dataset.auto === '1') { du.value = `${slug}_db`; du.dataset.auto = '1'; }
     if (!dp.value.trim()) dp.value = genRandomPw(14);
   }
+}
+function resetSiteProvisionForm() {
+  ['site-domain', 'sub-prefix', 'site-git', 'sub-ftp-user', 'sub-ftp-pass', 'sub-db-name', 'sub-db-user', 'sub-db-pass'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) {
+      el.value = '';
+      if (el.dataset) el.dataset.auto = '1';
+    }
+  });
+  const resBox = document.getElementById('site-provision-result');
+  if (resBox) {
+    resBox.classList.add('hidden');
+    resBox.textContent = '';
+  }
+  updateSubPreview();
 }
 async function createUnifiedSite() {
   const btn = document.getElementById('btn-create-site');
@@ -2258,8 +2277,11 @@ async function loadMariaTables() {
   const db = document.getElementById('maria-db-select').value;
   if (!db) return;
   const r = await api('/api/db/mariadb/tables?db=' + encodeURIComponent(db));
-  document.getElementById('maria-tables').textContent = r.success ? ('Tables: ' + (r.tables || []).join(', ')) : '';
-  fillSelect('maria-table-select', r.success ? (r.tables || []) : []);
+  const tbls = r.success ? (r.tables || []) : [];
+  document.getElementById('maria-tables').textContent = r.success
+    ? ('Tables: ' + (tbls.length ? tbls.join(', ') : t('db_no_tables', '(테이블 없음 - 비어 있는 DB)')))
+    : (r.error || '');
+  fillSelect('maria-table-select', tbls);
 }
 async function runMariaQuery() {
   const db = document.getElementById('maria-db-select').value;
@@ -2275,8 +2297,11 @@ function downloadMariaBackup() {
 async function loadSqliteTables() {
   const p = document.getElementById('db-path').value;
   const r = await api('/api/db/sqlite/tables?path=' + encodeURIComponent(p));
-  document.getElementById('db-tables').textContent = r.success ? 'Tables: ' + r.tables.join(', ') : r.error;
-  fillSelect('sqlite-table-select', r.success ? (r.tables || []) : []);
+  const tbls = r.success ? (r.tables || []) : [];
+  document.getElementById('db-tables').textContent = r.success
+    ? ('Tables: ' + (tbls.length ? tbls.join(', ') : t('db_no_tables', '(테이블 없음 - 비어 있는 DB)')))
+    : r.error;
+  fillSelect('sqlite-table-select', tbls);
 }
 async function runSqliteQuery() {
   const db_path = document.getElementById('db-path').value;
@@ -2838,9 +2863,24 @@ async function readFile() {
   document.getElementById('file-content').value = r.success ? r.content : (r.error || '');
 }
 async function saveFile() {
-  const path = document.getElementById('file-path').value;
+  const path = document.getElementById('file-path').value.trim();
   const content = document.getElementById('file-content').value;
-  await api('/api/files', { method: 'POST', body: JSON.stringify({ path, content }) });
+  const msgEl = document.getElementById('file-save-msg');
+  if (!path) {
+    if (msgEl) { msgEl.style.color = '#fca5a5'; msgEl.textContent = t('msg_file_path_req', '⚠️ 파일 경로를 입력해 주세요.'); }
+    return;
+  }
+  if (msgEl) { msgEl.style.color = '#93c5fd'; msgEl.textContent = t('msg_file_saving', '⏳ 저장 중...'); }
+  try {
+    const r = await api('/api/files', { method: 'POST', body: JSON.stringify({ path, content }) });
+    if (r && r.success) {
+      if (msgEl) { msgEl.style.color = '#6ee7b7'; msgEl.textContent = t('msg_file_saved', '✅ 파일이 저장되었습니다!') + ` (${path})`; }
+    } else {
+      if (msgEl) { msgEl.style.color = '#fca5a5'; msgEl.textContent = t('msg_file_save_fail', '❌ 저장 실패: ') + (r?.error || 'Unknown error'); }
+    }
+  } catch (e) {
+    if (msgEl) { msgEl.style.color = '#fca5a5'; msgEl.textContent = t('msg_file_save_fail', '❌ 저장 실패: ') + e; }
+  }
 }
 async function execTerm() {
   const cmd = document.getElementById('term-cmd').value;
