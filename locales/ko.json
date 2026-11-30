@@ -508,5 +508,10 @@
   "btn_edit": "수정",
   "db_edit_row": "행 수정 (UPDATE)",
   "db_pk_auto_ph": "비워두면 자동 생성 (AUTO)",
-  "db_confirm_delete": "정말로 이 행({pk}={val})을 삭제하시겠습니까?"
+  "db_confirm_delete": "정말로 이 행({pk}={val})을 삭제하시겠습니까?",
+  "db_pk_auto_short": "자동 (AUTO)",
+  "btn_confirm_insert": "확인",
+  "btn_remove_row": "제거",
+  "msg_row_inserted": "✅ 새 행이 추가되었습니다!",
+  "msg_row_updated": "✅ 수정 내용이 저장되었습니다!"
 }

@@ -539,14 +539,17 @@
             </div>
             <div id="db-browser-box" class="hidden" style="margin-top:16px;padding-top:14px;border-top:1px solid var(--border)">
               <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:10px">
-                <div style="font-size:14px;font-weight:700" id="db-browser-title">📊 테이블 데이터</div>
+                <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+                  <div style="font-size:14px;font-weight:700" id="db-browser-title">📊 테이블 데이터</div>
+                  <span id="db-browser-toast" style="font-size:12px;font-weight:600"></span>
+                </div>
                 <div style="display:flex;gap:6px;align-items:center">
-                  <button class="btn btn-primary btn-sm" onclick="openDbRowModal('insert')" data-i18n="btn_db_insert">➕ 새 행 추가 (INSERT)</button>
+                  <button class="btn btn-primary btn-sm" onclick="addInlineDbRow()" data-i18n="btn_db_insert">➕ 새 행 추가 (INSERT)</button>
                   <button class="btn btn-sm" onclick="browseDbTable(_dbCur.kind, _dbCur.page)" title="새로고침"><i class="bi bi-arrow-clockwise"></i></button>
                 </div>
               </div>
               <div style="overflow-x:auto;border:1px solid var(--border);border-radius:8px">
-                <table style="margin:0;font-size:12px">
+                <table style="margin:0;font-size:12px;border-collapse:collapse">
                   <thead id="db-browser-thead"></thead>
                   <tbody id="db-browser-tbody"></tbody>
                 </table>
@@ -2425,24 +2428,31 @@ async function browseDbTable(kind, page = 1) {
   ).join('')}<th style="white-space:nowrap">${escHtml(t('actions', 'Actions'))}</th></tr>`;
 
   const tbody = document.getElementById('db-browser-tbody');
+  const toastEl = document.getElementById('db-browser-toast');
+  if (toastEl) toastEl.textContent = '';
   if (!_dbCur.rows.length) {
-    tbody.innerHTML = `<tr><td colspan="${_dbCur.columns.length + 1}" style="text-align:center;padding:20px;color:var(--muted)">${escHtml(t('db_empty_table_rows', '데이터가 없습니다. [➕ 새 행 추가] 버튼으로 데이터를 입력해 보세요.'))}</td></tr>`;
+    tbody.innerHTML = `<tr class="db-empty-placeholder"><td colspan="${_dbCur.columns.length + 1}" style="text-align:center;padding:20px;color:var(--muted)">${escHtml(t('db_empty_table_rows', '데이터가 없습니다. [➕ 새 행 추가] 버튼으로 데이터를 입력해 보세요.'))}</td></tr>`;
   } else {
     tbody.innerHTML = _dbCur.rows.map((row, idx) => {
-      const cells = _dbCur.columns.map((_, ci) => {
+      const cells = _dbCur.columns.map((c, ci) => {
+        const isPk = c.name === _dbCur.pk_col;
         const v = row[ci];
-        if (v === null || v === undefined) return `<td><span style="color:var(--muted);font-style:italic">NULL</span></td>`;
-        const s = String(v);
-        const disp = s.length > 60 ? s.slice(0, 60) + '…' : s;
-        return `<td title="${escAttr(s)}" style="max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escHtml(disp)}</td>`;
+        const valStr = (v === null || v === undefined) ? '' : String(v);
+        const ph = (v === null || v === undefined) ? 'NULL' : '';
+        if (isPk || !hasPk) {
+          return `<td style="padding:4px 6px;border-right:1px solid var(--border);white-space:nowrap;color:var(--muted);background:rgba(255,255,255,0.02)">${escHtml(v === null || v === undefined ? 'NULL' : valStr)}</td>`;
+        }
+        return `<td style="padding:2px 3px;border-right:1px solid var(--border);min-width:110px">
+          <input class="db-cell-inp" data-row="${idx}" data-col="${escAttr(c.name)}" value="${escAttr(valStr)}" placeholder="${escAttr(ph)}" oninput="this.closest('tr').style.background='rgba(56,189,248,0.08)'" style="width:100%;padding:4px 6px;font-size:12px;border:1px solid transparent;background:transparent;color:var(--text);border-radius:4px;outline:none" onfocus="this.style.borderColor='#38bdf8';this.style.background='var(--bg)'" onblur="this.style.borderColor='transparent';this.style.background='transparent'" />
+        </td>`;
       }).join('');
       const actBtns = hasPk
         ? `<div style="display:flex;gap:4px;white-space:nowrap">
-            <button class="btn btn-sm" onclick="openDbRowModal('update', ${idx})" style="padding:2px 8px;font-size:11px">✏️ ${escHtml(t('btn_edit', '수정'))}</button>
-            <button class="btn btn-sm btn-danger" onclick="deleteDbRow(${idx})" style="padding:2px 8px;font-size:11px">🗑️ ${escHtml(t('btn_delete', '삭제'))}</button>
+            <button class="btn btn-primary btn-sm" onclick="saveInlineDbRow(${idx}, this)" style="padding:3px 8px;font-size:11px">💾 ${escHtml(t('btn_edit', '수정'))}</button>
+            <button class="btn btn-sm btn-danger" onclick="deleteDbRow(${idx})" style="padding:3px 8px;font-size:11px">🗑️ ${escHtml(t('btn_delete', '삭제'))}</button>
           </div>`
         : `<span style="color:var(--muted);font-size:11px">No PK</span>`;
-      return `<tr>${cells}<td>${actBtns}</td></tr>`;
+      return `<tr data-row-idx="${idx}">${cells}<td style="padding:4px 6px">${actBtns}</td></tr>`;
     }).join('');
   }
 
@@ -2452,6 +2462,88 @@ async function browseDbTable(kind, page = 1) {
   pagerHtml += `<span style="font-size:12px;color:var(--muted)">${cur} / ${totalPages}</span>`;
   pagerHtml += `<button class="btn btn-sm" ${cur >= totalPages ? 'disabled' : ''} onclick="browseDbTable('${kind}', ${cur + 1})">${escHtml(t('page_next', '다음'))} ▶</button>`;
   document.getElementById('db-browser-pager').innerHTML = pagerHtml;
+}
+
+function showDbToast(ok, msg) {
+  const el = document.getElementById('db-browser-toast');
+  if (!el) return;
+  el.style.color = ok ? '#6ee7b7' : '#fca5a5';
+  el.textContent = msg;
+}
+
+function addInlineDbRow() {
+  const tbody = document.getElementById('db-browser-tbody');
+  if (!tbody || !_dbCur.columns.length) return;
+  const emptyPh = tbody.querySelector('.db-empty-placeholder');
+  if (emptyPh) emptyPh.remove();
+  const tr = document.createElement('tr');
+  tr.className = 'db-new-row';
+  tr.style.background = 'rgba(16,185,129,0.08)';
+  const cellsHtml = _dbCur.columns.map(c => {
+    const isPk = c.name === _dbCur.pk_col;
+    const ph = isPk ? t('db_pk_auto_short', 'AUTO') : c.name;
+    return `<td style="padding:2px 3px;border-right:1px solid var(--border);min-width:110px">
+      <input class="db-new-cell-inp" data-col="${escAttr(c.name)}" data-pk="${isPk ? '1' : '0'}" placeholder="${escAttr(ph)}" style="width:100%;padding:4px 6px;font-size:12px;border:1px solid rgba(16,185,129,0.4);background:var(--bg);color:var(--text);border-radius:4px" />
+    </td>`;
+  }).join('');
+  const actHtml = `<td style="padding:4px 6px">
+    <div style="display:flex;gap:4px;white-space:nowrap">
+      <button class="btn btn-primary btn-sm" onclick="confirmInlineDbInsert(this)" style="padding:3px 8px;font-size:11px">✅ ${escHtml(t('btn_confirm_insert', '확인'))}</button>
+      <button class="btn btn-sm btn-danger" onclick="this.closest('tr').remove()" style="padding:3px 8px;font-size:11px">➖ ${escHtml(t('btn_remove_row', '제거'))}</button>
+    </div>
+  </td>`;
+  tr.innerHTML = cellsHtml + actHtml;
+  tbody.insertBefore(tr, tbody.firstChild);
+}
+
+async function confirmInlineDbInsert(btn) {
+  const tr = btn.closest('tr');
+  const values = {};
+  tr.querySelectorAll('.db-new-cell-inp').forEach(el => {
+    const col = el.dataset.col;
+    const isPk = el.dataset.pk === '1';
+    if (isPk && el.value.trim() === '') {
+      values[col] = '__AUTO__';
+    } else {
+      values[col] = el.value;
+    }
+  });
+  showDbToast(true, t('msg_saving', '⏳ 처리 중...'));
+  const r = await api('/api/db/row/insert', {
+    method: 'POST',
+    body: JSON.stringify({ kind: _dbCur.kind, db: _dbCur.db, table: _dbCur.table, values })
+  });
+  if (r && r.success) {
+    await browseDbTable(_dbCur.kind, 1);
+    showDbToast(true, t('msg_row_inserted', '✅ 새 행이 추가되었습니다!'));
+  } else {
+    showDbToast(false, '❌ ' + ((r && r.error) || 'Insert failed'));
+  }
+}
+
+async function saveInlineDbRow(rowIdx, btn) {
+  const tr = btn.closest('tr');
+  const pkVal = _dbCur.row_pks[rowIdx] || '';
+  if (!pkVal) return;
+  const values = {};
+  tr.querySelectorAll('.db-cell-inp').forEach(el => {
+    values[el.dataset.col] = el.value;
+  });
+  showDbToast(true, t('msg_saving', '⏳ 처리 중...'));
+  const r = await api('/api/db/row/update', {
+    method: 'POST',
+    body: JSON.stringify({
+      kind: _dbCur.kind, db: _dbCur.db, table: _dbCur.table,
+      pk_col: _dbCur.pk_col, pk_val: pkVal, values
+    })
+  });
+  if (r && r.success) {
+    tr.style.background = 'rgba(16,185,129,0.12)';
+    setTimeout(() => { tr.style.background = ''; }, 1500);
+    showDbToast(true, t('msg_row_updated', '✅ 수정 내용이 저장되었습니다!'));
+  } else {
+    showDbToast(false, '❌ ' + ((r && r.error) || 'Update failed'));
+  }
 }
 
 function openDbRowModal(mode, rowIdx = -1) {

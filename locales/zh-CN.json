@@ -508,5 +508,10 @@
   "btn_edit": "编辑",
   "db_edit_row": "编辑行 (UPDATE)",
   "db_pk_auto_ph": "留空则自动生成 (AUTO)",
-  "db_confirm_delete": "确定要删除该行 ({pk}={val}) 吗？"
+  "db_confirm_delete": "确定要删除该行 ({pk}={val}) 吗？",
+  "db_pk_auto_short": "自动 (AUTO)",
+  "btn_confirm_insert": "确认",
+  "btn_remove_row": "移除",
+  "msg_row_inserted": "✅ 新行已添加！",
+  "msg_row_updated": "✅ 修改已保存！"
 }

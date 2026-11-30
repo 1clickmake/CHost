@@ -508,5 +508,10 @@
   "btn_edit": "Editar",
   "db_edit_row": "Editar Fila (UPDATE)",
   "db_pk_auto_ph": "Vacío para AUTO",
-  "db_confirm_delete": "¿Está seguro de eliminar esta fila ({pk}={val})?"
+  "db_confirm_delete": "¿Está seguro de eliminar esta fila ({pk}={val})?",
+  "db_pk_auto_short": "AUTO",
+  "btn_confirm_insert": "Confirmar",
+  "btn_remove_row": "Quitar",
+  "msg_row_inserted": "✅ ¡Fila añadida!",
+  "msg_row_updated": "✅ ¡Cambios guardados!"
 }

@@ -508,5 +508,10 @@
   "btn_edit": "Edit",
   "db_edit_row": "Edit Row (UPDATE)",
   "db_pk_auto_ph": "Leave blank for AUTO",
-  "db_confirm_delete": "Are you sure you want to delete this row ({pk}={val})?"
+  "db_confirm_delete": "Are you sure you want to delete this row ({pk}={val})?",
+  "db_pk_auto_short": "AUTO",
+  "btn_confirm_insert": "Confirm",
+  "btn_remove_row": "Remove",
+  "msg_row_inserted": "✅ New row inserted!",
+  "msg_row_updated": "✅ Row updated!"
 }

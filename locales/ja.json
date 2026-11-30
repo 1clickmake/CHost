@@ -508,5 +508,10 @@
   "btn_edit": "編集",
   "db_edit_row": "行を編集 (UPDATE)",
   "db_pk_auto_ph": "空欄で自動採番 (AUTO)",
-  "db_confirm_delete": "この行（{pk}={val}）を本当に削除しますか？"
+  "db_confirm_delete": "この行（{pk}={val}）を本当に削除しますか？",
+  "db_pk_auto_short": "自動 (AUTO)",
+  "btn_confirm_insert": "確認",
+  "btn_remove_row": "削除",
+  "msg_row_inserted": "✅ 新しい行が追加されました！",
+  "msg_row_updated": "✅ 更新が保存されました！"
 }
