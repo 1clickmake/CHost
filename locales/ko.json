@@ -525,5 +525,13 @@
   "tz_title": "🕒 표시 시간대 설정 (Display Timezone)",
   "guide_tz": "💡 <strong>안내:</strong> 보안 감사 로그 등의 시간 표시 기준을 선택합니다. 해외 리전 서버를 관리하거나 서버 시스템 로그(UTC)와 대조할 때 원하는 시간대로 전환할 수 있습니다. (브라우저에 자동 저장)",
   "tz_opt_auto": "🌐 브라우저 자동 (현재 접속 기기 시간)",
-  "tz_preview_label": "현재 적용 시간"
+  "tz_preview_label": "현재 적용 시간",
+  "ph_pro_key": "CHOST-PRO-... 라이선스 키를 입력하세요",
+  "pro_btn_activate": "🔑 라이선스 인증",
+  "pro_btn_clear": "등록 해제",
+  "pro_btn_request": "💖 포럼에서 Pro / 테스터 신청",
+  "pro_lock_notice": "🔒 현재 <strong>무료 모드</strong>입니다. Pro 기능은 미리보기만 가능하며, 실제 실행·저장은 포럼에서 발급받은 <strong>Pro / 테스터 라이선스 키</strong>를 인증하면 즉시 해제됩니다.",
+  "pro_expires_label": "만료일",
+  "pro_inactive_msg": "등록된 Pro 라이선스가 없습니다. 포럼에서 테스터/후원자 키를 신청해 보세요.",
+  "pro_key_required": "라이선스 키를 입력해 주세요."
 }

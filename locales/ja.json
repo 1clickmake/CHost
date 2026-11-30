@@ -525,5 +525,13 @@
   "tz_title": "🕒 表示タイムゾーン設定 (Display Timezone)",
   "guide_tz": "💡 <strong>案内:</strong> セキュリティ監査ログなどの時刻表示基準を選択します。海外リージョンサーバーの管理やシステムログ(UTC)との照合時に切り替えられます。(ブラウザに自動保存)",
   "tz_opt_auto": "🌐 ブラウザ自動 (端末のローカル時刻)",
-  "tz_preview_label": "現在の適用時刻"
+  "tz_preview_label": "現在の適用時刻",
+  "ph_pro_key": "CHOST-PRO-... ライセンスキーを入力",
+  "pro_btn_activate": "🔑 ライセンス認証",
+  "pro_btn_clear": "解除",
+  "pro_btn_request": "💖 フォーラムで Pro / テスター申請",
+  "pro_lock_notice": "🔒 現在<strong>無料モード</strong>です。Pro機能はプレビューのみで、フォーラムで発行された<strong>Pro / テスターキー</strong>を認証すると即座に解除されます。",
+  "pro_expires_label": "有効期限",
+  "pro_inactive_msg": "登録されたProライセンスがありません。フォーラムでテスター/スポンサーキーを申請してください。",
+  "pro_key_required": "ライセンスキーを入力してください。"
 }

@@ -525,5 +525,13 @@
   "tz_title": "🕒 Display Timezone",
   "guide_tz": "💡 <strong>Note:</strong> Choose the timezone used to display timestamps in Security Audit Logs. Useful when managing overseas servers or comparing against UTC system logs. (Saved locally in browser)",
   "tz_opt_auto": "🌐 Browser Auto (Local Device Time)",
-  "tz_preview_label": "Applied time"
+  "tz_preview_label": "Applied time",
+  "ph_pro_key": "Enter CHOST-PRO-... license key",
+  "pro_btn_activate": "🔑 Activate Key",
+  "pro_btn_clear": "Remove Key",
+  "pro_btn_request": "💖 Request Pro / Tester Key on Forum",
+  "pro_lock_notice": "🔒 Currently in <strong>Free Mode</strong>. Pro tabs are preview-only; execution and saving unlock immediately once you activate a <strong>Pro / Tester key</strong> issued on our forum.",
+  "pro_expires_label": "Expires",
+  "pro_inactive_msg": "No Pro license activated. Request a tester or sponsor key on the forum.",
+  "pro_key_required": "Please enter a license key."
 }

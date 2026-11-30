@@ -669,11 +669,19 @@
               <div>
                 <h3 style="font-size:16px;display:flex;align-items:center;gap:6px">
                   <span>👑 CHost Pro</span>
-                  <span class="badge badge-ok" style="font-size:11px">Active</span>
+                  <span id="pro-status-badge" class="badge badge-warn" style="font-size:11px">Locked</span>
                 </h3>
                 <p style="font-size:12px;color:var(--muted);margin-top:4px" data-i18n="pro_main_desc">고급 운영자를 위한 프리미엄 유료 기능을 한곳에서 탭으로 손쉽게 관리할 수 있습니다.</p>
               </div>
             </div>
+            <div id="pro-license-bar" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px;padding:10px 12px;border-radius:8px;border:1px solid rgba(251,191,36,.35);background:rgba(251,191,36,.06)">
+              <input id="pro-license-input" data-i18n-ph="ph_pro_key" placeholder="CHOST-PRO-... 라이선스 키를 입력하세요" style="flex:1;min-width:240px" />
+              <button class="btn btn-primary btn-sm" onclick="activateProLicense()" data-i18n="pro_btn_activate">🔑 라이선스 인증</button>
+              <button id="pro-license-clear-btn" class="btn btn-sm hidden" onclick="clearProLicense()" data-i18n="pro_btn_clear">등록 해제</button>
+              <a href="https://forum.cmake.work/free" target="_blank" class="btn btn-sm" style="text-decoration:none" data-i18n="pro_btn_request">💖 포럼에서 Pro / 테스터 신청</a>
+              <div id="pro-license-info" style="width:100%;font-size:12px;color:var(--muted)"></div>
+            </div>
+            <div id="pro-lock-banner" class="guide-sky" style="margin-bottom:10px;border-color:rgba(251,191,36,.45);background:rgba(251,191,36,.08)" data-i18n="pro_lock_notice">🔒 현재 <strong>무료 모드</strong>입니다. Pro 기능은 미리보기만 가능하며, 실제 실행·저장은 포럼에서 발급받은 <strong>Pro / 테스터 라이선스 키</strong>를 인증하면 즉시 해제됩니다.</div>
             <div style="display:flex;gap:6px;border-bottom:1px solid var(--border);padding-bottom:10px;overflow-x:auto">
               <button class="conf-tab-btn active" data-ptab="nodes" onclick="switchProTab('nodes')" data-i18n="pro_tab_nodes">🖥️ 멀티 서버 관리</button>
               <button class="conf-tab-btn" data-ptab="backup" onclick="switchProTab('backup')" data-i18n="pro_tab_backup">☁️ 원격 백업 (S3/WebDAV)</button>
@@ -2968,7 +2976,53 @@ function switchProTab(tab) {
   if (tab === 'diet') loadProDietSiteOptions();
 }
 
-function loadProTab() {
+let _proActive = false;
+async function loadProLicense() {
+  const r = await api('/api/pro/license');
+  const badge = document.getElementById('pro-status-badge');
+  const info = document.getElementById('pro-license-info');
+  const clearBtn = document.getElementById('pro-license-clear-btn');
+  const lockBanner = document.getElementById('pro-lock-banner');
+  const bar = document.getElementById('pro-license-bar');
+  _proActive = !!(r && r.success && r.active);
+  if (_proActive) {
+    if (badge) { badge.className = 'badge badge-ok'; badge.textContent = `Active (${r.tier || 'pro'})`; }
+    if (info) info.innerHTML = `✅ <strong>${escHtml(r.holder)}</strong> (${escHtml(r.tier)}) · ${escHtml(t('pro_expires_label', '만료일'))}: <code>${escHtml(r.expires_at)}</code> · <code>${escHtml(r.masked_key)}</code>`;
+    if (clearBtn) clearBtn.classList.remove('hidden');
+    if (lockBanner) lockBanner.classList.add('hidden');
+    if (bar) { bar.style.borderColor = 'rgba(16,185,129,.4)'; bar.style.background = 'rgba(16,185,129,.07)'; }
+  } else {
+    if (badge) { badge.className = 'badge badge-warn'; badge.textContent = 'Locked'; }
+    if (info) info.textContent = t('pro_inactive_msg', '등록된 Pro 라이선스가 없습니다. 포럼에서 테스터/후원자 키를 신청해 보세요.');
+    if (clearBtn) clearBtn.classList.add('hidden');
+    if (lockBanner) lockBanner.classList.remove('hidden');
+    if (bar) { bar.style.borderColor = 'rgba(251,191,36,.35)'; bar.style.background = 'rgba(251,191,36,.06)'; }
+  }
+}
+async function activateProLicense() {
+  const inp = document.getElementById('pro-license-input');
+  const key = (inp ? inp.value : '').trim();
+  const info = document.getElementById('pro-license-info');
+  if (!key) {
+    if (info) info.textContent = '⚠️ ' + t('pro_key_required', '라이선스 키를 입력해 주세요.');
+    return;
+  }
+  const r = await api('/api/pro/license', { method: 'POST', body: JSON.stringify({ license_key: key }) });
+  if (r && r.success && r.active) {
+    if (inp) inp.value = '';
+    await loadProLicense();
+    switchProTab(_currentProTab || 'nodes');
+  } else {
+    if (info) info.innerHTML = `<span style="color:#f87171">❌ ${escHtml((r && r.error) || 'Invalid license key')}</span>`;
+  }
+}
+async function clearProLicense() {
+  await api('/api/pro/license', { method: 'POST', body: JSON.stringify({ license_key: '' }) });
+  await loadProLicense();
+}
+
+async function loadProTab() {
+  await loadProLicense();
   switchProTab(_currentProTab || 'nodes');
 }
 

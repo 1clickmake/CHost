@@ -525,5 +525,13 @@
   "tz_title": "🕒 显示时区设置 (Display Timezone)",
   "guide_tz": "💡 <strong>说明:</strong> 选择安全审计日志等的时间显示时区。管理海外服务器或与系统日志(UTC)核对时可随时切换。(自动保存在浏览器中)",
   "tz_opt_auto": "🌐 浏览器自动 (当前设备本地时间)",
-  "tz_preview_label": "当前应用时间"
+  "tz_preview_label": "当前应用时间",
+  "ph_pro_key": "请输入 CHOST-PRO-... 授权密钥",
+  "pro_btn_activate": "🔑 激活授权",
+  "pro_btn_clear": "解除绑定",
+  "pro_btn_request": "💖 在论坛申请 Pro / 测试密钥",
+  "pro_lock_notice": "🔒 当前为<strong>免费模式</strong>。Pro 功能仅支持预览，输入论坛签发的 <strong>Pro / 测试密钥</strong>激活后即可立即解锁执行与保存。",
+  "pro_expires_label": "到期时间",
+  "pro_inactive_msg": "尚未激活 Pro 授权。欢迎前往论坛申请测试或赞助密钥。",
+  "pro_key_required": "请输入授权密钥。"
 }

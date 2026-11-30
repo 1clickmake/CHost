@@ -17,7 +17,7 @@ use axum::{
 };
 use chrono::{Duration, Utc};
 use db::{hash_password, verify_password, Database};
-use jsonwebtoken::{decode, encode, DecodingKey, EncodingKey, Header, Validation};
+use jsonwebtoken::{decode, encode, Algorithm, DecodingKey, EncodingKey, Header, Validation};
 use rand::{distributions::Alphanumeric, Rng};
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
@@ -1692,6 +1692,9 @@ async fn handle_site_git_rollback(
 ) -> Response {
     if !is_authed(&state, &headers) {
         return unauthorized();
+    }
+    if is_pro_active(&state).is_none() {
+        return pro_required_response();
     }
     let Ok(Some(site)) = state.db.get_site(id) else {
         return (StatusCode::NOT_FOUND, Json(json!({ "success": false }))).into_response();
@@ -3453,6 +3456,9 @@ async fn handle_site_diagnose(
     if !is_authed(&state, &headers) {
         return unauthorized();
     }
+    if is_pro_active(&state).is_none() {
+        return pro_required_response();
+    }
     let Ok(Some(site)) = state.db.get_site(id) else {
         return (StatusCode::NOT_FOUND, Json(json!({ "success": false }))).into_response();
     };
@@ -3493,6 +3499,9 @@ async fn handle_site_diet_analyze(
     if !is_authed(&state, &headers) {
         return unauthorized();
     }
+    if is_pro_active(&state).is_none() {
+        return pro_required_response();
+    }
     let Ok(Some(site)) = state.db.get_site(id) else {
         return (StatusCode::NOT_FOUND, Json(json!({ "success": false }))).into_response();
     };
@@ -3511,6 +3520,9 @@ async fn handle_site_diet_clean(
 ) -> Response {
     if !is_authed(&state, &headers) {
         return unauthorized();
+    }
+    if is_pro_active(&state).is_none() {
+        return pro_required_response();
     }
     let Ok(Some(site)) = state.db.get_site(id) else {
         return (StatusCode::NOT_FOUND, Json(json!({ "success": false }))).into_response();
@@ -3534,9 +3546,133 @@ async fn handle_site_diet_clean(
     }
 }
 
+const CHOST_PRO_PUB_PEM: &str = "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAhIS3+VEb7mCbDl3iygwTZwTqqU2S21sLKWk6k2cIGzY=\n-----END PUBLIC KEY-----\n";
+
+#[derive(Debug, Serialize, Deserialize)]
+struct ProLicenseClaims {
+    sub: String,
+    tier: String,
+    exp: usize,
+}
+
+#[derive(Deserialize)]
+struct ProLicenseSaveReq {
+    license_key: String,
+}
+
+fn verify_pro_license_key(raw: &str) -> Result<ProLicenseClaims, String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Err("License key is empty.".to_string());
+    }
+    let token = trimmed.strip_prefix("CHOST-PRO-").unwrap_or(trimmed).trim();
+    let key = DecodingKey::from_ed_pem(CHOST_PRO_PUB_PEM.as_bytes())
+        .map_err(|e| format!("Invalid public key: {e}"))?;
+    let mut val = Validation::new(Algorithm::EdDSA);
+    val.validate_exp = true;
+    decode::<ProLicenseClaims>(token, &key, &val)
+        .map(|data| data.claims)
+        .map_err(|e| format!("Invalid or expired Pro license: {e}"))
+}
+
+fn is_pro_active(state: &AppState) -> Option<ProLicenseClaims> {
+    let raw = state.db.get_setting("pro_license_key", "");
+    if raw.trim().is_empty() {
+        return None;
+    }
+    verify_pro_license_key(&raw).ok()
+}
+
+fn pro_required_response() -> Response {
+    (
+        StatusCode::FORBIDDEN,
+        Json(json!({
+            "success": false,
+            "pro_required": true,
+            "error": "CHost Pro license required. Please activate your key or request one at https://forum.cmake.work"
+        })),
+    )
+        .into_response()
+}
+
+async fn handle_pro_license_get(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Response {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    let raw = state.db.get_setting("pro_license_key", "");
+    if let Some(claims) = is_pro_active(&state) {
+        let masked = if raw.len() > 20 {
+            format!("{}...{}", &raw[..14], &raw[raw.len() - 6..])
+        } else {
+            "CHOST-PRO-***".to_string()
+        };
+        let exp_str = chrono::DateTime::<Utc>::from_timestamp(claims.exp as i64, 0)
+            .map(|dt| dt.format("%Y-%m-%d").to_string())
+            .unwrap_or_else(|| claims.exp.to_string());
+        Json(json!({
+            "success": true,
+            "active": true,
+            "holder": claims.sub,
+            "tier": claims.tier,
+            "expires_at": exp_str,
+            "masked_key": masked,
+        }))
+        .into_response()
+    } else {
+        Json(json!({
+            "success": true,
+            "active": false,
+            "holder": "",
+            "tier": "free",
+            "expires_at": "",
+            "masked_key": "",
+        }))
+        .into_response()
+    }
+}
+
+async fn handle_pro_license_save(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Json(req): Json<ProLicenseSaveReq>,
+) -> Response {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    let key = req.license_key.trim();
+    if key.is_empty() {
+        let _ = state.db.set_setting("pro_license_key", "");
+        state.db.log_audit("admin", "PRO_LICENSE_CLEAR", "pro", "");
+        return Json(json!({ "success": true, "active": false })).into_response();
+    }
+    match verify_pro_license_key(key) {
+        Ok(claims) => {
+            let _ = state.db.set_setting("pro_license_key", key);
+            state
+                .db
+                .log_audit("admin", "PRO_LICENSE_ACTIVATE", &claims.sub, &claims.tier);
+            let exp_str = chrono::DateTime::<Utc>::from_timestamp(claims.exp as i64, 0)
+                .map(|dt| dt.format("%Y-%m-%d").to_string())
+                .unwrap_or_else(|| claims.exp.to_string());
+            Json(json!({
+                "success": true,
+                "active": true,
+                "holder": claims.sub,
+                "tier": claims.tier,
+                "expires_at": exp_str,
+            }))
+            .into_response()
+        }
+        Err(e) => bad_req(&e),
+    }
+}
+
 async fn handle_ai_settings_get(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Response {
     if !is_authed(&state, &headers) {
         return unauthorized();
+    }
+    if is_pro_active(&state).is_none() {
+        return pro_required_response();
     }
     let key = state.db.get_setting("ai_api_key", "");
     Json(json!({
@@ -3564,6 +3700,9 @@ async fn handle_ai_settings_save(
 ) -> Response {
     if !is_authed(&state, &headers) {
         return unauthorized();
+    }
+    if is_pro_active(&state).is_none() {
+        return pro_required_response();
     }
     let prov = req.provider.trim();
     if !matches!(prov, "builtin" | "openai" | "gemini") {
@@ -3597,6 +3736,9 @@ fn load_remote_backup_cfg(db: &Database) -> pro::RemoteBackupCfg {
 async fn handle_remote_backup_get(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Response {
     if !is_authed(&state, &headers) {
         return unauthorized();
+    }
+    if is_pro_active(&state).is_none() {
+        return pro_required_response();
     }
     let cfg = load_remote_backup_cfg(&state.db);
     Json(json!({
@@ -3641,6 +3783,9 @@ async fn handle_remote_backup_save(
     if !is_authed(&state, &headers) {
         return unauthorized();
     }
+    if is_pro_active(&state).is_none() {
+        return pro_required_response();
+    }
     let prev = load_remote_backup_cfg(&state.db);
     let pass = if req.password.trim().is_empty() { prev.password } else { req.password };
     let cfg = pro::RemoteBackupCfg {
@@ -3674,6 +3819,9 @@ async fn handle_remote_backup_test(State(state): State<Arc<AppState>>, headers: 
     if !is_authed(&state, &headers) {
         return unauthorized();
     }
+    if is_pro_active(&state).is_none() {
+        return pro_required_response();
+    }
     let cfg = load_remote_backup_cfg(&state.db);
     match pro::test_remote_backup(&cfg).await {
         Ok(msg) => Json(json!({ "success": true, "message": msg })).into_response(),
@@ -3694,6 +3842,9 @@ async fn handle_remote_backup_sync(
 ) -> Response {
     if !is_authed(&state, &headers) {
         return unauthorized();
+    }
+    if is_pro_active(&state).is_none() {
+        return pro_required_response();
     }
     let cfg = load_remote_backup_cfg(&state.db);
     let req_name = body.map(|b| b.0.name).unwrap_or_default();
@@ -3733,6 +3884,9 @@ async fn handle_nodes_list(State(state): State<Arc<AppState>>, headers: HeaderMa
     if !is_authed(&state, &headers) {
         return unauthorized();
     }
+    if is_pro_active(&state).is_none() {
+        return pro_required_response();
+    }
     let list: Vec<Value> = load_nodes(&state.db)
         .into_iter()
         .map(|n| json!({ "id": n.id, "name": n.name, "url": n.url, "entry_path": n.entry_path }))
@@ -3756,6 +3910,9 @@ async fn handle_nodes_add(
 ) -> Response {
     if !is_authed(&state, &headers) {
         return unauthorized();
+    }
+    if is_pro_active(&state).is_none() {
+        return pro_required_response();
     }
     let name = req.name.trim();
     let url = req.url.trim().trim_end_matches('/');
@@ -3796,6 +3953,9 @@ async fn handle_nodes_delete(
     if !is_authed(&state, &headers) {
         return unauthorized();
     }
+    if is_pro_active(&state).is_none() {
+        return pro_required_response();
+    }
     let mut nodes = load_nodes(&state.db);
     let before = nodes.len();
     nodes.retain(|n| n.id != id);
@@ -3814,6 +3974,9 @@ async fn handle_node_status(
 ) -> Response {
     if !is_authed(&state, &headers) {
         return unauthorized();
+    }
+    if is_pro_active(&state).is_none() {
+        return pro_required_response();
     }
     let nodes = load_nodes(&state.db);
     let Some(node) = nodes.into_iter().find(|n| n.id == id) else {
@@ -6311,6 +6474,7 @@ async fn main() {
     .route("/api/sites/{id}/diagnose", post(handle_site_diagnose))
     .route("/api/sites/{id}/diet/analyze", post(handle_site_diet_analyze))
     .route("/api/sites/{id}/diet/clean", post(handle_site_diet_clean))
+    .route("/api/pro/license", get(handle_pro_license_get).post(handle_pro_license_save))
     .route("/api/pro/ai/settings", get(handle_ai_settings_get).post(handle_ai_settings_save))
     .route("/api/pro/remote-backup", get(handle_remote_backup_get).post(handle_remote_backup_save))
     .route("/api/pro/remote-backup/test", post(handle_remote_backup_test))

@@ -525,5 +525,13 @@
   "tz_title": "🕒 Zona horaria de visualización",
   "guide_tz": "💡 <strong>Nota:</strong> Elige la zona horaria para mostrar las marcas de tiempo en los registros de auditoría. Útil para servidores internacionales o comparar con logs UTC. (Guardado en el navegador)",
   "tz_opt_auto": "🌐 Automático del navegador (Hora local)",
-  "tz_preview_label": "Hora aplicada"
+  "tz_preview_label": "Hora aplicada",
+  "ph_pro_key": "Ingresa la clave CHOST-PRO-...",
+  "pro_btn_activate": "🔑 Activar Clave",
+  "pro_btn_clear": "Quitar Clave",
+  "pro_btn_request": "💖 Solicitar Pro / Tester en el Foro",
+  "pro_lock_notice": "🔒 Actualmente en <strong>Modo Gratuito</strong>. Las pestañas Pro son solo vista previa; se desbloquean al activar una <strong>clave Pro / Tester</strong> del foro.",
+  "pro_expires_label": "Expira",
+  "pro_inactive_msg": "No hay licencia Pro activa. Solicita una clave de tester o patrocinador en el foro.",
+  "pro_key_required": "Por favor ingresa una clave de licencia."
 }
