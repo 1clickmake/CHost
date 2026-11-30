@@ -1261,7 +1261,7 @@ async fn handle_audits(State(state): State<Arc<AppState>>, headers: HeaderMap) -
     if !is_authed(&state, &headers) {
         return unauthorized();
     }
-    let logs = state.db.list_audits(100).unwrap_or_default();
+    let logs = state.db.list_audits(100, 0).unwrap_or_default();
     Json(json!({ "success": true, "logs": logs })).into_response()
 }
 
