@@ -1760,6 +1760,151 @@ struct AlertSettingsReq {
     telegram_chat: String,
 }
 
+#[derive(Debug, Deserialize)]
+struct PanelDomainReq {
+    domain: String,
+    ssl: Option<bool>,
+    lock_ip: Option<bool>,
+}
+
+async fn handle_panel_domain_get(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Response {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    Json(json!({
+        "success": true,
+        "domain": state.db.get_setting("panel_domain", ""),
+        "ssl": state.db.get_setting("panel_domain_ssl", "1") == "1",
+        "lock_ip": state.db.get_setting("panel_domain_lock", "0") == "1",
+    })).into_response()
+}
+
+async fn handle_panel_domain_save(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Json(req): Json<PanelDomainReq>,
+) -> Response {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    let domain = req.domain.trim().to_lowercase();
+    let use_ssl = req.ssl.unwrap_or(true);
+    let lock_ip = req.lock_ip.unwrap_or(false);
+
+    if domain.is_empty() {
+        let _ = std::fs::remove_file("/etc/nginx/sites-enabled/chost_panel_domain.conf");
+        let _ = std::fs::remove_file("/etc/nginx/sites-available/chost_panel_domain.conf");
+        let _ = std::process::Command::new("systemctl").args(["reload", "nginx"]).output();
+        let _ = state.db.set_setting("panel_domain", "");
+        let _ = state.db.set_setting("panel_domain_ssl", "1");
+        let _ = state.db.set_setting("panel_domain_lock", "0");
+        return Json(json!({
+            "success": true,
+            "domain": "",
+            "message": "✅ 패널 접속 도메인 연결이 해제되었습니다."
+        })).into_response();
+    }
+
+    if !domain.contains('.') || domain.contains(' ') || domain.contains('/') || domain.contains(';') {
+        return (StatusCode::BAD_REQUEST, Json(json!({
+            "success": false,
+            "error": "유효하지 않은 도메인 형식입니다. (예: panel.mydomain.com)"
+        }))).into_response();
+    }
+
+    let port = std::env::var("CHOST_PORT").unwrap_or_else(|_| "8800".to_string());
+
+    // 동일 도메인이 사이트 목록에 이미 존재할 경우 sites-enabled 충돌 방지
+    let existing_enabled = format!("/etc/nginx/sites-enabled/{}.conf", domain);
+    if std::path::Path::new(&existing_enabled).exists() {
+        let _ = std::fs::remove_file(&existing_enabled);
+    }
+
+    let nginx_conf = format!(
+        "server {{\n    listen 80;\n    server_name {domain};\n\n    location /.well-known/acme-challenge/ {{\n        root /var/www/html;\n    }}\n\n    location / {{\n        proxy_pass http://127.0.0.1:{port};\n        proxy_http_version 1.1;\n        proxy_set_header Upgrade $http_upgrade;\n        proxy_set_header Connection \"upgrade\";\n        proxy_set_header Host $host;\n        proxy_set_header X-Real-IP $remote_addr;\n        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;\n        proxy_set_header X-Forwarded-Proto $scheme;\n    }}\n}}\n",
+        domain = domain,
+        port = port
+    );
+
+    let avail_path = "/etc/nginx/sites-available/chost_panel_domain.conf";
+    let enabled_path = "/etc/nginx/sites-enabled/chost_panel_domain.conf";
+    if let Err(e) = std::fs::write(avail_path, &nginx_conf) {
+        return (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({
+            "success": false,
+            "error": format!("Nginx 설정 저장 실패: {}", e)
+        }))).into_response();
+    }
+    let _ = std::fs::remove_file(enabled_path);
+    #[cfg(unix)]
+    {
+        let _ = std::os::unix::fs::symlink(avail_path, enabled_path);
+    }
+
+    let test_out = std::process::Command::new("nginx").arg("-t").output();
+    match test_out {
+        Ok(o) if o.status.success() => {
+            let _ = std::process::Command::new("systemctl").args(["reload", "nginx"]).output();
+        }
+        Ok(o) => {
+            let err_str = String::from_utf8_lossy(&o.stderr).to_string();
+            let _ = std::fs::remove_file(enabled_path);
+            return (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({
+                "success": false,
+                "error": format!("Nginx 문법 오류: {}", err_str)
+            }))).into_response();
+        }
+        Err(e) => {
+            return (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({
+                "success": false,
+                "error": format!("Nginx 실행 오류: {}", e)
+            }))).into_response();
+        }
+    }
+
+    let mut ssl_ok = false;
+    let mut ssl_note = String::new();
+    if use_ssl {
+        let cert_out = std::process::Command::new("certbot")
+            .args([
+                "--nginx",
+                "-d", &domain,
+                "--non-interactive",
+                "--agree-tos",
+                "--register-unsafely-without-email",
+                "--redirect",
+            ])
+            .output();
+        match cert_out {
+            Ok(o) if o.status.success() => {
+                ssl_ok = true;
+                let _ = std::process::Command::new("systemctl").args(["reload", "nginx"]).output();
+            }
+            Ok(o) => {
+                let err_str = String::from_utf8_lossy(&o.stderr).to_string();
+                ssl_note = format!(" (SSL 발급 실패로 HTTP로 연결됨: {})", err_str.lines().last().unwrap_or("DNS 확인 필요"));
+            }
+            Err(e) => {
+                ssl_note = format!(" (certbot 실행 불가: {})", e);
+            }
+        }
+    }
+
+    let _ = state.db.set_setting("panel_domain", &domain);
+    let _ = state.db.set_setting("panel_domain_ssl", if use_ssl { "1" } else { "0" });
+    let _ = state.db.set_setting("panel_domain_lock", if lock_ip { "1" } else { "0" });
+    state.db.log_audit("admin", "PANEL_DOMAIN", &domain, if ssl_ok { "HTTPS" } else { "HTTP" });
+
+    let proto = if ssl_ok { "https" } else { "http" };
+    let access_url = format!("{}://{}", proto, domain);
+    Json(json!({
+        "success": true,
+        "domain": domain,
+        "ssl_active": ssl_ok,
+        "url": access_url,
+        "message": format!("✅ 적용 완료! 이제 {} 로 패널에 접속할 수 있습니다.{}", access_url, ssl_note)
+    })).into_response()
+}
+
 async fn handle_alerts_get(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Response {
     if !is_authed(&state, &headers) {
         return unauthorized();
@@ -5414,6 +5559,7 @@ async fn main() {
         .route("/api/sites/{id}/php", post(handle_switch_site_php))
     .route("/api/sites/{id}/health", get(handle_site_health))
     .route("/api/dashboard/sites", get(handle_dashboard_sites))
+    .route("/api/settings/panel-domain", get(handle_panel_domain_get).post(handle_panel_domain_save))
     .route("/api/alerts/settings", get(handle_alerts_get).post(handle_alerts_save))
     .route("/api/alerts/test", post(handle_alerts_test))
     .route("/api/firewall/status", get(handle_firewall_status))

@@ -170,6 +170,28 @@
         </section>
 
         <section id="tab-settings" class="hidden">
+          <div class="card" style="margin-bottom:16px;border-color:rgba(99,102,241,.4)">
+            <h3 style="margin-bottom:10px;font-size:15px">🌐 패널 접속 도메인 설정 (Panel Domain)</h3>
+            <div class="guide-sky">
+              💡 <strong>안내:</strong> IP:포트 대신 <strong>본인 소유 도메인(예: panel.mydomain.com)</strong>으로 패널에 접속할 수 있도록 연결합니다. 도메인의 DNS A 레코드가 이 서버 IP를 가리키고 있어야 합니다.
+            </div>
+            <div style="display:flex;flex-direction:column;gap:8px;max-width:520px">
+              <input type="text" id="panel-domain-input" placeholder="예: panel.mydomain.com (비워두면 도메인 연결 해제)" />
+              <label style="display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer">
+                <input type="checkbox" id="panel-domain-ssl" checked style="width:auto" />
+                <span>🔒 Let's Encrypt SSL (HTTPS) 자동 발급 및 적용</span>
+              </label>
+              <label style="display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer">
+                <input type="checkbox" id="panel-domain-lock" style="width:auto" />
+                <span>🛡️ 도메인 연결 후 IP:포트 직접 접속 제한 (선택)</span>
+              </label>
+            </div>
+            <div id="panel-domain-msg" style="font-size:12px;margin-top:8px;min-height:16px"></div>
+            <div style="margin-top:8px">
+              <button class="btn btn-primary btn-sm" onclick="savePanelDomainSetting()">도메인 적용 및 저장</button>
+            </div>
+          </div>
+
           <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px;margin-bottom:16px">
             <div class="card" style="margin-bottom:0">
               <h3 style="margin-bottom:10px;font-size:15px" data-i18n="sec_pw_title">🔐 패널 관리자 패스워드 변경</h3>
@@ -866,7 +888,53 @@ function opsMsg(id, ok, text) {
   el.style.color = ok ? '#6ee7b7' : '#fca5a5';
   el.textContent = text;
 }
+async function loadPanelDomainSetting() {
+  try {
+    const r = await api('/api/settings/panel-domain');
+    if (r && r.success && document.getElementById('panel-domain-input')) {
+      document.getElementById('panel-domain-input').value = r.domain || '';
+      document.getElementById('panel-domain-ssl').checked = r.ssl !== undefined ? !!r.ssl : true;
+      document.getElementById('panel-domain-lock').checked = !!r.lock_ip;
+      if (r.domain) {
+        const msgEl = document.getElementById('panel-domain-msg');
+        if (msgEl) {
+          const proto = r.ssl ? 'https://' : 'http://';
+          msgEl.style.color = '#6ee7b7';
+          msgEl.innerHTML = `현재 연결된 주소: <a href="${proto}${r.domain}" target="_blank" style="color:#38bdf8;text-decoration:underline">${proto}${r.domain}</a>`;
+        }
+      }
+    }
+  } catch (_) {}
+}
+async function savePanelDomainSetting() {
+  const domain = (document.getElementById('panel-domain-input').value || '').trim();
+  const ssl = document.getElementById('panel-domain-ssl').checked;
+  const lock_ip = document.getElementById('panel-domain-lock').checked;
+  opsMsg('panel-domain-msg', true, '⏳ Nginx 프록시 설정 및 SSL 적용 중입니다... 잠시만 기다려주세요.');
+  try {
+    const r = await api('/api/settings/panel-domain', {
+      method: 'POST',
+      body: JSON.stringify({ domain, ssl, lock_ip })
+    });
+    if (r && r.success) {
+      const msgEl = document.getElementById('panel-domain-msg');
+      if (msgEl) {
+        msgEl.style.color = '#6ee7b7';
+        if (r.url) {
+          msgEl.innerHTML = `${r.message} &nbsp;<a href="${r.url}" target="_blank" style="color:#38bdf8;font-weight:700;text-decoration:underline">[새 창으로 열기 ↗]</a>`;
+        } else {
+          msgEl.textContent = r.message || '✅ 저장되었습니다.';
+        }
+      }
+    } else {
+      opsMsg('panel-domain-msg', false, '❌ ' + (r?.error || '적용 실패'));
+    }
+  } catch (e) {
+    opsMsg('panel-domain-msg', false, '❌ 통신 오류: ' + e);
+  }
+}
 async function loadAlertSettings() {
+  loadPanelDomainSetting();
   const r = await api('/api/alerts/settings');
   if (!r || !r.success) return;
   document.getElementById('al-enabled').checked = !!r.enabled;
