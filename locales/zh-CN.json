@@ -487,5 +487,7 @@
   "err_runtime_missing": "⚠️ 服务器尚未安装 {name} 运行环境。\n请先前往[运行环境商店]进行安装！",
   "err_db_missing_for_site": "⚠️ 尚未安装 MariaDB 数据库。\n请先在[运行环境商店]安装 MariaDB，或取消勾选自动创建数据库！",
   "empty_sites_list": "暂无已注册的站点数据。请在上方创建新站点或子域名。",
-  "health_building": "⏳ 编译构建中..."
+  "health_building": "⏳ 编译构建中...",
+  "err_invalid_domain": "⚠️ 域名格式不正确。\n（例如: example.com 或 sub.chost.work）",
+  "err_invalid_subdomain": "⚠️ 子域名前缀或主域名格式不正确。\n（例如: 前缀 g5 + 域名 chost.work）"
 }

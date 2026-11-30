@@ -1108,6 +1108,30 @@ fn provision_proxy_app(domain: &str, root_path: &str, language: &str, framework:
     (None, false)
 }
 
+fn is_valid_domain(d: &str) -> bool {
+    if d.len() < 3 || d.len() > 253 || !d.contains('.') || d.starts_with('.') || d.ends_with('.') || d.contains("..") {
+        return false;
+    }
+    let labels: Vec<&str> = d.split('.').collect();
+    if labels.len() < 2 {
+        return false;
+    }
+    for label in &labels {
+        if label.is_empty() || label.len() > 63 || label.starts_with('-') || label.ends_with('-') {
+            return false;
+        }
+        if !label.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
+            return false;
+        }
+    }
+    if let Some(tld) = labels.last() {
+        if tld.len() < 2 || tld.chars().all(|c| c.is_ascii_digit()) {
+            return false;
+        }
+    }
+    true
+}
+
 async fn handle_create_site(
     State(state): State<Arc<AppState>>,
     headers: HeaderMap,
@@ -1117,10 +1141,10 @@ async fn handle_create_site(
         return unauthorized();
     }
     let domain = req.domain.trim().to_lowercase();
-    if domain.is_empty() || domain.contains('/') || domain.contains("..") {
+    if !is_valid_domain(&domain) {
         return (
             StatusCode::BAD_REQUEST,
-            Json(json!({ "success": false, "error": "Invalid domain name." })),
+            Json(json!({ "success": false, "error": "올바른 도메인 형식이 아닙니다. (예: example.com)" })),
         )
             .into_response();
     }
@@ -1327,10 +1351,7 @@ async fn handle_create_subdomain(
     }
     if prefix.is_empty()
         || parent.is_empty()
-        || prefix.contains('/')
-        || prefix.contains("..")
-        || parent.contains('/')
-        || parent.contains("..")
+        || !is_valid_domain(&format!("{}.{}", prefix, parent))
     {
         return (
             StatusCode::BAD_REQUEST,

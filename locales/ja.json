@@ -487,5 +487,7 @@
   "err_runtime_missing": "⚠️ {name} ランタイムがサーバーにインストールされていません。\n先に[ランタイムストア]からインストールしてください！",
   "err_db_missing_for_site": "⚠️ MariaDBがインストールされていません。\n先に[ランタイムストア]でMariaDBを導入するか、DB自動作成のチェックを外してください！",
   "empty_sites_list": "登録されたサイトがありません。上から新しいサイトまたはサブドメインを作成してください。",
-  "health_building": "⏳ コンパイル中..."
+  "health_building": "⏳ コンパイル中...",
+  "err_invalid_domain": "⚠️ ドメイン形式が正しくありません。\n（例: example.com または sub.chost.work）",
+  "err_invalid_subdomain": "⚠️ サブドメインまたは親ドメインの形式が正しくありません。\n（例: g5 + chost.work）"
 }

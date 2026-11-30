@@ -487,5 +487,7 @@
   "err_runtime_missing": "⚠️ El entorno {name} no está instalado en este servidor.\n¡Instálelo primero en [Tienda de Runtimes]!",
   "err_db_missing_for_site": "⚠️ MariaDB no está instalado.\n¡Instale MariaDB en [Tienda de Runtimes] o desmarque Crear BD automáticamente!",
   "empty_sites_list": "No hay sitios registrados. Cree un nuevo sitio o subdominio arriba.",
-  "health_building": "⏳ Compilando..."
+  "health_building": "⏳ Compilando...",
+  "err_invalid_domain": "⚠️ Formato de dominio no válido.\n(ej.: example.com o sub.chost.work)",
+  "err_invalid_subdomain": "⚠️ Prefijo de subdominio o dominio principal no válido.\n(ej.: prefijo g5 + dominio chost.work)"
 }
