@@ -529,7 +529,7 @@
   "ph_pro_key": "Enter CHOST-PRO-... license key",
   "pro_btn_activate": "🔑 Activate Key",
   "pro_btn_clear": "Remove Key",
-  "pro_btn_request": "💖 Request Pro / Tester Key on Forum",
+  "pro_btn_request": "Apply PRO",
   "pro_lock_notice": "🔒 Currently in <strong>Free Mode</strong>. Pro tabs are preview-only; execution and saving unlock immediately once you activate a <strong>Pro / Tester key</strong> issued on our forum.",
   "pro_expires_label": "Expires",
   "pro_inactive_msg": "No Pro license activated. Request a tester or sponsor key on the forum.",

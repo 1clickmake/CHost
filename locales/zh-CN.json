@@ -529,7 +529,7 @@
   "ph_pro_key": "请输入 CHOST-PRO-... 授权密钥",
   "pro_btn_activate": "🔑 激活授权",
   "pro_btn_clear": "解除绑定",
-  "pro_btn_request": "💖 在论坛申请 Pro / 测试密钥",
+  "pro_btn_request": "申请 PRO",
   "pro_lock_notice": "🔒 当前为<strong>免费模式</strong>。Pro 功能仅支持预览，输入论坛签发的 <strong>Pro / 测试密钥</strong>激活后即可立即解锁执行与保存。",
   "pro_expires_label": "到期时间",
   "pro_inactive_msg": "尚未激活 Pro 授权。欢迎前往论坛申请测试或赞助密钥。",

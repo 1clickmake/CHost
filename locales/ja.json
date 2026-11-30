@@ -529,7 +529,7 @@
   "ph_pro_key": "CHOST-PRO-... ライセンスキーを入力",
   "pro_btn_activate": "🔑 ライセンス認証",
   "pro_btn_clear": "解除",
-  "pro_btn_request": "💖 フォーラムで Pro / テスター申請",
+  "pro_btn_request": "PRO申請",
   "pro_lock_notice": "🔒 現在<strong>無料モード</strong>です。Pro機能はプレビューのみで、フォーラムで発行された<strong>Pro / テスターキー</strong>を認証すると即座に解除されます。",
   "pro_expires_label": "有効期限",
   "pro_inactive_msg": "登録されたProライセンスがありません。フォーラムでテスター/スポンサーキーを申請してください。",
