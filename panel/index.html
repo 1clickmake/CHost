@@ -212,11 +212,11 @@
             <div class="card" style="margin-bottom:0;border-color:rgba(239,68,68,.35)">
               <h3 style="margin-bottom:10px;font-size:15px;color:#fca5a5" data-i18n="sec_reset_title">⚠️ 패널 초기화 (Factory Reset)</h3>
               <div class="guide-sky" data-i18n="guide_sec_reset">
-                💡 <strong>안내:</strong> 테스트 후 패널을 처음 상태로 되돌릴 때 사용합니다. <strong>가벼운 리셋</strong>은 패널 목록과 초기 설치 마법사만 초기화하며, <strong>완전 초기화</strong>는 생성된 사이트·FTP·DB·파일까지 모두 정리합니다.
+                💡 <strong>안내:</strong> CHost 패널과 설치된 서버 패키지(Nginx, MariaDB, PHP 등)는 그대로 유지됩니다. <strong>목록 초기화</strong>는 패널 목록만 비우고, <strong>사이트·데이터 전체 삭제</strong>는 생성한 사이트·FTP·DB·웹 폴더만 영구 삭제합니다.
               </div>
               <div style="display:flex;flex-direction:column;gap:8px;font-size:13px;margin-bottom:10px">
-                <label style="display:flex;align-items:center;gap:8px"><input type="radio" name="reset-mode" value="soft" checked style="width:auto" /> <span data-i18n="opt_reset_soft">가벼운 리셋 (패널 목록 및 초기 세팅 마법사만 초기화)</span></label>
-                <label style="display:flex;align-items:center;gap:8px;color:#fca5a5"><input type="radio" name="reset-mode" value="full" style="width:auto" /> <span data-i18n="opt_reset_full">완전 초기화 (모든 사이트·FTP·DB·웹 폴더까지 영구 삭제)</span></label>
+                <label style="display:flex;align-items:center;gap:8px"><input type="radio" name="reset-mode" value="soft" checked style="width:auto" /> <span data-i18n="opt_reset_soft">목록 초기화 (패널 목록 및 초기 세팅 마법사만 초기화)</span></label>
+                <label style="display:flex;align-items:center;gap:8px;color:#fca5a5"><input type="radio" name="reset-mode" value="full" style="width:auto" /> <span data-i18n="opt_reset_full">사이트·데이터 전체 삭제 (생성된 사이트·FTP·DB·웹 폴더 영구 삭제 / 패널·패키지는 유지)</span></label>
               </div>
               <div style="display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:8px;border:1px solid rgba(239,68,68,.4);background:rgba(239,68,68,.08);margin-bottom:8px">
                 <span style="font-size:12px;color:#fca5a5;white-space:nowrap"><span data-i18n="sec_reset_quiz">⚠️ 확인 퀴즈:</span> <strong id="sec-reset-q"></strong></span>
