@@ -1776,6 +1776,7 @@ async fn handle_panel_domain_get(State(state): State<Arc<AppState>>, headers: He
         "domain": state.db.get_setting("panel_domain", ""),
         "ssl": state.db.get_setting("panel_domain_ssl", "1") == "1",
         "lock_ip": state.db.get_setting("panel_domain_lock", "0") == "1",
+        "entry": state.db.get_setting("secure_path", ""),
     })).into_response()
 }
 
@@ -1895,10 +1896,12 @@ async fn handle_panel_domain_save(
     state.db.log_audit("admin", "PANEL_DOMAIN", &domain, if ssl_ok { "HTTPS" } else { "HTTP" });
 
     let proto = if ssl_ok { "https" } else { "http" };
-    let access_url = format!("{}://{}", proto, domain);
+    let entry = state.db.get_setting("secure_path", "");
+    let access_url = format!("{}://{}{}", proto, domain, entry);
     Json(json!({
         "success": true,
         "domain": domain,
+        "entry": entry,
         "ssl_active": ssl_ok,
         "url": access_url,
         "message": format!("✅ 적용 완료! 이제 {} 로 패널에 접속할 수 있습니다.{}", access_url, ssl_note)

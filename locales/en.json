@@ -454,7 +454,7 @@
   "pro_diet_freed": "Disk Space Freed",
   "pro_diet_after": "New Site Size",
   "pd_title": "🌐 Panel Access Domain Settings (Panel Domain)",
-  "guide_panel_domain": "💡 <strong>Tip:</strong> Access the panel using <strong>your own domain (e.g., panel.mydomain.com)</strong> instead of IP:Port. Ensure the domain's DNS A record points to this server IP.",
+  "guide_panel_domain": "💡 <strong>Tip:</strong> Access the panel using <strong>your own domain (e.g., panel.mydomain.com)</strong> instead of IP:Port. Ensure the domain's DNS A record points to this server IP.<br/>※ If a <strong>secure entry path (e.g., /2nabueidso)</strong> is enabled, it will be automatically appended to the domain URL.",
   "ph_pd_domain": "e.g. panel.mydomain.com (leave empty to disconnect)",
   "pd_ssl_label": "🔒 Auto-issue & apply Let's Encrypt SSL (HTTPS)",
   "pd_lock_label": "🛡️ Restrict direct IP:Port access after binding domain (Optional)",
