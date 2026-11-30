@@ -149,6 +149,7 @@ struct CreateAppReq {
     work_dir: String,
     exec_cmd: String,
     port: Option<i64>,
+    description: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -4407,6 +4408,7 @@ async fn handle_create_app(
         req.work_dir.trim(),
         req.exec_cmd.trim(),
         req.port.unwrap_or(0),
+        req.description.as_deref().unwrap_or("").trim(),
     ) {
         Ok(id) => {
             state

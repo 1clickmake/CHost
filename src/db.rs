@@ -37,6 +37,7 @@ pub struct AppRecord {
     pub exec_cmd: String,
     pub port: i64,
     pub status: String,
+    pub description: String,
     pub created_at: String,
 }
 
@@ -142,6 +143,7 @@ impl Database {
                 exec_cmd TEXT NOT NULL,
                 port INTEGER NOT NULL DEFAULT 0,
                 status TEXT NOT NULL DEFAULT 'stopped',
+                description TEXT NOT NULL DEFAULT '',
                 created_at TEXT NOT NULL
             );
             CREATE TABLE IF NOT EXISTS audit_logs (
@@ -182,6 +184,10 @@ impl Database {
                 [],
             );
         }
+        let _ = conn.execute(
+            "ALTER TABLE apps ADD COLUMN description TEXT NOT NULL DEFAULT ''",
+            [],
+        );
         Ok(Self {
             conn: Mutex::new(conn),
         })
@@ -369,7 +375,7 @@ impl Database {
     pub fn list_apps(&self) -> Result<Vec<AppRecord>> {
         let conn = self.conn.lock().unwrap();
         let mut stmt = conn.prepare(
-            "SELECT id, name, language, work_dir, exec_cmd, port, status, created_at FROM apps ORDER BY id DESC",
+            "SELECT id, name, language, work_dir, exec_cmd, port, status, description, created_at FROM apps ORDER BY id DESC",
         )?;
         let rows = stmt.query_map([], |r| {
             Ok(AppRecord {
@@ -380,7 +386,8 @@ impl Database {
                 exec_cmd: r.get(4)?,
                 port: r.get(5)?,
                 status: r.get(6)?,
-                created_at: r.get(7)?,
+                description: r.get(7)?,
+                created_at: r.get(8)?,
             })
         })?;
         rows.collect()
@@ -393,13 +400,14 @@ impl Database {
         work_dir: &str,
         exec_cmd: &str,
         port: i64,
+        description: &str,
     ) -> Result<i64> {
         let conn = self.conn.lock().unwrap();
         let now = Utc::now().to_rfc3339();
         conn.execute(
-            "INSERT INTO apps (name, language, work_dir, exec_cmd, port, status, created_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, 'stopped', ?6)",
-            params![name, language, work_dir, exec_cmd, port, now],
+            "INSERT INTO apps (name, language, work_dir, exec_cmd, port, status, description, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, 'stopped', ?6, ?7)",
+            params![name, language, work_dir, exec_cmd, port, description, now],
         )?;
         Ok(conn.last_insert_rowid())
     }

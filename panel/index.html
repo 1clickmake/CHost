@@ -419,13 +419,14 @@
               <input id="app-dir" data-i18n-ph="ph_app_dir" placeholder="/www/wwwroot/app" />
               <input id="app-cmd" data-i18n-ph="ph_app_cmd" placeholder="./app_bin" />
               <input id="app-port" type="number" data-i18n-ph="ph_app_port" placeholder="Port" />
+              <input id="app-desc" data-i18n-ph="ph_app_desc" placeholder="간단 설명 (예: 30초마다 헬스체크 봇)" style="min-width:220px" />
               <button class="btn btn-primary" onclick="createApp()" data-i18n="btn_register">등록</button>
             </div>
             <div class="guide-box" data-i18n="app_port_guide">💡 앱 포트란? 등록한 프로그램이 서버 안에서 대기하는 번호입니다. 사이트 생성 시 입력한 앱 포트와 같은 번호를 넣으면 도메인과 연결됩니다.</div>
           </div>
           <div class="card">
             <table>
-              <thead><tr><th data-i18n="th_name">이름</th><th data-i18n="th_lang">언어</th><th data-i18n="th_cmd">실행 명령</th><th data-i18n="th_port">포트</th><th data-i18n="th_status">상태</th><th data-i18n="actions">관리</th></tr></thead>
+              <thead><tr><th data-i18n="th_name">이름</th><th data-i18n="th_lang">언어</th><th data-i18n="th_cmd">실행 명령</th><th data-i18n="th_port">포트</th><th data-i18n="th_desc">설명</th><th data-i18n="th_status">상태</th><th data-i18n="actions">관리</th></tr></thead>
               <tbody id="apps-tbody"></tbody>
             </table>
           </div>
@@ -2166,12 +2167,13 @@ async function loadApps() {
   if (!r.success) return;
   const tbody = document.getElementById('apps-tbody');
   if (!r.apps || !r.apps.length) {
-    tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;padding:28px 16px;color:var(--muted);font-size:13px">${t('empty_apps_list', '등록된 앱 프로세스가 없습니다. 위에서 24시간 실행할 앱이나 봇을 등록해 보세요.')}</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;padding:28px 16px;color:var(--muted);font-size:13px">${t('empty_apps_list', '등록된 앱 프로세스가 없습니다. 위에서 24시간 실행할 앱이나 봇을 등록해 보세요.')}</td></tr>`;
     return;
   }
   tbody.innerHTML = r.apps.map(a => `
     <tr>
-      <td>${a.name}</td><td>${a.language}</td><td><code>${a.exec_cmd}</code></td><td>${a.port}</td>
+      <td>${escHtml(a.name)}</td><td>${escHtml(a.language)}</td><td><code>${escHtml(a.exec_cmd)}</code></td><td>${a.port}</td>
+      <td style="color:var(--muted);font-size:12px">${escHtml(a.description || '-')}</td>
       <td><span class="badge ${a.status === 'running' ? 'badge-ok' : 'badge-warn'}">${a.status}</span></td>
       <td>
         <button class="btn btn-sm" onclick="appAct(${a.id},'start')">Start</button>
@@ -2186,7 +2188,15 @@ async function createApp() {
   const work_dir = document.getElementById('app-dir').value;
   const exec_cmd = document.getElementById('app-cmd').value;
   const port = parseInt(document.getElementById('app-port').value || '0', 10);
-  await api('/api/apps', { method: 'POST', body: JSON.stringify({ name, language, work_dir, exec_cmd, port }) });
+  const description = document.getElementById('app-desc').value;
+  const res = await api('/api/apps', { method: 'POST', body: JSON.stringify({ name, language, work_dir, exec_cmd, port, description }) });
+  if (res.success) {
+    document.getElementById('app-name').value = '';
+    document.getElementById('app-dir').value = '';
+    document.getElementById('app-cmd').value = '';
+    document.getElementById('app-port').value = '';
+    document.getElementById('app-desc').value = '';
+  }
   loadApps();
 }
 async function appAct(id, action) { await api(`/api/apps/${id}/action`, { method: 'POST', body: JSON.stringify({ action }) }); loadApps(); }
