@@ -517,5 +517,7 @@
   "btn_hash_pw_title": "Convert plain password to hash",
   "prompt_new_pw_hash": "Enter new plain password to hash:",
   "msg_hashing": "🔒 Hashing password...",
-  "msg_hashed_ok": "✅ Password hashed! Click [💾 Edit] to save."
+  "msg_hashed_ok": "✅ Password hashed! Click [💾 Edit] to save.",
+  "guide_apps_intro": "⚙️ <strong>What is App Process Management?</strong> Register and manage 24/7 background processes—such as <strong>bots, workers, API microservices, or manually uploaded apps</strong>—separately from websites with Start/Stop controls.",
+  "empty_apps_list": "No app processes registered yet. Register a 24/7 app or bot above to get started."
 }

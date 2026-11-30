@@ -517,5 +517,7 @@
   "btn_hash_pw_title": "Convertir contraseña a hash",
   "prompt_new_pw_hash": "Ingrese la nueva contraseña en texto plano:",
   "msg_hashing": "🔒 Generando hash...",
-  "msg_hashed_ok": "✅ ¡Contraseña cifrada! Haga clic en [💾 Editar] para guardar."
+  "msg_hashed_ok": "✅ ¡Contraseña cifrada! Haga clic en [💾 Editar] para guardar.",
+  "guide_apps_intro": "⚙️ <strong>¿Qué es la gestión de procesos de apps?</strong> Registra y controla procesos en segundo plano 24/7 (como <strong>bots, workers, microservicios API o apps subidas manualmente</strong>) de forma independiente a los sitios web.",
+  "empty_apps_list": "No hay procesos de apps registrados. Registra arriba una app o bot para ejecutarlo 24/7."
 }

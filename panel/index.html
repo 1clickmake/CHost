@@ -407,6 +407,7 @@
         <section id="tab-apps" class="hidden">
           <div class="card">
             <h3 style="margin-bottom:12px;font-size:15px" data-i18n="app_reg_title">앱 프로세스 등록 (백그라운드 실행)</h3>
+            <div class="guide-sky" data-i18n="guide_apps_intro" style="margin-bottom:12px">⚙️ <strong>앱 프로세스 관리란?</strong> 웹 사이트와 별개로 서버 뒤편(백그라운드)에서 24시간 상시 실행할 <strong>봇, 워커, API 마이크로서비스, 수동 업로드 앱</strong> 등을 등록하고 Start/Stop 상태로 관리하는 메뉴입니다.</div>
             <div class="row">
               <input id="app-name" data-i18n-ph="ph_app_name" placeholder="App Name" />
               <select id="app-lang" class="compact">
@@ -2163,7 +2164,12 @@ async function clearSiteLogs() {
 async function loadApps() {
   const r = await api('/api/apps');
   if (!r.success) return;
-  document.getElementById('apps-tbody').innerHTML = r.apps.map(a => `
+  const tbody = document.getElementById('apps-tbody');
+  if (!r.apps || !r.apps.length) {
+    tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;padding:28px 16px;color:var(--muted);font-size:13px">${t('empty_apps_list', '등록된 앱 프로세스가 없습니다. 위에서 24시간 실행할 앱이나 봇을 등록해 보세요.')}</td></tr>`;
+    return;
+  }
+  tbody.innerHTML = r.apps.map(a => `
     <tr>
       <td>${a.name}</td><td>${a.language}</td><td><code>${a.exec_cmd}</code></td><td>${a.port}</td>
       <td><span class="badge ${a.status === 'running' ? 'badge-ok' : 'badge-warn'}">${a.status}</span></td>

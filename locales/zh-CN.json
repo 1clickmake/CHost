@@ -517,5 +517,7 @@
   "btn_hash_pw_title": "将明文密码转换为哈希",
   "prompt_new_pw_hash": "请输入要加密的新明文密码:",
   "msg_hashing": "🔒 正在加密转换...",
-  "msg_hashed_ok": "✅ 已转换为密码哈希！请点击 [💾 编辑] 保存。"
+  "msg_hashed_ok": "✅ 已转换为密码哈希！请点击 [💾 编辑] 保存。",
+  "guide_apps_intro": "⚙️ <strong>什么是应用进程管理？</strong> 用于独立于网站在后台 24 小时常驻运行<strong>机器人、Worker、API 微服务或手动上传的应用</strong>，并通过 Start/Stop 进行状态管理。",
+  "empty_apps_list": "暂无已注册的应用进程。请在上方注册需要 24 小时运行的应用或机器人。"
 }
