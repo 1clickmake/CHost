@@ -2986,8 +2986,13 @@ async function loadProLicense() {
   const bar = document.getElementById('pro-license-bar');
   _proActive = !!(r && r.success && r.active);
   if (_proActive) {
+    let dLeft = '';
+    if (r.expires_at) {
+      const diff = Math.ceil((new Date(r.expires_at + 'T00:00:00Z').getTime() - Date.now()) / 86400000);
+      dLeft = diff >= 0 ? ` (D-${diff})` : ' (Expired)';
+    }
     if (badge) { badge.className = 'badge badge-ok'; badge.textContent = `Active (${r.tier || 'pro'})`; }
-    if (info) info.innerHTML = `✅ <strong>${escHtml(r.holder)}</strong> (${escHtml(r.tier)}) · ${escHtml(t('pro_expires_label', '만료일'))}: <code>${escHtml(r.expires_at)}</code> · <code>${escHtml(r.masked_key)}</code>`;
+    if (info) info.innerHTML = `✅ <strong>${escHtml(r.holder)}</strong> (${escHtml(r.tier)}) · ${escHtml(t('pro_expires_label', '만료일'))}: <code>${escHtml(r.expires_at)}${escHtml(dLeft)}</code> · <code>${escHtml(r.masked_key)}</code>`;
     if (clearBtn) clearBtn.classList.remove('hidden');
     if (lockBanner) lockBanner.classList.add('hidden');
     if (bar) { bar.style.borderColor = 'rgba(16,185,129,.4)'; bar.style.background = 'rgba(16,185,129,.07)'; }
