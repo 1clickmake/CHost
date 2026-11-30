@@ -1,14 +1,22 @@
 mod db;
+mod engine;
+mod ops;
+mod security;
+mod dbtools;
+mod pro;
 
 use axum::{
-    extract::{Path, Query, State},
+    extract::Request,
+    http::Uri,
+    middleware::Next,
+    extract::{ConnectInfo, Path, Query, State},
     http::{header, HeaderMap, StatusCode},
     response::{Html, IntoResponse, Response},
     routing::{delete, get, post},
     Json, Router,
 };
 use chrono::{Duration, Utc};
-use db::{hash_secret, Database};
+use db::{hash_password, verify_password, Database};
 use jsonwebtoken::{decode, encode, DecodingKey, EncodingKey, Header, Validation};
 use rand::{distributions::Alphanumeric, Rng};
 use rusqlite::Connection;
@@ -33,6 +41,33 @@ struct AppState {
     jwt_secret: String,
     data_dir: PathBuf,
     install_running: AtomicBool,
+    login_guard: std::sync::Mutex<std::collections::HashMap<String, LoginGuard>>,
+}
+
+#[derive(Default, Clone)]
+struct LoginGuard {
+    fails: u32,
+    window_start: i64,
+    locked_until: i64,
+}
+
+const LOGIN_MAX_FAILS: u32 = 5;
+const LOGIN_WINDOW_SECS: i64 = 900;
+const LOGIN_LOCK_SECS: i64 = 900;
+
+fn client_ip(addr: &std::net::SocketAddr, headers: &HeaderMap) -> String {
+    let peer = addr.ip();
+    if peer.is_loopback() {
+        if let Some(v) = headers.get("x-forwarded-for").and_then(|v| v.to_str().ok()) {
+            if let Some(first) = v.split(',').next() {
+                let f = first.trim();
+                if !f.is_empty() && f.len() < 64 {
+                    return f.to_string();
+                }
+            }
+        }
+    }
+    peer.to_string()
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -44,6 +79,8 @@ struct Claims {
 #[derive(Debug, Deserialize)]
 struct LoginReq {
     password: String,
+    #[serde(default)]
+    otp: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -55,6 +92,12 @@ struct ChangePasswordReq {
 #[derive(Debug, Deserialize)]
 struct InstallRuntimesReq {
     items: Vec<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct UninstallRuntimeReq {
+    id: String,
+    force: Option<bool>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -72,6 +115,7 @@ struct CreateSiteReq {
     db_name: Option<String>,
     db_user: Option<String>,
     db_pass: Option<String>,
+    git_url: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -90,6 +134,7 @@ struct CreateSubdomainReq {
     db_name: Option<String>,
     db_user: Option<String>,
     db_pass: Option<String>,
+    git_url: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -187,15 +232,57 @@ async fn handle_auth_me(State(state): State<Arc<AppState>>, headers: HeaderMap) 
     .into_response()
 }
 
-async fn handle_login(State(state): State<Arc<AppState>>, Json(req): Json<LoginReq>) -> Response {
+async fn handle_login(
+    State(state): State<Arc<AppState>>,
+    ConnectInfo(addr): ConnectInfo<std::net::SocketAddr>,
+    headers: HeaderMap,
+    Json(req): Json<LoginReq>,
+) -> Response {
+    let ip = client_ip(&addr, &headers);
+    let now = Utc::now().timestamp();
+    let entry = state.db.get_setting("secure_path", "");
+    if !entry.is_empty() && cookie_val(&headers, "chost_entry").as_deref() != Some(security::entry_token(&state.jwt_secret, &entry).as_str()) {
+        return (StatusCode::NOT_FOUND, Json(json!({ "success": false, "error": "Not found" }))).into_response();
+    }
+    {
+        let g = state.login_guard.lock().unwrap();
+        if let Some(e) = g.get(&ip) {
+            if e.locked_until > now {
+                let wait = e.locked_until - now;
+                return (
+                    StatusCode::TOO_MANY_REQUESTS,
+                    Json(json!({
+                        "success": false,
+                        "code": "login_locked",
+                        "retry_after": wait,
+                        "error": format!("Too many failed attempts. Try again in {} min.", (wait + 59) / 60)
+                    })),
+                )
+                    .into_response();
+            }
+        }
+    }
     let stored = state.db.get_setting("admin_pw_hash", "");
-    if hash_secret(req.password.trim()) != stored {
-        state.db.log_audit("anonymous", "LOGIN_FAILED", "panel", "Invalid password attempt");
-        return (
-            StatusCode::UNAUTHORIZED,
-            Json(json!({ "success": false, "error": "Invalid password." })),
-        )
-            .into_response();
+    if !verify_password(&stored, req.password.trim()) {
+        return login_fail_response(&state, &ip, now, "Invalid password.");
+    }
+    if state.db.get_setting("totp_enabled", "0") == "1" {
+        let otp = req.otp.clone().unwrap_or_default();
+        if otp.trim().is_empty() {
+            return (
+                StatusCode::UNAUTHORIZED,
+                Json(json!({ "success": false, "code": "otp_required", "error": "OTP code required." })),
+            )
+                .into_response();
+        }
+        if !security::totp_check(&state.db.get_setting("totp_secret", ""), &otp) {
+            return login_fail_response(&state, &ip, now, "Invalid OTP code.");
+        }
+    }
+    state.login_guard.lock().unwrap().remove(&ip);
+    if !stored.starts_with("$argon2") {
+        // 구버전 SHA-256 해시 → Argon2id 로 자동 업그레이드
+        let _ = state.db.set_setting("admin_pw_hash", &hash_password(req.password.trim()));
     }
     let exp = (Utc::now() + Duration::days(7)).timestamp() as usize;
     let token = encode(
@@ -222,7 +309,7 @@ async fn handle_change_password(
         return unauthorized();
     }
     let stored = state.db.get_setting("admin_pw_hash", "");
-    if hash_secret(req.current_password.trim()) != stored {
+    if !verify_password(&stored, req.current_password.trim()) {
         return (
             StatusCode::BAD_REQUEST,
             Json(json!({ "success": false, "error": "현재 비밀번호가 일치하지 않습니다." })),
@@ -237,7 +324,7 @@ async fn handle_change_password(
         )
             .into_response();
     }
-    if let Err(e) = state.db.set_setting("admin_pw_hash", &hash_secret(new_pw)) {
+    if let Err(e) = state.db.set_setting("admin_pw_hash", &hash_password(new_pw)) {
         return (
             StatusCode::INTERNAL_SERVER_ERROR,
             Json(json!({ "success": false, "error": e.to_string() })),
@@ -319,6 +406,26 @@ async fn handle_list_sites(State(state): State<Arc<AppState>>, headers: HeaderMa
     Json(json!({ "success": true, "sites": sites })).into_response()
 }
 
+fn service_is_active(svc: &str) -> bool {
+    if !cfg!(unix) {
+        return false;
+    }
+    Command::new("systemctl")
+        .args(["is-active", "--quiet", svc])
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false)
+}
+
+/// Detect active webserver ("apache2" if apache2 is running and nginx is not, else "nginx").
+fn detect_active_webserver() -> &'static str {
+    if service_is_active("apache2") && !service_is_active("nginx") {
+        "apache2"
+    } else {
+        "nginx"
+    }
+}
+
 fn write_nginx_site_conf(
     domain: &str,
     site_type: &str,
@@ -328,7 +435,7 @@ fn write_nginx_site_conf(
 ) -> String {
     let body = match site_type {
         "proxy" => format!(
-            "    location / {{\n        proxy_pass http://127.0.0.1:{};\n        proxy_set_header Host $host;\n        proxy_set_header X-Real-IP $remote_addr;\n        proxy_set_header X-Forwarded-Proto $scheme;\n    }}\n",
+            "    error_page 502 503 504 /__chost_starting.html;\n    location = /__chost_starting.html {{\n        internal;\n        alias /opt/chost/shared/starting.html;\n    }}\n    location / {{\n        proxy_pass http://127.0.0.1:{};\n        proxy_set_header Host $host;\n        proxy_set_header X-Real-IP $remote_addr;\n        proxy_set_header X-Forwarded-Proto $scheme;\n    }}\n",
             proxy_port
         ),
         "php" => {
@@ -342,8 +449,291 @@ fn write_nginx_site_conf(
             .to_string(),
     };
     format!(
-        "server {{\n    listen 80;\n    server_name {};\n    root {};\n{}\n}}\n",
-        domain, root_path, body
+        "server {{\n    listen 80;\n    server_name {};\n    root {};\n    access_log /www/wwwlogs/{}.access.log;\n    error_log /www/wwwlogs/{}.error.log;\n{}\n}}\n",
+        domain, root_path, domain, domain, body
+    )
+}
+
+fn write_apache_site_conf(
+    domain: &str,
+    site_type: &str,
+    root_path: &str,
+    proxy_port: i64,
+    php_version: &str,
+) -> String {
+    let extra = match site_type {
+        "proxy" => format!(
+            "    Alias /__chost_starting.html /opt/chost/shared/starting.html\n    <Directory \"/opt/chost/shared\">\n        Require all granted\n    </Directory>\n    ErrorDocument 502 /__chost_starting.html\n    ErrorDocument 503 /__chost_starting.html\n    ProxyPass /__chost_starting.html !\n    ProxyPreserveHost On\n    ProxyPass / http://127.0.0.1:{}/\n    ProxyPassReverse / http://127.0.0.1:{}/\n",
+            proxy_port, proxy_port
+        ),
+        "php" => {
+            let ver = if php_version.is_empty() { "8.3" } else { php_version };
+            format!(
+                "    <FilesMatch \\.php$>\n        SetHandler \"proxy:unix:/run/php/php{}-fpm.sock|fcgi://localhost\"\n    </FilesMatch>\n",
+                ver
+            )
+        }
+        _ => String::new(),
+    };
+    format!(
+        "<VirtualHost *:80>\n    ServerName {}\n    DocumentRoot \"{}\"\n    <Directory \"{}\">\n        Options FollowSymLinks\n        AllowOverride All\n        Require all granted\n    </Directory>\n    ErrorLog \"/www/wwwlogs/{}.error.log\"\n    CustomLog \"/www/wwwlogs/{}.access.log\" combined\n{}\n</VirtualHost>\n",
+        domain, root_path, root_path, domain, domain, extra
+    )
+}
+
+fn reload_active_webserver(ws: &str) -> Result<(), String> {
+    if !cfg!(unix) {
+        return Ok(());
+    }
+    if ws == "apache2" {
+        let _ = Command::new("sh")
+            .args(["-c", "systemctl disable --now nginx 2>/dev/null || true"])
+            .output();
+        let test = Command::new("apache2ctl").arg("configtest").output();
+        match test {
+            Ok(o) if o.status.success() => {}
+            Ok(o) => return Err(String::from_utf8_lossy(&o.stderr).trim().to_string()),
+            Err(e) => return Err(format!("apache2ctl failed: {}", e)),
+        }
+        let act = if service_is_active("apache2") {
+            Command::new("systemctl").args(["reload", "apache2"]).output()
+        } else {
+            Command::new("systemctl").args(["enable", "--now", "apache2"]).output()
+        };
+        return match act {
+            Ok(o) if o.status.success() => Ok(()),
+            Ok(o) => Err(String::from_utf8_lossy(&o.stderr).trim().to_string()),
+            Err(e) => Err(format!("systemctl apache2 failed: {}", e)),
+        };
+    }
+
+    let _ = Command::new("sh")
+        .args(["-c", "systemctl disable --now apache2 2>/dev/null || true"])
+        .output();
+    match Command::new("nginx").arg("-t").output() {
+        Ok(out) if out.status.success() => {}
+        Ok(out) => return Err(String::from_utf8_lossy(&out.stderr).trim().to_string()),
+        Err(e) => return Err(format!("nginx -t failed: {}", e)),
+    }
+    let act_out = if service_is_active("nginx") {
+        Command::new("systemctl").args(["reload", "nginx"]).output()
+    } else {
+        Command::new("systemctl").args(["enable", "--now", "nginx"]).output()
+    };
+    match act_out {
+        Ok(o) if o.status.success() => Ok(()),
+        Ok(o) => Err(String::from_utf8_lossy(&o.stderr).trim().to_string()),
+        Err(e) => Err(format!("systemctl nginx failed: {}", e)),
+    }
+}
+
+/// 다른 웹서버 설정 파일에서 추가 도메인(alias) 목록을 읽어온다. (Apache ServerAlias / Nginx server_name)
+fn read_aliases_from_other_ws(domain: &str, active_ws: &str) -> Vec<String> {
+    let path = if active_ws == "nginx" {
+        format!("/etc/apache2/sites-available/{}.conf", domain)
+    } else {
+        format!("/etc/nginx/sites-available/{}.conf", domain)
+    };
+    let txt = fs::read_to_string(&path).unwrap_or_default();
+    let mut out: Vec<String> = Vec::new();
+    for line in txt.lines() {
+        let t = line.trim().trim_end_matches(';');
+        let list: Vec<&str> = if let Some(r) = t.strip_prefix("ServerAlias ") {
+            r.split_whitespace().collect()
+        } else if let Some(r) = t.strip_prefix("server_name ") {
+            r.split_whitespace().collect()
+        } else {
+            continue;
+        };
+        for a in list {
+            let a = a.trim().to_lowercase();
+            if !a.is_empty() && a != domain && !out.contains(&a) && a.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-' || c == '*') {
+                out.push(a);
+            }
+        }
+    }
+    out
+}
+
+/// Apache <-> Nginx 전환 후, DB 에 등록된 모든 사이트의 설정을 현재 활성 웹서버 형식으로 다시 만들고 SSL 을 재연결한다.
+fn migrate_sites_to_active_webserver(db: &Database) -> Value {
+    if !cfg!(unix) {
+        return json!({ "webserver": "n/a", "sites": [] });
+    }
+    let ws = detect_active_webserver();
+    let _ = fs::create_dir_all("/www/wwwlogs");
+    engine::ensure_starting_page();
+    let sites = db.list_sites().unwrap_or_default();
+    let mut report: Vec<Value> = Vec::new();
+    for s in &sites {
+        let aliases = read_aliases_from_other_ws(&s.domain, ws);
+        let web_root = if FsPath::new(&s.root_path).join("public").join("index.php").exists() {
+            format!("{}/public", s.root_path)
+        } else {
+            s.root_path.clone()
+        };
+        let mut conf = if ws == "apache2" {
+            write_apache_site_conf(&s.domain, &s.site_type, &web_root, s.proxy_port, &s.php_version)
+        } else {
+            write_nginx_site_conf(&s.domain, &s.site_type, &web_root, s.proxy_port, &s.php_version)
+        };
+        if !aliases.is_empty() {
+            if ws == "nginx" {
+                conf = conf.replace(
+                    &format!("server_name {};", s.domain),
+                    &format!("server_name {} {};", s.domain, aliases.join(" ")),
+                );
+            } else {
+                conf = conf.replace(
+                    &format!("ServerName {}\n", s.domain),
+                    &format!("ServerName {}\n    ServerAlias {}\n", s.domain, aliases.join(" ")),
+                );
+            }
+        }
+        if ws == "apache2" {
+            let _ = fs::write(format!("/etc/apache2/sites-available/{}.conf", s.domain), &conf);
+            let _ = Command::new("a2ensite").arg(format!("{}.conf", s.domain)).output();
+        } else {
+            let avail = format!("/etc/nginx/sites-available/{}.conf", s.domain);
+            let _ = fs::write(&avail, &conf);
+            let _ = Command::new("ln")
+                .args(["-sf", &avail, &format!("/etc/nginx/sites-enabled/{}.conf", s.domain)])
+                .output();
+        }
+        report.push(json!({ "domain": s.domain, "type": s.site_type, "aliases": aliases, "ssl": s.ssl_enabled }));
+    }
+    let reload = reload_active_webserver(ws);
+    let mut ssl_results: Vec<Value> = Vec::new();
+    if reload.is_ok() {
+        for s in sites.iter().filter(|s| s.ssl_enabled) {
+            let r = run_certbot_auto(&s.domain);
+            ssl_results.push(json!({ "domain": s.domain, "ok": r.is_ok(), "error": r.err() }));
+        }
+    }
+    json!({
+        "webserver": ws,
+        "reload": reload.map(|_| "ok".to_string()).unwrap_or_else(|e| e),
+        "sites": report,
+        "ssl": ssl_results
+    })
+}
+
+async fn handle_webserver_migrate(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Response {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    let st = state.clone();
+    match tokio::task::spawn_blocking(move || migrate_sites_to_active_webserver(&st.db)).await {
+        Ok(rep) => {
+            state.db.log_audit("admin", "WEBSERVER_MIGRATE", "sites", &rep["webserver"].to_string());
+            Json(json!({ "success": true, "report": rep })).into_response()
+        }
+        Err(e) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "success": false, "error": e.to_string() })),
+        )
+            .into_response(),
+    }
+}
+
+fn provision_webserver_site(
+    domain: &str,
+    site_type: &str,
+    web_root: &str,
+    proxy_port: i64,
+    php_ver: &str,
+) {
+    if !cfg!(unix) {
+        return;
+    }
+    let _ = fs::create_dir_all("/www/wwwlogs");
+    engine::ensure_starting_page();
+    let ws = detect_active_webserver();
+    if ws == "apache2" {
+        let conf = write_apache_site_conf(domain, site_type, web_root, proxy_port, php_ver);
+        let avail = format!("/etc/apache2/sites-available/{}.conf", domain);
+        let _ = fs::write(&avail, &conf);
+        let _ = Command::new("a2enmod")
+            .args(["rewrite", "proxy", "proxy_http", "proxy_fcgi", "setenvif", "ssl"])
+            .output();
+        let _ = Command::new("a2ensite").arg(format!("{}.conf", domain)).output();
+        let _ = reload_active_webserver("apache2");
+    } else {
+        let conf = write_nginx_site_conf(domain, site_type, web_root, proxy_port, php_ver);
+        let avail = format!("/etc/nginx/sites-available/{}.conf", domain);
+        let enabled = format!("/etc/nginx/sites-enabled/{}.conf", domain);
+        let _ = fs::write(&avail, &conf);
+        let _ = Command::new("ln").args(["-sf", &avail, &enabled]).output();
+        let _ = reload_active_webserver("nginx");
+    }
+}
+
+/// Issue a Let's Encrypt certificate via certbot for the active webserver (nginx or apache2).
+fn run_certbot_auto(domain: &str) -> Result<(), String> {
+    if !cfg!(unix) {
+        return Ok(());
+    }
+    let ws = detect_active_webserver();
+    reload_active_webserver(ws)?;
+    let plugin = if ws == "apache2" { "--apache" } else { "--nginx" };
+    let out = Command::new("certbot")
+        .args([
+            plugin,
+            "-d",
+            domain,
+            "--non-interactive",
+            "--agree-tos",
+            "--register-unsafely-without-email",
+        ])
+        .output()
+        .map_err(|e| format!("certbot execution failed: {}", e))?;
+    if out.status.success() {
+        Ok(())
+    } else {
+        let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
+        let msg = if err.is_empty() {
+            String::from_utf8_lossy(&out.stdout).trim().to_string()
+        } else {
+            err
+        };
+        Err(if msg.is_empty() {
+            format!("certbot exited with {:?}", out.status.code())
+        } else {
+            msg
+        })
+    }
+}
+
+fn render_default_welcome_html(domain: &str) -> String {
+    format!(
+        r#"<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Welcome to {domain} — CHost</title>
+  <style>
+    body {{ margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center; background:#0b1220; color:#e2e8f0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; padding:24px; }}
+    .card {{ max-width:540px; width:100%; background:#111b2e; border:1px solid #24324a; border-radius:16px; padding:34px 30px; box-shadow:0 20px 50px rgba(0,0,0,.35); }}
+    .badge {{ display:inline-block; padding:4px 10px; border-radius:999px; font-size:12px; font-weight:700; background:rgba(56,189,248,.15); color:#7dd3fc; border:1px solid rgba(56,189,248,.35); margin-bottom:14px; }}
+    h1 {{ margin:0 0 10px; font-size:26px; color:#fff; word-break:break-all; }}
+    p {{ margin:0 0 12px; color:#94a3b8; line-height:1.65; font-size:15px; }}
+    code {{ background:#0b1220; border:1px solid #24324a; padding:2px 6px; border-radius:6px; color:#7dd3fc; font-size:13px; }}
+    .foot {{ margin-top:20px; padding-top:14px; border-top:1px solid #1e293b; font-size:12px; color:#64748b; }}
+  </style>
+</head>
+<body>
+  <div class="card">
+    <span class="badge">CHost Ready</span>
+    <h1>Welcome to {domain}</h1>
+    <p>Your website has been successfully provisioned and is now live.</p>
+    <p>Upload your site files or replace <code>index.html</code> in your web root directory to get started.</p>
+    <div class="foot">Powered by CHost Web Server Panel</div>
+  </div>
+</body>
+</html>
+"#,
+        domain = domain
     )
 }
 
@@ -364,17 +754,23 @@ fn sanitize_ident(raw: Option<&str>, max_len: usize) -> String {
         .collect()
 }
 
+fn domain_prefix_slug(domain: &str, max_len: usize) -> String {
+    let first_label = domain.trim().split('.').next().unwrap_or("");
+    let slug: String = first_label
+        .chars()
+        .map(|c| if c == '-' { '_' } else { c.to_ascii_lowercase() })
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '_')
+        .take(max_len)
+        .collect();
+    if slug.is_empty() { "site".to_string() } else { slug }
+}
+
 fn provision_sftp_user(domain: &str, root_path: &str, custom_user: Option<&str>, custom_pass: Option<&str>) -> serde_json::Value {
     let cu = sanitize_ident(custom_user, 24);
     let user = if !cu.is_empty() {
         cu
     } else {
-        let safe_slug: String = domain
-            .chars()
-            .filter(|c| c.is_ascii_alphanumeric())
-            .take(12)
-            .collect();
-        format!("chost_{}", if safe_slug.is_empty() { "site".to_string() } else { safe_slug })
+        format!("{}_ftp", domain_prefix_slug(domain, 20))
     };
     let cp_raw = custom_pass.unwrap_or("").trim();
     let pass = if !cp_raw.is_empty() { cp_raw.to_string() } else { gen_random_secret(14) };
@@ -389,6 +785,9 @@ fn provision_sftp_user(domain: &str, root_path: &str, custom_user: Option<&str>,
     let _ = Command::new("chown")
         .args(["-R", &format!("{}:www-data", user), root_path])
         .output();
+    let _ = Command::new("chmod")
+        .args(["-R", "g+rwX", root_path])
+        .output();
     let ok = cp.map(|o| o.status.success()).unwrap_or(false);
     json!({
         "created": ok,
@@ -400,16 +799,11 @@ fn provision_sftp_user(domain: &str, root_path: &str, custom_user: Option<&str>,
 }
 
 fn provision_database(domain: &str, custom_db: Option<&str>, custom_user: Option<&str>, custom_pass: Option<&str>) -> serde_json::Value {
-    let safe_slug: String = domain
-        .chars()
-        .filter(|c| c.is_ascii_alphanumeric())
-        .take(14)
-        .collect();
-    let suffix = if safe_slug.is_empty() { "site".to_string() } else { safe_slug };
+    let prefix = domain_prefix_slug(domain, 20);
     let cdb = sanitize_ident(custom_db, 32);
     let cu = sanitize_ident(custom_user, 24);
-    let db_name = if !cdb.is_empty() { cdb } else { format!("db_{}", suffix) };
-    let db_user = if !cu.is_empty() { cu } else { format!("u_{}", suffix) };
+    let db_name = if !cdb.is_empty() { cdb } else { format!("{}_db", prefix) };
+    let db_user = if !cu.is_empty() { cu } else { format!("{}_db", prefix) };
     let cp_raw = custom_pass.unwrap_or("").trim();
     let db_pass = if !cp_raw.is_empty() { cp_raw.to_string() } else { gen_random_secret(14) };
     let db_pass_sql = db_pass.replace('\'', "");
@@ -436,6 +830,284 @@ fn provision_database(domain: &str, custom_db: Option<&str>, custom_user: Option
     }
 }
 
+fn app_service_name(domain: &str) -> String {
+    let slug = sanitize_ident(Some(domain), 40);
+    let s = if slug.is_empty() { "site".to_string() } else { slug };
+    format!("chost-app-{}.service", s)
+}
+
+fn allocate_proxy_port(db: &Database, requested: Option<i64>) -> i64 {
+    let used: std::collections::HashSet<i64> = db
+        .list_sites()
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|s| s.site_type == "proxy" && s.proxy_port > 0)
+        .map(|s| s.proxy_port)
+        .collect();
+
+    let is_port_free = |p: i64| -> bool {
+        if p <= 0 || p > 65535 || p == 8800 || used.contains(&p) {
+            return false;
+        }
+        std::net::TcpListener::bind(("127.0.0.1", p as u16)).is_ok()
+    };
+
+    if let Some(p) = requested {
+        if is_port_free(p) {
+            return p;
+        }
+    }
+    for p in 8080..=8999 {
+        if is_port_free(p) {
+            return p;
+        }
+    }
+    8080
+}
+
+fn ensure_php_fpm_installed(php_ver: &str) {
+    if !cfg!(unix) || php_ver.is_empty() {
+        return;
+    }
+    let bin = format!("/usr/sbin/php-fpm{}", php_ver);
+    let sock = format!("/run/php/php{}-fpm.sock", php_ver);
+    if FsPath::new(&bin).exists() || FsPath::new(&sock).exists() {
+        let _ = Command::new("systemctl").args(["start", &format!("php{}-fpm", php_ver)]).output();
+        return;
+    }
+    let cmd = format!(
+        "DEBIAN_FRONTEND=noninteractive apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq php{v}-fpm php{v}-mysql php{v}-mbstring php{v}-xml php{v}-curl php{v}-gd php{v}-zip && systemctl enable --now php{v}-fpm",
+        v = php_ver
+    );
+    let _ = Command::new("sh").args(["-c", &cmd]).output();
+}
+
+fn provision_proxy_app(domain: &str, root_path: &str, language: &str, framework: &str, proxy_port: i64) -> (Option<String>, bool) {
+    if !cfg!(unix) || proxy_port <= 0 {
+        return (None, false);
+    }
+    let svc = app_service_name(domain);
+    let unit_path = format!("/etc/systemd/system/{}", svc);
+
+    match (language, framework) {
+        ("rust", "crust") => {
+            let cfg_path = FsPath::new(root_path).join("config.toml");
+            if !cfg_path.exists() {
+                let ex_path = FsPath::new(root_path).join("config.example.toml");
+                let cfg_body = if let Ok(raw) = fs::read_to_string(&ex_path) {
+                    raw.replace("port = 3000", &format!("port = {}", proxy_port))
+                } else {
+                    format!(
+                        "[server]\nhost = \"127.0.0.1\"\nport = {}\ndev_mode = false\n\n[database]\nurl = \"sqlite://rust_board.db?mode=rwc\"\nmax_connections = 10\n",
+                        proxy_port
+                    )
+                };
+                let _ = fs::write(&cfg_path, cfg_body);
+            }
+            let unit = format!(
+                "[Unit]\nDescription=CHost Rust App ({domain})\nAfter=network.target\n\n[Service]\nType=simple\nWorkingDirectory={root}\nExecStart={root}/target/release/rust_board\nRestart=always\nRestartSec=3\nEnvironment=RUST_LOG=info\n\n[Install]\nWantedBy=multi-user.target\n",
+                domain = domain,
+                root = root_path
+            );
+            let _ = fs::write(&unit_path, unit);
+            let bin_exists = FsPath::new(root_path).join("target/release/rust_board").exists();
+            if bin_exists {
+                let _ = Command::new("sh").args(["-c", &format!("systemctl daemon-reload && systemctl enable --now {}", svc)]).output();
+                return (Some(svc), false);
+            }
+            let root_owned = root_path.to_string();
+            let svc_owned = svc.clone();
+            tokio::spawn(async move {
+                let build_cmd = format!(
+                    "export PATH=\"/root/.cargo/bin:$PATH\"; cd '{}' && cargo build --release && systemctl daemon-reload && systemctl enable '{}' && systemctl restart '{}'",
+                    root_owned, svc_owned, svc_owned
+                );
+                let _ = Command::new("sh").args(["-c", &build_cmd]).output();
+            });
+            return (Some(svc), true);
+        }
+        ("rust", "rust_app") => {
+            let bin_name = engine::cargo_bin_name(root_path).unwrap_or_else(|| "app".to_string());
+            let unit = format!(
+                "[Unit]\nDescription=CHost Rust App ({domain})\nAfter=network.target\n\n[Service]\nType=simple\nWorkingDirectory={root}\nExecStart={root}/target/release/{bin}\nEnvironment=PORT={port}\nEnvironment=HOST=127.0.0.1\nRestart=always\nRestartSec=3\n\n[Install]\nWantedBy=multi-user.target\n",
+                domain = domain, root = root_path, bin = bin_name, port = proxy_port
+            );
+            let _ = fs::write(&unit_path, unit);
+            let root_owned = root_path.to_string();
+            let svc_owned = svc.clone();
+            tokio::task::spawn_blocking(move || {
+                let cmd = format!(
+                    "export PATH=\"/root/.cargo/bin:$PATH\"; cd '{}' && cargo build --release && systemctl daemon-reload && systemctl enable '{}' && systemctl restart '{}'",
+                    root_owned, svc_owned, svc_owned
+                );
+                let _ = Command::new("sh").args(["-c", &cmd]).output();
+            });
+            return (Some(svc), true);
+        }
+        ("python", "django") => {
+            let wsgi = engine::django_wsgi_module(root_path).unwrap_or_else(|| "mysite.wsgi:application".to_string());
+            let unit = format!(
+                "[Unit]\nDescription=CHost Django App ({domain})\nAfter=network.target\n\n[Service]\nType=simple\nWorkingDirectory={root}\nExecStart={root}/venv/bin/python -m gunicorn --bind 127.0.0.1:{port} --workers 2 {wsgi}\nRestart=always\nRestartSec=3\n\n[Install]\nWantedBy=multi-user.target\n",
+                domain = domain, root = root_path, port = proxy_port, wsgi = wsgi
+            );
+            let _ = fs::write(&unit_path, unit);
+            let root_owned = root_path.to_string();
+            let svc_owned = svc.clone();
+            tokio::task::spawn_blocking(move || {
+                let setup_cmd = format!(
+                    "{base} && cd '{r}' && ([ -f '{r}/manage.py' ] || ('{r}/venv/bin/python' -m django startproject mysite . && sed -i \"s/ALLOWED_HOSTS = \\\\[\\\\]/ALLOWED_HOSTS = ['*']/\" '{r}/mysite/settings.py')); systemctl daemon-reload && systemctl enable '{s}' && systemctl restart '{s}'",
+                    base = engine::python_setup_cmd(&root_owned), r = root_owned, s = svc_owned
+                );
+                let _ = Command::new("sh").args(["-c", &setup_cmd]).output();
+            });
+            return (Some(svc), true);
+        }
+        ("python", "python_app") => {
+            let args = engine::python_exec_args(root_path, proxy_port);
+            let unit = format!(
+                "[Unit]\nDescription=CHost Python App ({domain})\nAfter=network.target\n\n[Service]\nType=simple\nWorkingDirectory={root}\nExecStart={root}/venv/bin/python {args}\nEnvironment=PORT={port}\nRestart=always\nRestartSec=3\n\n[Install]\nWantedBy=multi-user.target\n",
+                domain = domain, root = root_path, args = args, port = proxy_port
+            );
+            let _ = fs::write(&unit_path, unit);
+            let root_owned = root_path.to_string();
+            let svc_owned = svc.clone();
+            tokio::task::spawn_blocking(move || {
+                let cmd = format!(
+                    "{base} && systemctl daemon-reload && systemctl enable '{s}' && systemctl restart '{s}'",
+                    base = engine::python_setup_cmd(&root_owned), s = svc_owned
+                );
+                let _ = Command::new("sh").args(["-c", &cmd]).output();
+            });
+            return (Some(svc), true);
+        }
+        ("node", "node_app") => {
+            let unit = format!(
+                "[Unit]\nDescription=CHost Node.js App ({domain})\nAfter=network.target\n\n[Service]\nType=simple\nWorkingDirectory={root}\nExecStart=/usr/bin/env npm start\nEnvironment=PORT={port}\nEnvironment=HOST=127.0.0.1\nEnvironment=NODE_ENV=production\nRestart=always\nRestartSec=3\n\n[Install]\nWantedBy=multi-user.target\n",
+                domain = domain, root = root_path, port = proxy_port
+            );
+            let _ = fs::write(&unit_path, unit);
+            let root_owned = root_path.to_string();
+            let svc_owned = svc.clone();
+            tokio::task::spawn_blocking(move || {
+                let cmd = format!(
+                    "cd '{r}' && (command -v node >/dev/null 2>&1 || (curl -fsSL https://deb.nodesource.com/setup_22.x | bash - && apt-get install -y -qq nodejs)) && npm install --silent && npm run build --if-present && systemctl daemon-reload && systemctl enable '{s}' && systemctl restart '{s}'",
+                    r = root_owned, s = svc_owned
+                );
+                let _ = Command::new("sh").args(["-c", &cmd]).output();
+            });
+            return (Some(svc), true);
+        }
+        ("python", _) => {
+            let app_py = FsPath::new(root_path).join("app.py");
+            if !app_py.exists() {
+                let code = format!(
+                    "import os, http.server, socketserver\nPORT = int(os.environ.get('PORT', {port}))\nclass H(http.server.BaseHTTPRequestHandler):\n    def do_GET(self):\n        self.send_response(200)\n        self.send_header('Content-type', 'text/html; charset=utf-8')\n        self.end_headers()\n        self.wfile.write(b'<h1>{domain}</h1><p>Python App running on CHost (Port {port})</p>')\n    def log_message(self, *a): pass\nwith socketserver.TCPServer(('127.0.0.1', PORT), H) as httpd:\n    httpd.serve_forever()\n",
+                    port = proxy_port, domain = domain
+                );
+                let _ = fs::write(&app_py, code);
+            }
+            let py_bin = if FsPath::new(&format!("{}/venv/bin/python", root_path)).exists() {
+                format!("{}/venv/bin/python", root_path)
+            } else {
+                "/usr/bin/python3".to_string()
+            };
+            let unit = format!(
+                "[Unit]\nDescription=CHost Python App ({domain})\nAfter=network.target\n\n[Service]\nType=simple\nWorkingDirectory={root}\nExecStart={py} {root}/app.py\nEnvironment=PORT={port}\nRestart=always\nRestartSec=3\n\n[Install]\nWantedBy=multi-user.target\n",
+                domain = domain, root = root_path, py = py_bin, port = proxy_port
+            );
+            let _ = fs::write(&unit_path, unit);
+            let _ = Command::new("sh").args(["-c", &format!("systemctl daemon-reload && systemctl enable --now {}", svc)]).output();
+            return (Some(svc), false);
+        }
+        ("node", "express") => {
+            let unit = format!(
+                "[Unit]\nDescription=CHost Express App ({domain})\nAfter=network.target\n\n[Service]\nType=simple\nWorkingDirectory={root}\nExecStart=/usr/bin/node {root}/server.js\nEnvironment=PORT={port}\nRestart=always\nRestartSec=3\n\n[Install]\nWantedBy=multi-user.target\n",
+                domain = domain, root = root_path, port = proxy_port
+            );
+            let _ = fs::write(&unit_path, unit);
+            let server_js = FsPath::new(root_path).join("server.js");
+            if !server_js.exists() {
+                let code = format!(
+                    "const express = require('express');\nconst app = express();\nconst port = process.env.PORT || {port};\napp.get('/', (req, res) => {{\n  res.send('<h1>{domain}</h1><p>Express.js App running on CHost (Port ' + port + ')</p>');\n}});\napp.listen(port, '127.0.0.1', () => console.log('Listening on', port));\n",
+                    port = proxy_port, domain = domain
+                );
+                let _ = fs::write(&server_js, code);
+            }
+            let root_owned = root_path.to_string();
+            let svc_owned = svc.clone();
+            tokio::spawn(async move {
+                let cmd = format!(
+                    "cd '{r}' && (command -v node >/dev/null 2>&1 || (curl -fsSL https://deb.nodesource.com/setup_22.x | bash - && apt-get install -y -qq nodejs)) && ([ -f package.json ] || npm init -y >/dev/null 2>&1) && ([ -d node_modules/express ] || npm install --silent express) && systemctl daemon-reload && systemctl enable '{s}' && systemctl restart '{s}'",
+                    r = root_owned, s = svc_owned
+                );
+                let _ = Command::new("sh").args(["-c", &cmd]).output();
+            });
+            return (Some(svc), true);
+        }
+        ("node", "nextjs") => {
+            let unit = format!(
+                "[Unit]\nDescription=CHost Next.js App ({domain})\nAfter=network.target\n\n[Service]\nType=simple\nWorkingDirectory={root}\nExecStart=/usr/bin/npx next start -H 127.0.0.1 -p {port}\nEnvironment=NODE_ENV=production\nRestart=always\nRestartSec=3\n\n[Install]\nWantedBy=multi-user.target\n",
+                domain = domain, root = root_path, port = proxy_port
+            );
+            let _ = fs::write(&unit_path, unit);
+            let pkg_json = FsPath::new(root_path).join("package.json");
+            if !pkg_json.exists() {
+                let pkg = "{\n  \"name\": \"chost-nextjs\",\n  \"private\": true,\n  \"scripts\": { \"dev\": \"next dev\", \"build\": \"next build\", \"start\": \"next start\" },\n  \"dependencies\": { \"next\": \"^15.0.0\", \"react\": \"^19.0.0\", \"react-dom\": \"^19.0.0\" },\n  \"devDependencies\": { \"typescript\": \"^5.0.0\", \"@types/node\": \"^22.0.0\", \"@types/react\": \"^19.0.0\" }\n}\n";
+                let _ = fs::write(&pkg_json, pkg);
+                let app_dir = FsPath::new(root_path).join("app");
+                let _ = fs::create_dir_all(&app_dir);
+                let _ = fs::write(app_dir.join("layout.tsx"), "export default function RootLayout({ children }: { children: React.ReactNode }) {\n  return <html lang=\"en\"><body>{children}</body></html>;\n}\n");
+                let _ = fs::write(
+                    app_dir.join("page.tsx"),
+                    format!("export default function Page() {{\n  return <main style={{{{ padding: 40, fontFamily: 'sans-serif' }}}}><h1>{domain}</h1><p>Next.js (TypeScript) running on CHost</p></main>;\n}}\n", domain = domain),
+                );
+            }
+            let root_owned = root_path.to_string();
+            let svc_owned = svc.clone();
+            tokio::spawn(async move {
+                let cmd = format!(
+                    "cd '{r}' && (command -v node >/dev/null 2>&1 || (curl -fsSL https://deb.nodesource.com/setup_22.x | bash - && apt-get install -y -qq nodejs)) && npm install --silent && npm run build && systemctl daemon-reload && systemctl enable '{s}' && systemctl restart '{s}'",
+                    r = root_owned, s = svc_owned
+                );
+                let _ = Command::new("sh").args(["-c", &cmd]).output();
+            });
+            return (Some(svc), true);
+        }
+        ("node", _) => {
+            let server_js = FsPath::new(root_path).join("server.js");
+            if !server_js.exists() {
+                let code = format!(
+                    "const http = require('http');\nconst port = process.env.PORT || {port};\nhttp.createServer((req, res) => {{\n  res.writeHead(200, {{ 'Content-Type': 'text/html; charset=utf-8' }});\n  res.end('<h1>{domain}</h1><p>Node.js App running on CHost (Port ' + port + ')</p>');\n}}).listen(port, '127.0.0.1');\n",
+                    port = proxy_port, domain = domain
+                );
+                let _ = fs::write(&server_js, code);
+            }
+            let node_bin = if FsPath::new("/usr/bin/node").exists() { "/usr/bin/node" } else { "/usr/local/bin/node" };
+            let unit = format!(
+                "[Unit]\nDescription=CHost Node.js App ({domain})\nAfter=network.target\n\n[Service]\nType=simple\nWorkingDirectory={root}\nExecStart={node} {root}/server.js\nEnvironment=PORT={port}\nRestart=always\nRestartSec=3\n\n[Install]\nWantedBy=multi-user.target\n",
+                domain = domain, root = root_path, node = node_bin, port = proxy_port
+            );
+            let _ = fs::write(&unit_path, unit);
+            let _ = Command::new("sh").args(["-c", &format!("systemctl daemon-reload && systemctl enable --now {}", svc)]).output();
+            return (Some(svc), false);
+        }
+        ("java", _) => {
+            let jar = FsPath::new(root_path).join("app.jar");
+            if jar.exists() {
+                let unit = format!(
+                    "[Unit]\nDescription=CHost Java App ({domain})\nAfter=network.target\n\n[Service]\nType=simple\nWorkingDirectory={root}\nExecStart=/usr/bin/java -jar {root}/app.jar --server.port={port}\nRestart=always\nRestartSec=3\n\n[Install]\nWantedBy=multi-user.target\n",
+                    domain = domain, root = root_path, port = proxy_port
+                );
+                let _ = fs::write(&unit_path, unit);
+                let _ = Command::new("sh").args(["-c", &format!("systemctl daemon-reload && systemctl enable --now {}", svc)]).output();
+                return (Some(svc), false);
+            }
+        }
+        _ => {}
+    }
+    (None, false)
+}
+
 async fn handle_create_site(
     State(state): State<Arc<AppState>>,
     headers: HeaderMap,
@@ -455,9 +1127,30 @@ async fn handle_create_site(
     let root_path = format!("/www/wwwroot/{}", domain);
     let _ = fs::create_dir_all(&root_path);
 
-    if let Some(ref fw) = req.framework {
-        if !fw.trim().is_empty() && fw.trim() != "blank" {
-            provision_framework(&root_path, fw.trim(), &domain);
+    let mut site_type = req.site_type.clone();
+    let mut fw_str = req.framework.as_deref().unwrap_or("blank").trim().to_string();
+    let mut git_lang: Option<String> = None;
+    let mut php_ver_override: Option<String> = None;
+    let mut detected: Option<Value> = None;
+    match try_git_import(&root_path, req.git_url.as_deref()).await {
+        Ok(Some(det)) => {
+            site_type = det["site_type"].as_str().unwrap_or("static").to_string();
+            fw_str = det["framework"].as_str().unwrap_or("blank").to_string();
+            git_lang = det["language"].as_str().map(|v| v.to_string());
+            php_ver_override = det["php_version"].as_str().filter(|v| !v.is_empty()).map(|v| v.to_string());
+            detected = Some(det);
+        }
+        Ok(None) => {
+            if !fw_str.is_empty() && fw_str != "blank" {
+                provision_framework(&root_path, &fw_str, &domain);
+            }
+        }
+        Err(e) => {
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(json!({ "success": false, "error": e })),
+            )
+                .into_response();
         }
     }
 
@@ -465,28 +1158,28 @@ async fn handle_create_site(
     let index_php = FsPath::new(&root_path).join("index.php");
     let pub_php = FsPath::new(&root_path).join("public").join("index.php");
     if !index_file.exists() && !index_php.exists() && !pub_php.exists() {
-        let _ = fs::write(
-            &index_file,
-            format!("<!doctype html><html><head><meta charset='utf-8'><title>{}</title></head><body><h1>{}</h1><p>Provisioned by CHost</p></body></html>", domain, domain),
-        );
+        let _ = fs::write(&index_file, render_default_welcome_html(&domain));
     }
 
-    let proxy_port = req.proxy_port.unwrap_or(0);
-    let php_ver = req.php_version.unwrap_or_default();
+    let proxy_port = if site_type == "proxy" {
+        allocate_proxy_port(&state.db, req.proxy_port)
+    } else {
+        req.proxy_port.unwrap_or(0)
+    };
+    let php_ver = php_ver_override.or(req.php_version).unwrap_or_default();
+    if site_type == "php" {
+        ensure_php_fpm_installed(&php_ver);
+        engine::ensure_php_extensions(&php_ver);
+    }
     let web_root = if pub_php.exists() { format!("{}/public", root_path) } else { root_path.clone() };
-    let conf = write_nginx_site_conf(&domain, &req.site_type, &web_root, proxy_port, &php_ver);
+    provision_webserver_site(&domain, &site_type, &web_root, proxy_port, &php_ver);
 
-    if cfg!(unix) {
-        let avail = format!("/etc/nginx/sites-available/{}.conf", domain);
-        let enabled = format!("/etc/nginx/sites-enabled/{}.conf", domain);
-        let _ = fs::write(&avail, &conf);
-        let _ = Command::new("ln").args(["-sf", &avail, &enabled]).output();
-        if let Ok(out) = Command::new("nginx").arg("-t").output() {
-            if out.status.success() {
-                let _ = Command::new("systemctl").args(["reload", "nginx"]).output();
-            }
-        }
-    }
+    let app_lang = if let Some(l) = git_lang.as_deref() { l } else if fw_str == "crust" { "rust" } else if fw_str == "django" { "python" } else if fw_str == "express" || fw_str == "nextjs" { "node" } else if fw_str == "springboot" { "java" } else { site_type.as_str() };
+    let (app_service, app_building) = if site_type == "proxy" {
+        provision_proxy_app(&domain, &root_path, app_lang, &fw_str, proxy_port)
+    } else {
+        (None, false)
+    };
 
     let ftp_info = if req.create_ssh.unwrap_or(false) {
         Some(provision_sftp_user(&domain, &root_path, req.ftp_user.as_deref(), req.ftp_pass.as_deref()))
@@ -501,36 +1194,49 @@ async fn handle_create_site(
 
     match state
         .db
-        .create_site(&domain, &req.site_type, &root_path, proxy_port, &php_ver)
+        .create_site(&domain, &site_type, &root_path, proxy_port, &php_ver)
     {
         Ok(id) => {
+            let fu = ftp_info.as_ref().and_then(|v| v.get("user")).and_then(|v| v.as_str()).unwrap_or("");
+            let fp = ftp_info.as_ref().and_then(|v| v.get("password")).and_then(|v| v.as_str()).unwrap_or("");
+            let dn = db_info.as_ref().and_then(|v| v.get("db_name")).and_then(|v| v.as_str()).unwrap_or("");
+            let du = db_info.as_ref().and_then(|v| v.get("db_user")).and_then(|v| v.as_str()).unwrap_or("");
+            let dp = db_info.as_ref().and_then(|v| v.get("db_pass")).and_then(|v| v.as_str()).unwrap_or("");
+            if !fu.is_empty() || !dn.is_empty() {
+                let _ = state.db.update_site_credentials(id, fu, fp, dn, du, dp);
+            }
+            let mut ssl_enabled = false;
+            let mut ssl_error: Option<String> = None;
             if req.issue_ssl.unwrap_or(false) && cfg!(unix) {
-                if let Ok(o) = Command::new("certbot")
-                    .args([
-                        "--nginx",
-                        "-d",
-                        &domain,
-                        "--non-interactive",
-                        "--agree-tos",
-                        "--register-unsafely-without-email",
-                    ])
-                    .output()
-                {
-                    if o.status.success() {
+                match run_certbot_auto(&domain) {
+                    Ok(()) => {
                         let _ = state.db.update_site_ssl(id, true);
+                        ssl_enabled = true;
+                    }
+                    Err(e) => {
+                        ssl_error = Some(e);
                     }
                 }
             }
+            if let Some(svc) = app_service.clone() {
+                spawn_health_watch(state.clone(), domain.clone(), proxy_port, svc, false);
+            }
             state
                 .db
-                .log_audit("admin", "CREATE_SITE", &domain, &format!("type={}", req.site_type));
+                .log_audit("admin", "CREATE_SITE", &domain, &format!("type={}, port={}", site_type, proxy_port));
             Json(json!({
                 "success": true,
                 "id": id,
                 "domain": domain,
                 "root_path": root_path,
+                "proxy_port": proxy_port,
+                "app_service": app_service,
+                "app_building": app_building,
+                "ssl_enabled": ssl_enabled,
+                "ssl_error": ssl_error,
                 "ftp_info": ftp_info,
-                "db_info": db_info
+                "db_info": db_info,
+                "detected": detected
             }))
             .into_response()
         }
@@ -551,6 +1257,16 @@ fn provision_framework(root_path: &str, framework: &str, domain: &str) {
             let _ = Command::new("git")
                 .args(["clone", "--depth", "1", "https://github.com/1clickmake/CBoard.git", root_path])
                 .output();
+            let _ = engine::setup_php_project(root_path, "cmake_board");
+        }
+        "laravel" | "gnuboard7" => {
+            let repo = if framework == "laravel" {
+                "https://github.com/laravel/laravel.git"
+            } else {
+                "https://github.com/gnuboard/g7.git"
+            };
+            let _ = Command::new("git").args(["clone", "--depth", "1", repo, root_path]).output();
+            let _ = engine::setup_php_project(root_path, framework);
         }
         "crust" => {
             let _ = Command::new("git")
@@ -561,18 +1277,17 @@ fn provision_framework(root_path: &str, framework: &str, domain: &str) {
             let _ = Command::new("git")
                 .args(["clone", "--depth", "1", "https://github.com/gnuboard/gnuboard5.git", root_path])
                 .output();
+            let cmd = format!("mkdir -p '{r}/data' && chown -R www-data:www-data '{r}' && chmod -R g+rwX '{r}' && chmod -R 775 '{r}/data'", r = root_path);
+            let _ = Command::new("sh").args(["-c", &cmd]).output();
         }
         "wordpress" => {
             let cmd = format!(
-                "curl -sSL https://wordpress.org/latest.tar.gz | tar -xz --strip-components=1 -C '{}'",
-                root_path
+                "curl -sSL https://wordpress.org/latest.tar.gz | tar -xz --strip-components=1 -C '{r}' && chown -R www-data:www-data '{r}' && chmod -R g+rwX '{r}'",
+                r = root_path
             );
             let _ = Command::new("sh").args(["-c", &cmd]).output();
         }
-        "django" => {
-            let cmd = format!("python3 -m venv '{}/venv'", root_path);
-            let _ = Command::new("sh").args(["-c", &cmd]).output();
-        }
+        "django" => {}
         "springboot" => {
             let run_sh = FsPath::new(root_path).join("run.sh");
             let _ = fs::write(&run_sh, "#!/bin/bash\njava -jar app.jar\n");
@@ -601,8 +1316,15 @@ async fn handle_create_subdomain(
     if !is_authed(&state, &headers) {
         return unauthorized();
     }
-    let prefix = req.prefix.trim().to_lowercase();
-    let parent = req.parent_domain.trim().to_lowercase();
+    let mut prefix = req.prefix.trim().to_lowercase();
+    let mut parent = req.parent_domain.trim().to_lowercase();
+    if parent.is_empty() {
+        if let Some((p, rest)) = prefix.split_once('.') {
+            let p_str = p.to_string();
+            parent = rest.to_string();
+            prefix = p_str;
+        }
+    }
     if prefix.is_empty()
         || parent.is_empty()
         || prefix.contains('/')
@@ -621,42 +1343,56 @@ async fn handle_create_subdomain(
     let root_path = format!("/www/wwwroot/{}", full_domain);
     let _ = fs::create_dir_all(&root_path);
 
-    provision_framework(&root_path, req.framework.trim(), &full_domain);
+    let mut language = req.language.trim().to_string();
+    let mut framework = req.framework.trim().to_string();
+    let mut php_ver_override: Option<String> = None;
+    let mut detected: Option<Value> = None;
+    match try_git_import(&root_path, req.git_url.as_deref()).await {
+        Ok(Some(det)) => {
+            language = det["language"].as_str().unwrap_or("static").to_string();
+            framework = det["framework"].as_str().unwrap_or("blank").to_string();
+            php_ver_override = det["php_version"].as_str().filter(|v| !v.is_empty()).map(|v| v.to_string());
+            detected = Some(det);
+        }
+        Ok(None) => provision_framework(&root_path, &framework, &full_domain),
+        Err(e) => {
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(json!({ "success": false, "error": e })),
+            )
+                .into_response();
+        }
+    }
 
     let index_file = FsPath::new(&root_path).join("index.html");
     let index_php = FsPath::new(&root_path).join("index.php");
     let pub_php = FsPath::new(&root_path).join("public").join("index.php");
     if !index_file.exists() && !index_php.exists() && !pub_php.exists() {
-        let _ = fs::write(
-            &index_file,
-            format!(
-                "<!doctype html><html><head><meta charset='utf-8'><title>{}</title></head><body><h1>{}</h1><p>Language: {} | Framework: {}</p></body></html>",
-                full_domain, full_domain, req.language, req.framework
-            ),
-        );
+        let _ = fs::write(&index_file, render_default_welcome_html(&full_domain));
     }
 
-    let site_type = match req.language.as_str() {
+    let site_type = match language.as_str() {
         "php" => "php",
         "rust" | "python" | "node" | "java" => "proxy",
         _ => "static",
     };
-    let proxy_port = req.proxy_port.unwrap_or(8080);
-    let php_ver = req.php_version.unwrap_or_else(|| "8.3".to_string());
-    let web_root = if pub_php.exists() { format!("{}/public", root_path) } else { root_path.clone() };
-    let conf = write_nginx_site_conf(&full_domain, site_type, &web_root, proxy_port, &php_ver);
-
-    if cfg!(unix) {
-        let avail = format!("/etc/nginx/sites-available/{}.conf", full_domain);
-        let enabled = format!("/etc/nginx/sites-enabled/{}.conf", full_domain);
-        let _ = fs::write(&avail, &conf);
-        let _ = Command::new("ln").args(["-sf", &avail, &enabled]).output();
-        if let Ok(out) = Command::new("nginx").arg("-t").output() {
-            if out.status.success() {
-                let _ = Command::new("systemctl").args(["reload", "nginx"]).output();
-            }
-        }
+    let proxy_port = if site_type == "proxy" {
+        allocate_proxy_port(&state.db, req.proxy_port)
+    } else {
+        req.proxy_port.unwrap_or(0)
+    };
+    let php_ver = php_ver_override.or(req.php_version).unwrap_or_else(|| "8.3".to_string());
+    if site_type == "php" {
+        ensure_php_fpm_installed(&php_ver);
+        engine::ensure_php_extensions(&php_ver);
     }
+    let web_root = if pub_php.exists() { format!("{}/public", root_path) } else { root_path.clone() };
+    provision_webserver_site(&full_domain, site_type, &web_root, proxy_port, &php_ver);
+    let (app_service, app_building) = if site_type == "proxy" {
+        provision_proxy_app(&full_domain, &root_path, language.as_str(), framework.as_str(), proxy_port)
+    } else {
+        (None, false)
+    };
     let ftp_info = if req.create_ssh.unwrap_or(false) {
         Some(provision_sftp_user(&full_domain, &root_path, req.ftp_user.as_deref(), req.ftp_pass.as_deref()))
     } else {
@@ -673,36 +1409,49 @@ async fn handle_create_subdomain(
         .create_site(&full_domain, site_type, &root_path, proxy_port, &php_ver)
     {
         Ok(id) => {
+            let fu = ftp_info.as_ref().and_then(|v| v.get("user")).and_then(|v| v.as_str()).unwrap_or("");
+            let fp = ftp_info.as_ref().and_then(|v| v.get("password")).and_then(|v| v.as_str()).unwrap_or("");
+            let dn = db_info.as_ref().and_then(|v| v.get("db_name")).and_then(|v| v.as_str()).unwrap_or("");
+            let du = db_info.as_ref().and_then(|v| v.get("db_user")).and_then(|v| v.as_str()).unwrap_or("");
+            let dp = db_info.as_ref().and_then(|v| v.get("db_pass")).and_then(|v| v.as_str()).unwrap_or("");
+            if !fu.is_empty() || !dn.is_empty() {
+                let _ = state.db.update_site_credentials(id, fu, fp, dn, du, dp);
+            }
+            let mut ssl_enabled = false;
+            let mut ssl_error: Option<String> = None;
             if req.issue_ssl.unwrap_or(false) && cfg!(unix) {
-                if let Ok(o) = Command::new("certbot")
-                    .args([
-                        "--nginx",
-                        "-d",
-                        &full_domain,
-                        "--non-interactive",
-                        "--agree-tos",
-                        "--register-unsafely-without-email",
-                    ])
-                    .output()
-                {
-                    if o.status.success() {
+                match run_certbot_auto(&full_domain) {
+                    Ok(()) => {
                         let _ = state.db.update_site_ssl(id, true);
+                        ssl_enabled = true;
+                    }
+                    Err(e) => {
+                        ssl_error = Some(e);
                     }
                 }
+            }
+            if let Some(svc) = app_service.clone() {
+                spawn_health_watch(state.clone(), full_domain.clone(), proxy_port, svc, false);
             }
             state.db.log_audit(
                 "admin",
                 "CREATE_SUBDOMAIN",
                 &full_domain,
-                &format!("lang={}, fw={}", req.language, req.framework),
+                &format!("lang={}, fw={}, port={}", language, framework, proxy_port),
             );
             Json(json!({
                 "success": true,
                 "id": id,
                 "domain": full_domain,
                 "root_path": root_path,
+                "proxy_port": proxy_port,
+                "app_service": app_service,
+                "app_building": app_building,
+                "ssl_enabled": ssl_enabled,
+                "ssl_error": ssl_error,
                 "ftp_info": ftp_info,
-                "db_info": db_info
+                "db_info": db_info,
+                "detected": detected
             }))
                 .into_response()
         }
@@ -714,6 +1463,2387 @@ async fn handle_create_subdomain(
     }
 }
 
+async fn try_git_import(root_path: &str, git_url: Option<&str>) -> Result<Option<Value>, String> {
+    let Some(url) = git_url.map(str::trim).filter(|u| !u.is_empty()) else {
+        return Ok(None);
+    };
+    let (u, rp) = (url.to_string(), root_path.to_string());
+    let det = tokio::task::spawn_blocking(move || engine::import_git(&rp, &u))
+        .await
+        .map_err(|e| e.to_string())??;
+    if det["site_type"] == "php" && cfg!(unix) {
+        let rp2 = root_path.to_string();
+        let tag = det["framework"].as_str().unwrap_or("php").to_string();
+        let _ = tokio::task::spawn_blocking(move || engine::setup_php_project(&rp2, &tag)).await;
+    }
+    Ok(Some(det))
+}
+
+#[derive(Deserialize)]
+struct DetectReq {
+    git_url: String,
+}
+
+async fn handle_detect(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Json(req): Json<DetectReq>,
+) -> Response {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    let url = req.git_url.trim().to_string();
+    match tokio::task::spawn_blocking(move || engine::detect_remote(&url)).await {
+        Ok(Ok(det)) => Json(json!({ "success": true, "detected": det })).into_response(),
+        Ok(Err(e)) => (StatusCode::BAD_REQUEST, Json(json!({ "success": false, "error": e }))).into_response(),
+        Err(e) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "success": false, "error": e.to_string() })),
+        )
+            .into_response(),
+    }
+}
+
+fn svc_active_ts(svc: &str) -> String {
+    Command::new("systemctl")
+        .args(["show", "-p", "ActiveEnterTimestampMonotonic", "--value", svc])
+        .output()
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+        .unwrap_or_default()
+}
+
+fn spawn_health_watch(state: Arc<AppState>, domain: String, port: i64, svc: String, wait_restart: bool) {
+    if !cfg!(unix) || port <= 0 {
+        return;
+    }
+    tokio::spawn(async move {
+        let mut elapsed: u64 = 0;
+        let ts0 = if wait_restart { svc_active_ts(&svc) } else { String::new() };
+        loop {
+            tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+            elapsed += 5;
+            if wait_restart && elapsed < 1200 && svc_active_ts(&svc) == ts0 {
+                // 새 빌드가 끝나 서비스가 재시작될 때까지 기존 앱은 그대로 서비스 중
+                continue;
+            }
+            let (p, d) = (port, domain.clone());
+            let code = tokio::task::spawn_blocking(move || engine::probe_http(p, &d))
+                .await
+                .ok()
+                .flatten();
+            if let Some(c) = code.filter(|c| *c < 500) {
+                state.db.log_audit("system", "HEALTHCHECK_OK", &domain, &format!("http={} after {}s", c, elapsed));
+                return;
+            }
+            let svc_c = svc.clone();
+            let st = tokio::task::spawn_blocking(move || {
+                Command::new("systemctl")
+                    .args(["is-active", &svc_c])
+                    .output()
+                    .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+                    .unwrap_or_default()
+            })
+            .await
+            .unwrap_or_default();
+            if st == "failed" || elapsed >= 1200 {
+                let svc_c = svc.clone();
+                let tail = tokio::task::spawn_blocking(move || engine::journal_tail(&svc_c)).await.unwrap_or_default();
+                state.db.log_audit(
+                    "system",
+                    "HEALTHCHECK_FAIL",
+                    &domain,
+                    &format!("service={} after {}s :: {}", st, elapsed, tail),
+                );
+                return;
+            }
+        }
+    });
+}
+
+async fn handle_site_git_info(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+) -> Response {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    let Ok(Some(site)) = state.db.get_site(id) else {
+        return (StatusCode::NOT_FOUND, Json(json!({ "success": false }))).into_response();
+    };
+    let root = site.root_path.clone();
+    let info = tokio::task::spawn_blocking(move || engine::git_info(&root)).await.ok().flatten();
+    match info {
+        Some(i) => Json(json!({ "success": true, "has_git": true, "git": i })).into_response(),
+        None => Json(json!({ "success": true, "has_git": false })).into_response(),
+    }
+}
+
+async fn handle_site_git_update(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+) -> Response {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    let Ok(Some(site)) = state.db.get_site(id) else {
+        return (StatusCode::NOT_FOUND, Json(json!({ "success": false }))).into_response();
+    };
+    let root = site.root_path.clone();
+    if !FsPath::new(&root).join(".git").exists() {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "success": false, "error": "This site was not installed from Git." })),
+        )
+            .into_response();
+    }
+    let rp = root.clone();
+    let res = tokio::task::spawn_blocking(move || engine::git_update(&rp)).await;
+    let upd = match res {
+        Ok(Ok(v)) => v,
+        Ok(Err(e)) => {
+            return (StatusCode::BAD_REQUEST, Json(json!({ "success": false, "error": e }))).into_response();
+        }
+        Err(e) => {
+            return (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(json!({ "success": false, "error": e.to_string() })),
+            )
+                .into_response();
+        }
+    };
+    let deployed = if upd["changed"] == true {
+        reprovision_after_git(&state, &site.domain, &site.root_path, &site.site_type, site.proxy_port).await
+    } else {
+        "none"
+    };
+    state.db.log_audit(
+        "admin",
+        "GIT_UPDATE",
+        &site.domain,
+        &format!("{} -> {} (changed={})", upd["old"].as_str().unwrap_or(""), upd["new"].as_str().unwrap_or(""), upd["changed"]),
+    );
+    Json(json!({ "success": true, "update": upd, "deployed": deployed })).into_response()
+}
+
+async fn reprovision_after_git(state: &Arc<AppState>, domain: &str, root_path: &str, site_type: &str, proxy_port: i64) -> &'static str {
+    if !cfg!(unix) {
+        return "none";
+    }
+    let root = root_path.to_string();
+    let det = engine::detect_project(FsPath::new(&root));
+    let fw = det["framework"].as_str().unwrap_or("blank").to_string();
+    let lang = det["language"].as_str().unwrap_or("static").to_string();
+    if site_type == "php" {
+        let rp = root.clone();
+        let tag = fw.clone();
+        let _ = tokio::task::spawn_blocking(move || engine::setup_php_project(&rp, &tag)).await;
+        "php"
+    } else if site_type == "proxy" {
+        if lang == "rust" {
+            let bin = if fw == "crust" { "rust_board".to_string() } else { engine::cargo_bin_name(&root).unwrap_or_default() };
+            if !bin.is_empty() {
+                let _ = fs::remove_file(FsPath::new(&root).join("target/release").join(bin));
+            }
+        }
+        let (service, _building) = provision_proxy_app(domain, &root, &lang, &fw, proxy_port);
+        if let Some(svc) = service {
+            spawn_health_watch(state.clone(), domain.to_string(), proxy_port, svc, true);
+        }
+        "proxy"
+    } else {
+        "none"
+    }
+}
+
+#[derive(Deserialize)]
+struct GitRollbackReq {
+    hash: String,
+}
+
+async fn handle_site_git_rollback(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+    Json(req): Json<GitRollbackReq>,
+) -> Response {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    let Ok(Some(site)) = state.db.get_site(id) else {
+        return (StatusCode::NOT_FOUND, Json(json!({ "success": false }))).into_response();
+    };
+    let root = site.root_path.clone();
+    if !FsPath::new(&root).join(".git").exists() {
+        return bad_req("This site was not installed from Git.");
+    }
+    let h = req.hash.clone();
+    let rp = root.clone();
+    let res = tokio::task::spawn_blocking(move || engine::git_rollback(&rp, &h)).await;
+    let rb = match res {
+        Ok(Ok(v)) => v,
+        Ok(Err(e)) => return bad_req(&e),
+        Err(e) => return bad_req(&e.to_string()),
+    };
+    let deployed = if rb["changed"] == true {
+        reprovision_after_git(&state, &site.domain, &site.root_path, &site.site_type, site.proxy_port).await
+    } else {
+        "none"
+    };
+    state.db.log_audit(
+        "admin",
+        "GIT_ROLLBACK",
+        &site.domain,
+        &format!("{} -> {} (changed={})", rb["old"].as_str().unwrap_or(""), rb["new"].as_str().unwrap_or(""), rb["changed"]),
+    );
+    Json(json!({ "success": true, "rollback": rb, "deployed": deployed })).into_response()
+}
+
+async fn handle_dashboard_sites(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Response {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    let sites = state.db.list_sites().unwrap_or_default();
+    let apps = state.db.list_apps().unwrap_or_default();
+    let handles: Vec<_> = sites
+        .into_iter()
+        .map(|s| {
+            std::thread::spawn(move || {
+                let (code, service) = if s.site_type == "proxy" {
+                    let svc = app_service_name(&s.domain);
+                    let st = if cfg!(unix) {
+                        Command::new("systemctl")
+                            .args(["is-active", &svc])
+                            .output()
+                            .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+                            .unwrap_or_default()
+                    } else {
+                        String::new()
+                    };
+                    (engine::probe_http(s.proxy_port, &s.domain), st)
+                } else {
+                    (engine::probe_http(80, &s.domain), String::new())
+                };
+                let status = match (code, service.as_str()) {
+                    (Some(c), _) if c < 500 => "healthy",
+                    (Some(_), _) => "error",
+                    (None, "active") | (None, "activating") => "starting",
+                    _ => "down",
+                };
+                json!({
+                    "id": s.id, "domain": s.domain, "type": s.site_type,
+                    "port": if s.site_type == "proxy" { s.proxy_port } else { 0 },
+                    "ssl": s.ssl_enabled, "status": status, "http": code
+                })
+            })
+        })
+        .collect();
+    let mut out: Vec<Value> = Vec::new();
+    for h in handles {
+        if let Ok(v) = h.join() {
+            out.push(v);
+        }
+    }
+    let app_list: Vec<Value> = apps
+        .into_iter()
+        .map(|a| json!({ "id": a.id, "name": a.name, "language": a.language, "port": a.port, "status": a.status }))
+        .collect();
+    Json(json!({ "success": true, "sites": out, "apps": app_list })).into_response()
+}
+
+#[derive(Deserialize)]
+struct AlertSettingsReq {
+    enabled: bool,
+    webhook_url: String,
+    telegram_token: String,
+    telegram_chat: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct PanelDomainReq {
+    domain: String,
+    ssl: Option<bool>,
+    lock_ip: Option<bool>,
+}
+
+async fn handle_panel_domain_get(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Response {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    Json(json!({
+        "success": true,
+        "domain": state.db.get_setting("panel_domain", ""),
+        "ssl": state.db.get_setting("panel_domain_ssl", "1") == "1",
+        "lock_ip": state.db.get_setting("panel_domain_lock", "0") == "1",
+    })).into_response()
+}
+
+async fn handle_panel_domain_save(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Json(req): Json<PanelDomainReq>,
+) -> Response {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    let domain = req.domain.trim().to_lowercase();
+    let use_ssl = req.ssl.unwrap_or(true);
+    let lock_ip = req.lock_ip.unwrap_or(false);
+
+    if domain.is_empty() {
+        let _ = std::fs::remove_file("/etc/nginx/sites-enabled/chost_panel_domain.conf");
+        let _ = std::fs::remove_file("/etc/nginx/sites-available/chost_panel_domain.conf");
+        let _ = std::process::Command::new("systemctl").args(["reload", "nginx"]).output();
+        let _ = state.db.set_setting("panel_domain", "");
+        let _ = state.db.set_setting("panel_domain_ssl", "1");
+        let _ = state.db.set_setting("panel_domain_lock", "0");
+        return Json(json!({
+            "success": true,
+            "domain": "",
+            "message": "✅ 패널 접속 도메인 연결이 해제되었습니다."
+        })).into_response();
+    }
+
+    if !domain.contains('.') || domain.contains(' ') || domain.contains('/') || domain.contains(';') {
+        return (StatusCode::BAD_REQUEST, Json(json!({
+            "success": false,
+            "error": "유효하지 않은 도메인 형식입니다. (예: panel.mydomain.com)"
+        }))).into_response();
+    }
+
+    let port = std::env::var("CHOST_PORT").unwrap_or_else(|_| "8800".to_string());
+
+    // 동일 도메인이 사이트 목록에 이미 존재할 경우 sites-enabled 충돌 방지
+    let existing_enabled = format!("/etc/nginx/sites-enabled/{}.conf", domain);
+    if std::path::Path::new(&existing_enabled).exists() {
+        let _ = std::fs::remove_file(&existing_enabled);
+    }
+
+    let nginx_conf = format!(
+        "server {{\n    listen 80;\n    server_name {domain};\n\n    location /.well-known/acme-challenge/ {{\n        root /var/www/html;\n    }}\n\n    location / {{\n        proxy_pass http://127.0.0.1:{port};\n        proxy_http_version 1.1;\n        proxy_set_header Upgrade $http_upgrade;\n        proxy_set_header Connection \"upgrade\";\n        proxy_set_header Host $host;\n        proxy_set_header X-Real-IP $remote_addr;\n        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;\n        proxy_set_header X-Forwarded-Proto $scheme;\n    }}\n}}\n",
+        domain = domain,
+        port = port
+    );
+
+    let avail_path = "/etc/nginx/sites-available/chost_panel_domain.conf";
+    let enabled_path = "/etc/nginx/sites-enabled/chost_panel_domain.conf";
+    if let Err(e) = std::fs::write(avail_path, &nginx_conf) {
+        return (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({
+            "success": false,
+            "error": format!("Nginx 설정 저장 실패: {}", e)
+        }))).into_response();
+    }
+    let _ = std::fs::remove_file(enabled_path);
+    #[cfg(unix)]
+    {
+        let _ = std::os::unix::fs::symlink(avail_path, enabled_path);
+    }
+
+    let test_out = std::process::Command::new("nginx").arg("-t").output();
+    match test_out {
+        Ok(o) if o.status.success() => {
+            let _ = std::process::Command::new("systemctl").args(["reload", "nginx"]).output();
+        }
+        Ok(o) => {
+            let err_str = String::from_utf8_lossy(&o.stderr).to_string();
+            let _ = std::fs::remove_file(enabled_path);
+            return (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({
+                "success": false,
+                "error": format!("Nginx 문법 오류: {}", err_str)
+            }))).into_response();
+        }
+        Err(e) => {
+            return (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({
+                "success": false,
+                "error": format!("Nginx 실행 오류: {}", e)
+            }))).into_response();
+        }
+    }
+
+    let mut ssl_ok = false;
+    let mut ssl_note = String::new();
+    if use_ssl {
+        let cert_out = std::process::Command::new("certbot")
+            .args([
+                "--nginx",
+                "-d", &domain,
+                "--non-interactive",
+                "--agree-tos",
+                "--register-unsafely-without-email",
+                "--redirect",
+            ])
+            .output();
+        match cert_out {
+            Ok(o) if o.status.success() => {
+                ssl_ok = true;
+                let _ = std::process::Command::new("systemctl").args(["reload", "nginx"]).output();
+            }
+            Ok(o) => {
+                let err_str = String::from_utf8_lossy(&o.stderr).to_string();
+                ssl_note = format!(" (SSL 발급 실패로 HTTP로 연결됨: {})", err_str.lines().last().unwrap_or("DNS 확인 필요"));
+            }
+            Err(e) => {
+                ssl_note = format!(" (certbot 실행 불가: {})", e);
+            }
+        }
+    }
+
+    let _ = state.db.set_setting("panel_domain", &domain);
+    let _ = state.db.set_setting("panel_domain_ssl", if use_ssl { "1" } else { "0" });
+    let _ = state.db.set_setting("panel_domain_lock", if lock_ip { "1" } else { "0" });
+    state.db.log_audit("admin", "PANEL_DOMAIN", &domain, if ssl_ok { "HTTPS" } else { "HTTP" });
+
+    let proto = if ssl_ok { "https" } else { "http" };
+    let access_url = format!("{}://{}", proto, domain);
+    Json(json!({
+        "success": true,
+        "domain": domain,
+        "ssl_active": ssl_ok,
+        "url": access_url,
+        "message": format!("✅ 적용 완료! 이제 {} 로 패널에 접속할 수 있습니다.{}", access_url, ssl_note)
+    })).into_response()
+}
+
+async fn handle_alerts_get(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Response {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    let tok = state.db.get_setting("alert_tg_token", "");
+    Json(json!({
+        "success": true,
+        "enabled": state.db.get_setting("alert_enabled", "0") == "1",
+        "webhook_url": state.db.get_setting("alert_webhook_url", ""),
+        "telegram_token": if tok.is_empty() { "".to_string() } else { "********".to_string() },
+        "telegram_chat": state.db.get_setting("alert_tg_chat", "")
+    }))
+    .into_response()
+}
+
+async fn handle_alerts_save(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Json(req): Json<AlertSettingsReq>,
+) -> Response {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    let bad = |m: &str| (StatusCode::BAD_REQUEST, Json(json!({ "success": false, "error": m }))).into_response();
+    let url = req.webhook_url.trim().to_string();
+    if !url.is_empty() && !ops::valid_http_url(&url) {
+        return bad("Invalid webhook URL (http:// or https:// only).");
+    }
+    let mut token = req.telegram_token.trim().to_string();
+    if token == "********" {
+        token = state.db.get_setting("alert_tg_token", "");
+    }
+    if !token.is_empty() && !ops::valid_tg_token(&token) {
+        return bad("Invalid Telegram bot token.");
+    }
+    let chat = req.telegram_chat.trim().to_string();
+    if !chat.is_empty() && !ops::valid_tg_chat(&chat) {
+        return bad("Invalid Telegram chat id.");
+    }
+    let _ = state.db.set_setting("alert_enabled", if req.enabled { "1" } else { "0" });
+    let _ = state.db.set_setting("alert_webhook_url", &url);
+    let _ = state.db.set_setting("alert_tg_token", &token);
+    let _ = state.db.set_setting("alert_tg_chat", &chat);
+    state.db.log_audit("admin", "ALERT_SETTINGS", "panel", &format!("enabled={}", req.enabled));
+    Json(json!({ "success": true })).into_response()
+}
+
+async fn handle_alerts_test(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Response {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    let (w, t, c) = (
+        state.db.get_setting("alert_webhook_url", ""),
+        state.db.get_setting("alert_tg_token", ""),
+        state.db.get_setting("alert_tg_chat", ""),
+    );
+    let host = System::host_name().unwrap_or_else(|| "server".into());
+    let res = tokio::task::spawn_blocking(move || ops::send_alert(&w, &t, &c, &format!("✅ [CHost] Test alert from {}", host)))
+        .await
+        .unwrap_or_default();
+    let ok = res.iter().any(|r| r.ends_with(":ok"));
+    Json(json!({ "success": ok, "results": res })).into_response()
+}
+
+struct AlertCheck {
+    key: String,
+    bad: Option<bool>,
+    bad_text: String,
+    ok_text: String,
+    need: u32,
+}
+
+fn collect_alert_checks(db: &Database, check_ssl: bool) -> Vec<AlertCheck> {
+    let host = System::host_name().unwrap_or_else(|| "server".into());
+    let mut out: Vec<AlertCheck> = Vec::new();
+    // disk
+    let disks = Disks::new_with_refreshed_list();
+    let (mut total, mut avail) = (0u64, 0u64);
+    for d in disks.list() {
+        total += d.total_space();
+        avail += d.available_space();
+    }
+    if total > 0 {
+        let pct = (total.saturating_sub(avail)) as f64 / total as f64 * 100.0;
+        out.push(AlertCheck {
+            key: "disk".into(),
+            bad: Some(pct >= 90.0),
+            bad_text: format!("🚨 [CHost:{}] Disk usage is {:.1}% (>= 90%)", host, pct),
+            ok_text: format!("✅ [CHost:{}] Disk usage is back to {:.1}%", host, pct),
+            need: 2,
+        });
+    }
+    for s in db.list_sites().unwrap_or_default() {
+        let (code, svc_state) = if s.site_type == "proxy" {
+            let svc = app_service_name(&s.domain);
+            let st = Command::new("systemctl")
+                .args(["is-active", &svc])
+                .output()
+                .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+                .unwrap_or_default();
+            (engine::probe_http(s.proxy_port, &s.domain), st)
+        } else {
+            (engine::probe_http(80, &s.domain), String::new())
+        };
+        let bad = match (code, svc_state.as_str()) {
+            (Some(c), _) if c < 500 => Some(false),
+            (None, "activating") => None,
+            _ => Some(true),
+        };
+        out.push(AlertCheck {
+            key: format!("site:{}", s.domain),
+            bad,
+            bad_text: format!("🚨 [CHost:{}] Site DOWN: {} (http={:?}, service={})", host, s.domain, code, svc_state),
+            ok_text: format!("✅ [CHost:{}] Site recovered: {}", host, s.domain),
+            need: 2,
+        });
+        if check_ssl && s.ssl_enabled {
+            if let Some(days) = ops::cert_days_left(&s.domain) {
+                out.push(AlertCheck {
+                    key: format!("ssl:{}", s.domain),
+                    bad: Some(days <= 14),
+                    bad_text: format!("⚠️ [CHost:{}] SSL certificate of {} expires in {} days", host, s.domain, days),
+                    ok_text: format!("✅ [CHost:{}] SSL certificate of {} renewed ({} days left)", host, s.domain, days),
+                    need: 1,
+                });
+            }
+        }
+    }
+    out
+}
+
+fn spawn_alert_monitor(state: Arc<AppState>) {
+    tokio::spawn(async move {
+        let mut seen: std::collections::HashMap<String, (u32, bool)> = std::collections::HashMap::new();
+        let mut tick: u64 = 0;
+        loop {
+            tokio::time::sleep(std::time::Duration::from_secs(60)).await;
+            tick += 1;
+            if state.db.get_setting("alert_enabled", "0") != "1" {
+                continue;
+            }
+            let st = state.clone();
+            let check_ssl = tick % 60 == 1;
+            let checks = tokio::task::spawn_blocking(move || collect_alert_checks(&st.db, check_ssl))
+                .await
+                .unwrap_or_default();
+            let (w, t, c) = (
+                state.db.get_setting("alert_webhook_url", ""),
+                state.db.get_setting("alert_tg_token", ""),
+                state.db.get_setting("alert_tg_chat", ""),
+            );
+            for ck in checks {
+                let Some(bad) = ck.bad else { continue };
+                let e = seen.entry(ck.key.clone()).or_insert((0, false));
+                let mut msg: Option<String> = None;
+                if bad {
+                    e.0 += 1;
+                    if e.0 >= ck.need && !e.1 {
+                        e.1 = true;
+                        msg = Some(ck.bad_text.clone());
+                    }
+                } else {
+                    if e.1 {
+                        msg = Some(ck.ok_text.clone());
+                    }
+                    *e = (0, false);
+                }
+                if let Some(m) = msg {
+                    let (w2, t2, c2, key) = (w.clone(), t.clone(), c.clone(), ck.key.clone());
+                    let m2 = m.clone();
+                    let res = tokio::task::spawn_blocking(move || ops::send_alert(&w2, &t2, &c2, &m2)).await.unwrap_or_default();
+                    state.db.log_audit("system", if bad { "ALERT_SENT" } else { "ALERT_RECOVERED" }, &key, &format!("{} :: {}", m, res.join(",")));
+                }
+            }
+        }
+    });
+}
+
+async fn handle_firewall_status(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Response {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    let st = tokio::task::spawn_blocking(ops::ufw_status).await.unwrap_or(json!({}));
+    Json(json!({ "success": true, "ufw": st })).into_response()
+}
+
+#[derive(Deserialize)]
+struct FirewallReq {
+    enable: bool,
+}
+
+async fn handle_firewall_apply(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Json(req): Json<FirewallReq>,
+) -> Response {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    let panel_port: u16 = std::env::var("CHOST_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(8800);
+    let enable = req.enable;
+    let res = tokio::task::spawn_blocking(move || if enable { ops::ufw_enable(panel_port) } else { ops::ufw_disable() })
+        .await
+        .unwrap_or_else(|e| Err(e.to_string()));
+    match res {
+        Ok(msg) => {
+            state.db.log_audit("admin", if enable { "UFW_ENABLE" } else { "UFW_DISABLE" }, "firewall", &msg);
+            Json(json!({ "success": true, "message": msg })).into_response()
+        }
+        Err(e) => (StatusCode::BAD_REQUEST, Json(json!({ "success": false, "error": e }))).into_response(),
+    }
+}
+
+#[derive(Deserialize)]
+struct PhpIniQuery {
+    version: String,
+}
+
+async fn handle_php_ini_get(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Query(q): Query<PhpIniQuery>,
+) -> Response {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    if !ops::valid_php_version(&q.version) {
+        return (StatusCode::BAD_REQUEST, Json(json!({ "success": false, "error": "Invalid PHP version." }))).into_response();
+    }
+    let v = q.version.clone();
+    let info = tokio::task::spawn_blocking(move || ops::php_ini_get(&v)).await.unwrap_or(json!({}));
+    Json(json!({ "success": true, "ini": info })).into_response()
+}
+
+#[derive(Deserialize)]
+struct PhpIniReq {
+    version: String,
+    upload_max_filesize: String,
+    post_max_size: String,
+    memory_limit: String,
+    max_execution_time: String,
+}
+
+async fn handle_php_ini_save(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Json(req): Json<PhpIniReq>,
+) -> Response {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    let bad = |m: &str| (StatusCode::BAD_REQUEST, Json(json!({ "success": false, "error": m }))).into_response();
+    if !ops::valid_php_version(&req.version) {
+        return bad("Invalid PHP version.");
+    }
+    let vals = vec![
+        ("upload_max_filesize".to_string(), req.upload_max_filesize.trim().to_string()),
+        ("post_max_size".to_string(), req.post_max_size.trim().to_string()),
+        ("memory_limit".to_string(), req.memory_limit.trim().to_string()),
+        ("max_execution_time".to_string(), req.max_execution_time.trim().to_string()),
+    ];
+    for (k, v) in &vals {
+        if !ops::valid_ini_value(k, v) {
+            return bad(&format!("Invalid value for {} (e.g. 64M / 300).", k));
+        }
+    }
+    let ver = req.version.clone();
+    let res = tokio::task::spawn_blocking(move || ops::php_ini_set(&ver, &vals)).await.unwrap_or_else(|e| Err(e.to_string()));
+    match res {
+        Ok(()) => {
+            state.db.log_audit("admin", "PHP_INI", &format!("php{}", req.version), "core options updated");
+            Json(json!({ "success": true })).into_response()
+        }
+        Err(e) => bad(&e),
+    }
+}
+
+fn cookie_val(headers: &HeaderMap, name: &str) -> Option<String> {
+    let hdr = headers.get(header::COOKIE)?.to_str().ok()?;
+    let prefix = format!("{}=", name);
+    hdr.split(';').map(|p| p.trim()).find_map(|p| p.strip_prefix(prefix.as_str()).map(|v| v.to_string()))
+}
+
+fn login_fail_response(state: &AppState, ip: &str, now: i64, msg: &str) -> Response {
+    let (locked, left) = {
+        let mut g = state.login_guard.lock().unwrap();
+        let e = g.entry(ip.to_string()).or_default();
+        if now - e.window_start > LOGIN_WINDOW_SECS {
+            e.fails = 0;
+            e.window_start = now;
+        }
+        e.fails += 1;
+        let left = LOGIN_MAX_FAILS.saturating_sub(e.fails);
+        if e.fails >= LOGIN_MAX_FAILS {
+            e.locked_until = now + LOGIN_LOCK_SECS;
+            e.fails = 0;
+            (true, 0)
+        } else {
+            (false, left)
+        }
+    };
+    state.db.log_audit("anonymous", "LOGIN_FAILED", "panel", &format!("{} ({})", msg, ip));
+    if locked {
+        state.db.log_audit("system", "LOGIN_LOCKED", "panel", &format!("{} locked for {} min", ip, LOGIN_LOCK_SECS / 60));
+        return (
+            StatusCode::TOO_MANY_REQUESTS,
+            Json(json!({
+                "success": false,
+                "code": "login_locked",
+                "retry_after": LOGIN_LOCK_SECS,
+                "error": format!("Too many failed attempts. Try again in {} min.", LOGIN_LOCK_SECS / 60)
+            })),
+        )
+            .into_response();
+    }
+    (
+        StatusCode::UNAUTHORIZED,
+        Json(json!({ "success": false, "error": msg, "attempts_left": left })),
+    )
+        .into_response()
+}
+
+fn not_found_page() -> Response {
+    (
+        StatusCode::NOT_FOUND,
+        Html("<!doctype html><html><head><title>404 Not Found</title></head><body><h1>404 Not Found</h1></body></html>"),
+    )
+        .into_response()
+}
+
+async fn serve_root(State(state): State<Arc<AppState>>) -> Response {
+    if !state.db.get_setting("secure_path", "").is_empty() {
+        return not_found_page();
+    }
+    serve_panel().await
+}
+
+async fn handle_fallback(State(state): State<Arc<AppState>>, uri: Uri) -> Response {
+    let entry = state.db.get_setting("secure_path", "");
+    let p = uri.path().trim_end_matches('/');
+    if !entry.is_empty() && p == entry {
+        let tok = security::entry_token(&state.jwt_secret, &entry);
+        let mut resp = serve_panel().await;
+        if let Ok(v) = header::HeaderValue::from_str(&format!(
+            "chost_entry={}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000",
+            tok
+        )) {
+            resp.headers_mut().insert(header::SET_COOKIE, v);
+        }
+        return resp;
+    }
+    not_found_page()
+}
+
+async fn ip_guard(
+    State(state): State<Arc<AppState>>,
+    ConnectInfo(addr): ConnectInfo<std::net::SocketAddr>,
+    req: Request,
+    next: Next,
+) -> Response {
+    let list = state.db.get_setting("ip_whitelist", "");
+    if !list.trim().is_empty() {
+        let ip = client_ip(&addr, req.headers());
+        if !security::ip_allowed(&list, &ip) {
+            return (StatusCode::FORBIDDEN, "403 Forbidden: this IP is not allowed to access the CHost panel.").into_response();
+        }
+    }
+    next.run(req).await
+}
+
+/// 서버에서 직접 실행하는 비상 복구 명령. (처리했으면 true)
+fn run_cli(db: &Database, args: &[String]) -> bool {
+    let cmd = args[0].as_str();
+    match cmd {
+        "--reset-2fa" => {
+            let _ = db.set_setting("totp_enabled", "0");
+            let _ = db.set_setting("totp_secret", "");
+            db.log_audit("cli", "TOTP_RESET", "panel", "2FA disabled from server console");
+            println!("2FA (OTP) has been disabled.");
+        }
+        "--clear-ip-whitelist" => {
+            let _ = db.set_setting("ip_whitelist", "");
+            db.log_audit("cli", "IP_WHITELIST_CLEAR", "panel", "cleared from server console");
+            println!("Panel IP whitelist cleared (all IPs allowed).");
+        }
+        "--reset-entry" => {
+            let _ = db.set_setting("secure_path", "");
+            db.log_audit("cli", "ENTRY_RESET", "panel", "secure entry path removed from server console");
+            println!("Secure entry path removed. The panel is available at /");
+        }
+        "--show-entry" => {
+            let p = db.get_setting("secure_path", "");
+            println!("{}", if p.is_empty() { "/".to_string() } else { p });
+        }
+        "--set-entry" => {
+            let want = args.get(1).map(|s| s.as_str()).unwrap_or("random");
+            let p = if want == "random" { security::random_entry() } else { want.to_string() };
+            if !security::valid_entry(&p) {
+                eprintln!("Invalid path. Use /letters-digits (4-40 chars), e.g. /my-panel-7x");
+                std::process::exit(2);
+            }
+            let _ = db.set_setting("secure_path", &p);
+            db.log_audit("cli", "ENTRY_SET", "panel", &p);
+            println!("{}", p);
+        }
+        "--help" | "-h" => {
+            println!("CHost panel\n  --reset-2fa            disable 2FA (OTP)\n  --clear-ip-whitelist   allow all IPs\n  --show-entry           print secure entry path\n  --set-entry [random|/path]\n  --reset-entry          remove secure entry path");
+        }
+        _ => return false,
+    }
+    true
+}
+
+#[derive(Deserialize)]
+struct TotpCodeReq {
+    #[serde(default)]
+    code: String,
+    #[serde(default)]
+    password: String,
+}
+
+#[derive(Deserialize)]
+struct WhitelistReq {
+    list: String,
+}
+
+#[derive(Deserialize)]
+struct EntryReq {
+    path: String,
+}
+
+async fn handle_security_get(
+    State(state): State<Arc<AppState>>,
+    ConnectInfo(addr): ConnectInfo<std::net::SocketAddr>,
+    headers: HeaderMap,
+) -> Response {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    Json(json!({
+        "success": true,
+        "totp_enabled": state.db.get_setting("totp_enabled", "0") == "1",
+        "ip_whitelist": state.db.get_setting("ip_whitelist", ""),
+        "secure_path": state.db.get_setting("secure_path", ""),
+        "client_ip": client_ip(&addr, &headers),
+        "panel_port": std::env::var("CHOST_PORT").unwrap_or_else(|_| "8800".to_string())
+    }))
+    .into_response()
+}
+
+async fn handle_totp_setup(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Response {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    let secret = security::new_totp_secret();
+    let _ = state.db.set_setting("totp_pending", &secret);
+    let host = System::host_name().unwrap_or_else(|| "server".into());
+    let url = security::totp_url(&secret, &host);
+    Json(json!({ "success": true, "secret": secret, "url": url, "qr_svg": security::qr_svg(&url) })).into_response()
+}
+
+async fn handle_totp_enable(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Json(req): Json<TotpCodeReq>,
+) -> Response {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    let pending = state.db.get_setting("totp_pending", "");
+    if pending.is_empty() || !security::totp_check(&pending, &req.code) {
+        return (StatusCode::BAD_REQUEST, Json(json!({ "success": false, "error": "Invalid OTP code. Check the time on your phone and try again." }))).into_response();
+    }
+    let _ = state.db.set_setting("totp_secret", &pending);
+    let _ = state.db.set_setting("totp_enabled", "1");
+    let _ = state.db.set_setting("totp_pending", "");
+    state.db.log_audit("admin", "TOTP_ENABLE", "panel", "2FA enabled");
+    Json(json!({ "success": true })).into_response()
+}
+
+async fn handle_totp_disable(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Json(req): Json<TotpCodeReq>,
+) -> Response {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    let stored = state.db.get_setting("admin_pw_hash", "");
+    if !verify_password(&stored, req.password.trim()) {
+        return (StatusCode::BAD_REQUEST, Json(json!({ "success": false, "error": "Current password is incorrect." }))).into_response();
+    }
+    if !security::totp_check(&state.db.get_setting("totp_secret", ""), &req.code) {
+        return (StatusCode::BAD_REQUEST, Json(json!({ "success": false, "error": "Invalid OTP code." }))).into_response();
+    }
+    let _ = state.db.set_setting("totp_enabled", "0");
+    let _ = state.db.set_setting("totp_secret", "");
+    state.db.log_audit("admin", "TOTP_DISABLE", "panel", "2FA disabled");
+    Json(json!({ "success": true })).into_response()
+}
+
+async fn handle_whitelist_save(
+    State(state): State<Arc<AppState>>,
+    ConnectInfo(addr): ConnectInfo<std::net::SocketAddr>,
+    headers: HeaderMap,
+    Json(req): Json<WhitelistReq>,
+) -> Response {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    let list = match security::parse_ip_list(&req.list) {
+        Ok(v) => v,
+        Err(e) => return (StatusCode::BAD_REQUEST, Json(json!({ "success": false, "error": e }))).into_response(),
+    };
+    let joined = list.join("\n");
+    let me = client_ip(&addr, &headers);
+    if !list.is_empty() && !security::ip_allowed(&joined, &me) {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "success": false, "code": "self_lockout", "error": format!("Your current IP ({}) is not in the list. Add it first so you don't lock yourself out.", me) })),
+        )
+            .into_response();
+    }
+    let _ = state.db.set_setting("ip_whitelist", &joined);
+    state.db.log_audit("admin", "IP_WHITELIST", "panel", &if joined.is_empty() { "cleared".to_string() } else { joined.replace('\n', ", ") });
+    Json(json!({ "success": true, "list": joined })).into_response()
+}
+
+async fn handle_entry_save(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Json(req): Json<EntryReq>,
+) -> Response {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    let raw = req.path.trim();
+    let p = if raw == "random" { security::random_entry() } else { raw.trim_end_matches('/').to_string() };
+    if !p.is_empty() && !security::valid_entry(&p) {
+        return (StatusCode::BAD_REQUEST, Json(json!({ "success": false, "error": "Invalid path. Use /letters-digits (4-40 chars), e.g. /my-panel-7x" }))).into_response();
+    }
+    let _ = state.db.set_setting("secure_path", &p);
+    state.db.log_audit("admin", "ENTRY_SET", "panel", if p.is_empty() { "removed" } else { &p });
+    let mut resp = Json(json!({ "success": true, "path": if p.is_empty() { "/".to_string() } else { p.clone() } })).into_response();
+    if !p.is_empty() {
+        if let Ok(v) = header::HeaderValue::from_str(&format!(
+            "chost_entry={}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000",
+            security::entry_token(&state.jwt_secret, &p)
+        )) {
+            resp.headers_mut().insert(header::SET_COOKIE, v);
+        }
+    }
+    resp
+}
+
+fn bad_req(msg: &str) -> Response {
+    (StatusCode::BAD_REQUEST, Json(json!({ "success": false, "error": msg }))).into_response()
+}
+
+fn csv_download(name: &str, body: String) -> Response {
+    (
+        [
+            (header::CONTENT_TYPE, "text/csv; charset=utf-8".to_string()),
+            (header::CONTENT_DISPOSITION, format!("attachment; filename=\"{}.csv\"", name)),
+        ],
+        body,
+    )
+        .into_response()
+}
+
+#[derive(Deserialize)]
+struct DbTableQuery {
+    db: String,
+    table: String,
+}
+
+async fn handle_maria_csv(State(state): State<Arc<AppState>>, headers: HeaderMap, Query(q): Query<DbTableQuery>) -> Response {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    if !dbtools::valid_ident(&q.db) || !dbtools::valid_ident(&q.table) {
+        return bad_req("Invalid database or table name.");
+    }
+    let sql = format!("SELECT * FROM `{}`;", q.table);
+    let (db, table) = (q.db.clone(), q.table.clone());
+    match tokio::task::spawn_blocking(move || dbtools::mysql(&["-B", "-D", &db, "-e", &sql])).await {
+        Ok(Ok(tsv)) => {
+            state.db.log_audit("admin", "MARIADB_CSV", &format!("{}.{}", q.db, table), "CSV exported");
+            csv_download(&format!("{}-{}", q.db, table), dbtools::mysql_tsv_to_csv(&tsv))
+        }
+        Ok(Err(e)) => bad_req(&e),
+        Err(e) => bad_req(&e.to_string()),
+    }
+}
+
+#[derive(Deserialize)]
+struct SqliteCsvQuery {
+    path: String,
+    table: String,
+}
+
+async fn handle_sqlite_csv(State(state): State<Arc<AppState>>, headers: HeaderMap, Query(q): Query<SqliteCsvQuery>) -> Response {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    if !dbtools::valid_ident(&q.table) {
+        return bad_req("Invalid table name.");
+    }
+    let Ok(conn) = Connection::open_with_flags(q.path.trim(), rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY) else {
+        return bad_req("Cannot open SQLite file.");
+    };
+    let Ok(mut stmt) = conn.prepare(&format!("SELECT * FROM \"{}\"", q.table)) else {
+        return bad_req("Table not found.");
+    };
+    let cols: Vec<String> = stmt.column_names().iter().map(|s| s.to_string()).collect();
+    let n = cols.len();
+    let mut out = String::from("\u{FEFF}");
+    out.push_str(&dbtools::csv_line(&cols));
+    if let Ok(mut rows) = stmt.query([]) {
+        while let Ok(Some(r)) = rows.next() {
+            let mut vals = Vec::with_capacity(n);
+            for i in 0..n {
+                vals.push(match r.get_ref(i) {
+                    Ok(rusqlite::types::ValueRef::Null) | Err(_) => String::new(),
+                    Ok(rusqlite::types::ValueRef::Integer(v)) => v.to_string(),
+                    Ok(rusqlite::types::ValueRef::Real(v)) => v.to_string(),
+                    Ok(rusqlite::types::ValueRef::Text(t)) => String::from_utf8_lossy(t).to_string(),
+                    Ok(rusqlite::types::ValueRef::Blob(b)) => format!("<BLOB {} bytes>", b.len()),
+                });
+            }
+            out.push_str(&dbtools::csv_line(&vals));
+        }
+    }
+    state.db.log_audit("admin", "SQLITE_CSV", q.path.trim(), &q.table);
+    csv_download(&q.table, out)
+}
+
+async fn handle_maria_users(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Response {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    match tokio::task::spawn_blocking(dbtools::maria_users).await {
+        Ok(Ok(u)) => Json(json!({ "success": true, "users": u })).into_response(),
+        Ok(Err(e)) => bad_req(&e),
+        Err(e) => bad_req(&e.to_string()),
+    }
+}
+
+#[derive(Deserialize)]
+struct DbCreateReq {
+    db_name: String,
+    db_user: String,
+    db_pass: String,
+}
+
+async fn handle_maria_create(State(state): State<Arc<AppState>>, headers: HeaderMap, Json(req): Json<DbCreateReq>) -> Response {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    let (d, u, p) = (req.db_name.trim().to_string(), req.db_user.trim().to_string(), req.db_pass.trim().to_string());
+    if !dbtools::valid_ident(&d) || !dbtools::valid_ident(&u) {
+        return bad_req("DB name / user: letters, digits and _ only.");
+    }
+    if !dbtools::valid_db_password(&p) {
+        return bad_req("Password: 8-64 chars, no quotes, backslash or spaces.");
+    }
+    let sql = format!(
+        "CREATE DATABASE IF NOT EXISTS `{d}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci; CREATE USER IF NOT EXISTS '{u}'@'localhost' IDENTIFIED BY '{p}'; GRANT ALL PRIVILEGES ON `{d}`.* TO '{u}'@'localhost'; FLUSH PRIVILEGES;",
+        d = d, u = u, p = p
+    );
+    match tokio::task::spawn_blocking(move || dbtools::mysql(&["-e", &sql])).await {
+        Ok(Ok(_)) => {
+            state.db.log_audit("admin", "MARIADB_CREATE", &d, &format!("user={}", u));
+            Json(json!({ "success": true })).into_response()
+        }
+        Ok(Err(e)) => bad_req(&e),
+        Err(e) => bad_req(&e.to_string()),
+    }
+}
+
+#[derive(Deserialize)]
+struct DbPassReq {
+    user: String,
+    #[serde(default)]
+    host: String,
+    password: String,
+}
+
+async fn handle_maria_password(State(state): State<Arc<AppState>>, headers: HeaderMap, Json(req): Json<DbPassReq>) -> Response {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    let host = if req.host.trim().is_empty() { "localhost".to_string() } else { req.host.trim().to_string() };
+    let (u, p) = (req.user.trim().to_string(), req.password.trim().to_string());
+    if !dbtools::valid_ident(&u) || !dbtools::valid_host(&host) {
+        return bad_req("Invalid user or host.");
+    }
+    if !dbtools::valid_db_password(&p) {
+        return bad_req("Password: 8-64 chars, no quotes, backslash or spaces.");
+    }
+    let sql = format!("ALTER USER '{}'@'{}' IDENTIFIED BY '{}'; FLUSH PRIVILEGES;", u, host, p);
+    match tokio::task::spawn_blocking(move || dbtools::mysql(&["-e", &sql])).await {
+        Ok(Ok(_)) => {
+            let _ = state.db.update_db_pass_for_user(&u, &p);
+            state.db.log_audit("admin", "MARIADB_PASSWORD", &format!("{}@{}", u, host), "password changed");
+            Json(json!({ "success": true })).into_response()
+        }
+        Ok(Err(e)) => bad_req(&e),
+        Err(e) => bad_req(&e.to_string()),
+    }
+}
+
+#[derive(Deserialize)]
+struct PgDbQuery {
+    #[serde(default)]
+    db: String,
+}
+
+async fn handle_pg_databases(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Response {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    let (avail, dbs) = tokio::task::spawn_blocking(|| {
+        let a = dbtools::pg_available();
+        (a, if a { dbtools::pg_databases() } else { Vec::new() })
+    })
+    .await
+    .unwrap_or((false, Vec::new()));
+    Json(json!({ "success": true, "installed": avail, "databases": dbs })).into_response()
+}
+
+async fn handle_pg_tables(State(state): State<Arc<AppState>>, headers: HeaderMap, Query(q): Query<PgDbQuery>) -> Response {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    if !dbtools::valid_ident(&q.db) {
+        return bad_req("Invalid database name.");
+    }
+    let db = q.db.clone();
+    let t = tokio::task::spawn_blocking(move || dbtools::pg_tables(&db)).await.unwrap_or_default();
+    Json(json!({ "success": true, "tables": t })).into_response()
+}
+
+#[derive(Deserialize)]
+struct PgQueryReq {
+    db: String,
+    sql: String,
+}
+
+async fn handle_pg_query(State(state): State<Arc<AppState>>, headers: HeaderMap, Json(req): Json<PgQueryReq>) -> Response {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    if !dbtools::valid_ident(&req.db) || req.sql.trim().is_empty() {
+        return bad_req("DB or SQL is empty.");
+    }
+    let (db, sql) = (req.db.clone(), req.sql.trim().to_string());
+    state.db.log_audit("admin", "PG_QUERY", &req.db, req.sql.trim());
+    match tokio::task::spawn_blocking(move || {
+        // DB 소유자 권한으로 실행해, 만든 테이블을 앱 계정이 바로 쓸 수 있게 한다
+        let owner = dbtools::psql(None, &format!("SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname = '{}'", db), &["-At"])
+            .unwrap_or_default()
+            .trim()
+            .to_string();
+        if dbtools::valid_ident(&owner) && owner != "postgres" {
+            let set_role = format!("SET ROLE \"{}\"", owner);
+            dbtools::psql(Some(&db), &sql, &["-q", "-c", &set_role])
+        } else {
+            dbtools::psql(Some(&db), &sql, &[])
+        }
+    })
+    .await
+    {
+        Ok(Ok(o)) => Json(json!({ "success": true, "output": o })).into_response(),
+        Ok(Err(e)) => Json(json!({ "success": false, "output": e })).into_response(),
+        Err(e) => bad_req(&e.to_string()),
+    }
+}
+
+async fn handle_pg_backup(State(state): State<Arc<AppState>>, headers: HeaderMap, Query(q): Query<PgDbQuery>) -> Response {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    if !dbtools::valid_ident(&q.db) {
+        return bad_req("Invalid database name.");
+    }
+    let db = q.db.clone();
+    match tokio::task::spawn_blocking(move || dbtools::pg_dump(&db)).await {
+        Ok(Ok(bytes)) => {
+            state.db.log_audit("admin", "PG_BACKUP", &q.db, "SQL dump downloaded");
+            (
+                [
+                    (header::CONTENT_TYPE, "application/sql; charset=utf-8".to_string()),
+                    (header::CONTENT_DISPOSITION, format!("attachment; filename=\"{}-pg.sql\"", q.db)),
+                ],
+                bytes,
+            )
+                .into_response()
+        }
+        Ok(Err(e)) => bad_req(&e),
+        Err(e) => bad_req(&e.to_string()),
+    }
+}
+
+async fn handle_pg_csv(State(state): State<Arc<AppState>>, headers: HeaderMap, Query(q): Query<DbTableQuery>) -> Response {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    if !dbtools::valid_ident(&q.db) || !dbtools::valid_ident(&q.table) {
+        return bad_req("Invalid database or table name.");
+    }
+    let sql = format!("COPY (SELECT * FROM \"{}\") TO STDOUT WITH CSV HEADER", q.table);
+    let db = q.db.clone();
+    match tokio::task::spawn_blocking(move || dbtools::psql(Some(&db), &sql, &[])).await {
+        Ok(Ok(csv)) => {
+            state.db.log_audit("admin", "PG_CSV", &format!("{}.{}", q.db, q.table), "CSV exported");
+            csv_download(&format!("{}-{}", q.db, q.table), format!("\u{FEFF}{}", csv))
+        }
+        Ok(Err(e)) => bad_req(&e),
+        Err(e) => bad_req(&e.to_string()),
+    }
+}
+
+async fn handle_pg_create(State(state): State<Arc<AppState>>, headers: HeaderMap, Json(req): Json<DbCreateReq>) -> Response {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    let (d, u, p) = (req.db_name.trim().to_lowercase(), req.db_user.trim().to_lowercase(), req.db_pass.trim().to_string());
+    if !dbtools::valid_ident(&d) || !dbtools::valid_ident(&u) {
+        return bad_req("DB name / user: letters, digits and _ only.");
+    }
+    if !dbtools::valid_db_password(&p) {
+        return bad_req("Password: 8-64 chars, no quotes, backslash or spaces.");
+    }
+    let (d2, u2) = (d.clone(), u.clone());
+    let res = tokio::task::spawn_blocking(move || -> Result<(), String> {
+        dbtools::psql(None, &format!("CREATE USER {} WITH PASSWORD '{}'", u2, p), &[])?;
+        dbtools::psql(None, &format!("CREATE DATABASE {} OWNER {} ENCODING 'UTF8'", d2, u2), &[])?;
+        Ok(())
+    })
+    .await
+    .unwrap_or_else(|e| Err(e.to_string()));
+    match res {
+        Ok(()) => {
+            state.db.log_audit("admin", "PG_CREATE", &d, &format!("user={}", u));
+            Json(json!({ "success": true })).into_response()
+        }
+        Err(e) => bad_req(&e),
+    }
+}
+
+async fn handle_pg_password(State(state): State<Arc<AppState>>, headers: HeaderMap, Json(req): Json<DbPassReq>) -> Response {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    let (u, p) = (req.user.trim().to_lowercase(), req.password.trim().to_string());
+    if !dbtools::valid_ident(&u) || !dbtools::valid_db_password(&p) {
+        return bad_req("Invalid user, or password must be 8-64 chars without quotes/backslash/spaces.");
+    }
+    let u2 = u.clone();
+    match tokio::task::spawn_blocking(move || dbtools::psql(None, &format!("ALTER USER {} WITH PASSWORD '{}'", u2, p), &[])).await {
+        Ok(Ok(_)) => {
+            state.db.log_audit("admin", "PG_PASSWORD", &u, "password changed");
+            Json(json!({ "success": true })).into_response()
+        }
+        Ok(Err(e)) => bad_req(&e),
+        Err(e) => bad_req(&e.to_string()),
+    }
+}
+
+// ───────────── 예약 자동 백업 ─────────────
+
+fn start_backup(state: Arc<AppState>, actor: &'static str) -> bool {
+    if dbtools::BACKUP_RUNNING.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        return false;
+    }
+    tokio::spawn(async move {
+        let st = state.clone();
+        let rep = tokio::task::spawn_blocking(move || {
+            let domains: Vec<String> = st.db.list_sites().unwrap_or_default().into_iter().map(|s| s.domain).collect();
+            let keep: usize = st.db.get_setting("backup_keep", "7").parse().unwrap_or(7);
+            let copy = |p: &str| st.db.vacuum_into(p).map_err(|e| e.to_string());
+            dbtools::run_backup(&domains, &copy, keep)
+        })
+        .await
+        .unwrap_or_else(|e| json!({ "ok": false, "error": e.to_string() }));
+        dbtools::BACKUP_RUNNING.store(false, std::sync::atomic::Ordering::SeqCst);
+        let ok = rep["ok"] == true;
+        let _ = state.db.set_setting("backup_last_result", &rep.to_string());
+        state.db.log_audit(
+            actor,
+            if ok { "BACKUP_DONE" } else { "BACKUP_FAILED" },
+            rep["name"].as_str().unwrap_or("-"),
+            &format!("files={} errors={}", rep["files"].as_array().map(|a| a.len()).unwrap_or(0), rep["errors"]),
+        );
+        if ok && state.db.get_setting("remote_backup_enabled", "0") == "1" && state.db.get_setting("remote_backup_auto", "0") == "1" {
+            if let Some(dir_name) = rep["name"].as_str() {
+                let cfg = load_remote_backup_cfg(&state.db);
+                match pro::upload_backup_dir(&cfg, dir_name).await {
+                    Ok(v) => state.db.log_audit(actor, "REMOTE_BACKUP", dir_name, &v.to_string()),
+                    Err(e) => state.db.log_audit(actor, "REMOTE_BACKUP_ERR", dir_name, &e),
+                }
+            }
+        }
+        if !ok && state.db.get_setting("alert_enabled", "0") == "1" {
+            let (w, t, c) = (
+                state.db.get_setting("alert_webhook_url", ""),
+                state.db.get_setting("alert_tg_token", ""),
+                state.db.get_setting("alert_tg_chat", ""),
+            );
+            let host = System::host_name().unwrap_or_else(|| "server".into());
+            let msg = format!("🚨 [CHost:{}] Backup failed: {}", host, rep["errors"]);
+            let _ = tokio::task::spawn_blocking(move || ops::send_alert(&w, &t, &c, &msg)).await;
+        }
+    });
+    true
+}
+
+fn spawn_backup_scheduler(state: Arc<AppState>) {
+    tokio::spawn(async move {
+        loop {
+            tokio::time::sleep(std::time::Duration::from_secs(60)).await;
+            if state.db.get_setting("backup_enabled", "0") != "1" {
+                continue;
+            }
+            use chrono::Timelike;
+            let now = chrono::Local::now();
+            let hour: u32 = state.db.get_setting("backup_hour", "3").parse().unwrap_or(3);
+            let today = now.format("%Y-%m-%d").to_string();
+            if now.hour() == hour && state.db.get_setting("backup_last_date", "") != today {
+                let _ = state.db.set_setting("backup_last_date", &today);
+                start_backup(state.clone(), "system");
+            }
+        }
+    });
+}
+
+async fn handle_backup_settings_get(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Response {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    let last: Value = serde_json::from_str(&state.db.get_setting("backup_last_result", "null")).unwrap_or(Value::Null);
+    Json(json!({
+        "success": true,
+        "enabled": state.db.get_setting("backup_enabled", "0") == "1",
+        "hour": state.db.get_setting("backup_hour", "3").parse::<u32>().unwrap_or(3),
+        "keep": state.db.get_setting("backup_keep", "7").parse::<u32>().unwrap_or(7),
+        "running": dbtools::BACKUP_RUNNING.load(std::sync::atomic::Ordering::SeqCst),
+        "last": last,
+        "dir": dbtools::BACKUP_ROOT
+    }))
+    .into_response()
+}
+
+#[derive(Deserialize)]
+struct BackupSettingsReq {
+    enabled: bool,
+    hour: u32,
+    keep: u32,
+}
+
+async fn handle_backup_settings_save(State(state): State<Arc<AppState>>, headers: HeaderMap, Json(req): Json<BackupSettingsReq>) -> Response {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    if req.hour > 23 || req.keep == 0 || req.keep > 90 {
+        return bad_req("Hour must be 0-23 and keep 1-90.");
+    }
+    let _ = state.db.set_setting("backup_enabled", if req.enabled { "1" } else { "0" });
+    let _ = state.db.set_setting("backup_hour", &req.hour.to_string());
+    let _ = state.db.set_setting("backup_keep", &req.keep.to_string());
+    state.db.log_audit("admin", "BACKUP_SETTINGS", "backup", &format!("enabled={} hour={} keep={}", req.enabled, req.hour, req.keep));
+    Json(json!({ "success": true })).into_response()
+}
+
+async fn handle_backup_run(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Response {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    if !cfg!(unix) {
+        return bad_req("Unix only.");
+    }
+    let started = start_backup(state.clone(), "admin");
+    Json(json!({ "success": started, "error": if started { Value::Null } else { json!("A backup is already running.") } })).into_response()
+}
+
+async fn handle_backup_list(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Response {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    let list = tokio::task::spawn_blocking(dbtools::list_backups).await.unwrap_or_default();
+    Json(json!({ "success": true, "running": dbtools::BACKUP_RUNNING.load(std::sync::atomic::Ordering::SeqCst), "backups": list })).into_response()
+}
+
+#[derive(Deserialize)]
+struct BackupFileQuery {
+    name: String,
+    file: String,
+}
+
+async fn handle_backup_download(State(state): State<Arc<AppState>>, headers: HeaderMap, Query(q): Query<BackupFileQuery>) -> Response {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    if !dbtools::valid_backup_name(&q.name) || !dbtools::valid_backup_file(&q.file) {
+        return bad_req("Invalid backup file.");
+    }
+    let path = FsPath::new(dbtools::BACKUP_ROOT).join(&q.name).join(&q.file);
+    let Ok(file) = tokio::fs::File::open(&path).await else {
+        return (StatusCode::NOT_FOUND, "Not found").into_response();
+    };
+    let len = file.metadata().await.map(|m| m.len()).unwrap_or(0);
+    state.db.log_audit("admin", "BACKUP_DOWNLOAD", &q.name, &q.file);
+    let body = axum::body::Body::from_stream(tokio_util::io::ReaderStream::new(file));
+    (
+        [
+            (header::CONTENT_TYPE, "application/octet-stream".to_string()),
+            (header::CONTENT_LENGTH, len.to_string()),
+            (header::CONTENT_DISPOSITION, format!("attachment; filename=\"{}-{}\"", q.name, q.file)),
+        ],
+        body,
+    )
+        .into_response()
+}
+
+#[derive(Deserialize)]
+struct BackupNameReq {
+    name: String,
+}
+
+async fn handle_backup_delete(State(state): State<Arc<AppState>>, headers: HeaderMap, Json(req): Json<BackupNameReq>) -> Response {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    if !dbtools::valid_backup_name(&req.name) {
+        return bad_req("Invalid backup name.");
+    }
+    match fs::remove_dir_all(FsPath::new(dbtools::BACKUP_ROOT).join(&req.name)) {
+        Ok(()) => {
+            state.db.log_audit("admin", "BACKUP_DELETE", &req.name, "deleted");
+            Json(json!({ "success": true })).into_response()
+        }
+        Err(e) => bad_req(&e.to_string()),
+    }
+}
+
+// ───────────── 파일 업로드 / 다운로드 / 압축 풀기 ─────────────
+
+#[derive(Deserialize)]
+struct UploadQuery {
+    dir: String,
+}
+
+fn safe_upload_name(n: &str) -> Option<String> {
+    let base = n.rsplit(|c| c == '/' || c == '\\').next()?.trim().to_string();
+    if base.is_empty() || base == "." || base == ".." || base.len() > 200 || base.contains('\0') {
+        return None;
+    }
+    Some(base)
+}
+
+async fn handle_file_upload(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Query(q): Query<UploadQuery>,
+    mut mp: axum::extract::Multipart,
+) -> Response {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    let dir = q.dir.trim().to_string();
+    if !dir.starts_with('/') && !cfg!(windows) || !FsPath::new(&dir).is_dir() {
+        return bad_req("Target folder does not exist.");
+    }
+    let mut saved: Vec<Value> = Vec::new();
+    loop {
+        let field = match mp.next_field().await {
+            Ok(Some(f)) => f,
+            Ok(None) => break,
+            Err(e) => return bad_req(&format!("Upload failed: {}", e)),
+        };
+        let Some(name) = field.file_name().and_then(safe_upload_name) else {
+            continue;
+        };
+        let path = FsPath::new(&dir).join(&name);
+        let mut file = match tokio::fs::File::create(&path).await {
+            Ok(f) => f,
+            Err(e) => return bad_req(&format!("{}: {}", name, e)),
+        };
+        let mut field = field;
+        let mut size: u64 = 0;
+        loop {
+            match field.chunk().await {
+                Ok(Some(chunk)) => {
+                    size += chunk.len() as u64;
+                    if let Err(e) = tokio::io::AsyncWriteExt::write_all(&mut file, &chunk).await {
+                        return bad_req(&format!("{}: {}", name, e));
+                    }
+                }
+                Ok(None) => break,
+                Err(e) => {
+                    let _ = tokio::fs::remove_file(&path).await;
+                    return bad_req(&format!("{}: {}", name, e));
+                }
+            }
+        }
+        let _ = tokio::io::AsyncWriteExt::flush(&mut file).await;
+        state.db.log_audit("admin", "FILE_UPLOAD", &path.to_string_lossy(), &format!("{} bytes", size));
+        saved.push(json!({ "name": name, "size": size }));
+    }
+    if saved.is_empty() {
+        return bad_req("No file received.");
+    }
+    Json(json!({ "success": true, "files": saved })).into_response()
+}
+
+async fn handle_file_download(State(state): State<Arc<AppState>>, headers: HeaderMap, Query(q): Query<QueryPath>) -> Response {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    let p = q.path.unwrap_or_default();
+    let path = FsPath::new(p.trim());
+    if !path.is_file() {
+        return (StatusCode::NOT_FOUND, "Not found").into_response();
+    }
+    let Ok(file) = tokio::fs::File::open(path).await else {
+        return (StatusCode::NOT_FOUND, "Not found").into_response();
+    };
+    let len = file.metadata().await.map(|m| m.len()).unwrap_or(0);
+    let fname: String = path
+        .file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .unwrap_or_else(|| "download".into())
+        .chars()
+        .map(|c| if c == '"' || c.is_control() { '_' } else { c })
+        .collect();
+    state.db.log_audit("admin", "FILE_DOWNLOAD", p.trim(), &format!("{} bytes", len));
+    let body = axum::body::Body::from_stream(tokio_util::io::ReaderStream::new(file));
+    (
+        [
+            (header::CONTENT_TYPE, "application/octet-stream".to_string()),
+            (header::CONTENT_LENGTH, len.to_string()),
+            (header::CONTENT_DISPOSITION, format!("attachment; filename=\"{}\"", fname)),
+        ],
+        body,
+    )
+        .into_response()
+}
+
+#[derive(Deserialize)]
+struct ExtractReq {
+    path: String,
+}
+
+async fn handle_file_extract(State(state): State<Arc<AppState>>, headers: HeaderMap, Json(req): Json<ExtractReq>) -> Response {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    let p = req.path.trim().to_string();
+    let path = FsPath::new(&p);
+    if !path.is_file() || p.contains('\'') {
+        return bad_req("File not found.");
+    }
+    let dir = path.parent().map(|d| d.to_string_lossy().to_string()).unwrap_or_else(|| "/".into());
+    let lower = p.to_lowercase();
+    let cmd = if lower.ends_with(".zip") {
+        format!("command -v unzip >/dev/null 2>&1 || (DEBIAN_FRONTEND=noninteractive apt-get install -y -qq unzip >/dev/null 2>&1); unzip -o -q '{}' -d '{}'", p, dir)
+    } else if lower.ends_with(".tar.gz") || lower.ends_with(".tgz") {
+        format!("tar xzf '{}' -C '{}'", p, dir)
+    } else if lower.ends_with(".tar") {
+        format!("tar xf '{}' -C '{}'", p, dir)
+    } else {
+        return bad_req("Only .zip, .tar.gz, .tgz and .tar are supported.");
+    };
+    let out = tokio::task::spawn_blocking(move || Command::new("sh").args(["-c", &cmd]).output()).await;
+    match out {
+        Ok(Ok(o)) if o.status.success() => {
+            state.db.log_audit("admin", "FILE_EXTRACT", &p, &dir);
+            Json(json!({ "success": true, "dir": dir })).into_response()
+        }
+        Ok(Ok(o)) => bad_req(String::from_utf8_lossy(&o.stderr).trim()),
+        Ok(Err(e)) => bad_req(&e.to_string()),
+        Err(e) => bad_req(&e.to_string()),
+    }
+}
+
+// ───────────── 실시간 웹 터미널 (WebSocket + PTY) ─────────────
+
+static TERM_SESSIONS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+const TERM_MAX_SESSIONS: usize = 5;
+
+fn same_origin(headers: &HeaderMap) -> bool {
+    let Some(origin) = headers.get(header::ORIGIN).and_then(|v| v.to_str().ok()) else {
+        return true;
+    };
+    let host = headers.get(header::HOST).and_then(|v| v.to_str().ok()).unwrap_or("");
+    let o = origin.trim_start_matches("https://").trim_start_matches("http://");
+    !host.is_empty() && o == host
+}
+
+async fn handle_terminal_ws(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    ws: axum::extract::ws::WebSocketUpgrade,
+) -> Response {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    if !same_origin(&headers) {
+        return (StatusCode::FORBIDDEN, "Cross-origin terminal connection refused.").into_response();
+    }
+    if TERM_SESSIONS.load(std::sync::atomic::Ordering::SeqCst) >= TERM_MAX_SESSIONS {
+        return (StatusCode::TOO_MANY_REQUESTS, "Too many terminal sessions.").into_response();
+    }
+    ws.on_upgrade(move |socket| terminal_session(socket, state))
+}
+
+async fn terminal_session(socket: axum::extract::ws::WebSocket, state: Arc<AppState>) {
+    use axum::extract::ws::Message;
+    use futures_util::{SinkExt, StreamExt};
+    use portable_pty::{native_pty_system, CommandBuilder, PtySize};
+    use std::io::{Read, Write};
+
+    TERM_SESSIONS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    let (mut ws_tx, mut ws_rx) = socket.split();
+    let pair = match native_pty_system().openpty(PtySize { rows: 30, cols: 120, pixel_width: 0, pixel_height: 0 }) {
+        Ok(p) => p,
+        Err(e) => {
+            let _ = ws_tx.send(Message::Text(format!("PTY error: {}\r\n", e).into())).await;
+            TERM_SESSIONS.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
+            return;
+        }
+    };
+    let mut cmd = if cfg!(windows) {
+        CommandBuilder::new("cmd.exe")
+    } else {
+        let mut c = CommandBuilder::new(if FsPath::new("/bin/bash").exists() { "/bin/bash" } else { "/bin/sh" });
+        c.arg("-l");
+        c
+    };
+    cmd.env("TERM", "xterm-256color");
+    cmd.env("LANG", "C.UTF-8");
+    if cfg!(unix) {
+        cmd.env("HOME", "/root");
+        cmd.cwd("/root");
+    }
+    let mut child = match pair.slave.spawn_command(cmd) {
+        Ok(c) => c,
+        Err(e) => {
+            let _ = ws_tx.send(Message::Text(format!("Shell error: {}\r\n", e).into())).await;
+            TERM_SESSIONS.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
+            return;
+        }
+    };
+    drop(pair.slave);
+    let master = pair.master;
+    let mut reader = match master.try_clone_reader() {
+        Ok(r) => r,
+        Err(_) => {
+            let _ = child.kill();
+            TERM_SESSIONS.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
+            return;
+        }
+    };
+    let mut writer = match master.take_writer() {
+        Ok(w) => w,
+        Err(_) => {
+            let _ = child.kill();
+            TERM_SESSIONS.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
+            return;
+        }
+    };
+    state.db.log_audit("admin", "TERMINAL_OPEN", "pty", "interactive web terminal opened");
+    let (tx, mut rx) = tokio::sync::mpsc::channel::<Vec<u8>>(64);
+    std::thread::spawn(move || {
+        let mut buf = [0u8; 8192];
+        loop {
+            match reader.read(&mut buf) {
+                Ok(0) | Err(_) => break,
+                Ok(n) => {
+                    if tx.blocking_send(buf[..n].to_vec()).is_err() {
+                        break;
+                    }
+                }
+            }
+        }
+    });
+    loop {
+        tokio::select! {
+            out = rx.recv() => {
+                match out {
+                    Some(data) => {
+                        if ws_tx.send(Message::Binary(data.into())).await.is_err() {
+                            break;
+                        }
+                    }
+                    None => {
+                        let _ = ws_tx.send(Message::Text("\r\n[session ended]\r\n".to_string().into())).await;
+                        break;
+                    }
+                }
+            }
+            msg = ws_rx.next() => {
+                match msg {
+                    Some(Ok(Message::Text(t))) => {
+                        let v: Value = serde_json::from_str(t.as_str()).unwrap_or(Value::Null);
+                        match v["t"].as_str() {
+                            Some("i") => {
+                                if let Some(d) = v["d"].as_str() {
+                                    let _ = writer.write_all(d.as_bytes());
+                                    let _ = writer.flush();
+                                }
+                            }
+                            Some("r") => {
+                                let cols = v["c"].as_u64().unwrap_or(120).clamp(20, 400) as u16;
+                                let rows = v["r"].as_u64().unwrap_or(30).clamp(5, 200) as u16;
+                                let _ = master.resize(PtySize { rows, cols, pixel_width: 0, pixel_height: 0 });
+                            }
+                            _ => {}
+                        }
+                    }
+                    Some(Ok(Message::Binary(b))) => {
+                        let _ = writer.write_all(&b);
+                        let _ = writer.flush();
+                    }
+                    Some(Ok(Message::Close(_))) | None | Some(Err(_)) => break,
+                    _ => {}
+                }
+            }
+        }
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+    TERM_SESSIONS.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
+    state.db.log_audit("admin", "TERMINAL_CLOSE", "pty", "interactive web terminal closed");
+}
+
+fn run_storage_clean(days: u64, compress: bool) -> (usize, u64) {
+    let cutoff = SystemTime::now()
+        .checked_sub(std::time::Duration::from_secs(days * 86400))
+        .unwrap_or(SystemTime::UNIX_EPOCH);
+    let scan_roots: Vec<&str> = if cfg!(unix) { vec!["/var/log", "/www/wwwlogs", "/tmp"] } else { vec![] };
+    let mut cleaned_count: usize = 0;
+    let mut freed_bytes: u64 = 0;
+    for root in scan_roots {
+        if !FsPath::new(root).exists() {
+            continue;
+        }
+        for entry in WalkDir::new(root).max_depth(3).into_iter().flatten() {
+            if !entry.file_type().is_file() {
+                continue;
+            }
+            let p = entry.path();
+            if is_protected_path(p) {
+                continue;
+            }
+            let name = p.file_name().and_then(|n| n.to_str()).unwrap_or("");
+            if !(name.ends_with(".log") || name.ends_with(".gz") || name.ends_with(".tmp")) {
+                continue;
+            }
+            if let Ok(meta) = entry.metadata() {
+                if let Ok(modified) = meta.modified() {
+                    if modified < cutoff {
+                        let sz = meta.len();
+                        if compress && name.ends_with(".log") {
+                            if Command::new("gzip").args(["-f", &p.to_string_lossy()]).status().map(|s| s.success()).unwrap_or(false) {
+                                cleaned_count += 1;
+                                freed_bytes += sz / 2;
+                            }
+                        } else if fs::remove_file(p).is_ok() {
+                            cleaned_count += 1;
+                            freed_bytes += sz;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    (cleaned_count, freed_bytes)
+}
+
+const LOGROTATE_CONF: &str = "/etc/logrotate.d/chost-wwwlogs";
+
+fn write_logrotate_conf(days: u64) -> Result<(), String> {
+    let body = format!(
+        "# managed by CHost\n/www/wwwlogs/*.log {{\n    daily\n    rotate {d}\n    maxage {d}\n    missingok\n    notifempty\n    compress\n    delaycompress\n    copytruncate\n    dateext\n}}\n",
+        d = days
+    );
+    fs::write(LOGROTATE_CONF, body).map_err(|e| e.to_string())?;
+    let out = Command::new("logrotate").args(["-d", LOGROTATE_CONF]).output();
+    match out {
+        Ok(o) if o.status.success() => Ok(()),
+        Ok(o) => Err(String::from_utf8_lossy(&o.stderr).lines().filter(|l| l.contains("error")).collect::<Vec<_>>().join(" ")),
+        Err(_) => Ok(()),
+    }
+}
+
+fn run_log_policy(days: u64) -> String {
+    let (n, freed) = run_storage_clean(days, true);
+    let j = Command::new("journalctl")
+        .args(["--vacuum-time", &format!("{}d", days)])
+        .output()
+        .map(|o| String::from_utf8_lossy(&o.stderr).lines().last().unwrap_or("").to_string())
+        .unwrap_or_default();
+    format!("files={} freed_mb={:.1} journal: {}", n, freed as f64 / 1048576.0, j)
+}
+
+fn spawn_log_policy_scheduler(state: Arc<AppState>) {
+    tokio::spawn(async move {
+        loop {
+            tokio::time::sleep(std::time::Duration::from_secs(60)).await;
+            if state.db.get_setting("log_policy_enabled", "0") != "1" {
+                continue;
+            }
+            use chrono::Timelike;
+            let now = chrono::Local::now();
+            let today = now.format("%Y-%m-%d").to_string();
+            if now.hour() == 4 && state.db.get_setting("log_policy_last_date", "") != today {
+                let _ = state.db.set_setting("log_policy_last_date", &today);
+                let days: u64 = state.db.get_setting("log_policy_days", "30").parse().unwrap_or(30);
+                let res = tokio::task::spawn_blocking(move || run_log_policy(days)).await.unwrap_or_default();
+                state.db.log_audit("system", "LOG_POLICY_RUN", "logs", &res);
+            }
+        }
+    });
+}
+
+async fn handle_log_policy_get(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Response {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    Json(json!({
+        "success": true,
+        "enabled": state.db.get_setting("log_policy_enabled", "0") == "1",
+        "days": state.db.get_setting("log_policy_days", "30").parse::<u64>().unwrap_or(30),
+        "logrotate": FsPath::new(LOGROTATE_CONF).exists()
+    }))
+    .into_response()
+}
+
+#[derive(Deserialize)]
+struct LogPolicyReq {
+    enabled: bool,
+    days: u64,
+    #[serde(default)]
+    run_now: bool,
+}
+
+async fn handle_log_policy_save(State(state): State<Arc<AppState>>, headers: HeaderMap, Json(req): Json<LogPolicyReq>) -> Response {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    if !(1..=365).contains(&req.days) {
+        return bad_req("Days must be 1-365.");
+    }
+    if cfg!(unix) {
+        if req.enabled {
+            if let Err(e) = write_logrotate_conf(req.days) {
+                let _ = fs::remove_file(LOGROTATE_CONF);
+                return bad_req(&format!("logrotate config error: {}", e));
+            }
+        } else {
+            let _ = fs::remove_file(LOGROTATE_CONF);
+        }
+    }
+    let _ = state.db.set_setting("log_policy_enabled", if req.enabled { "1" } else { "0" });
+    let _ = state.db.set_setting("log_policy_days", &req.days.to_string());
+    state.db.log_audit("admin", "LOG_POLICY", "logs", &format!("enabled={} days={}", req.enabled, req.days));
+    let mut result = Value::Null;
+    if req.run_now && cfg!(unix) {
+        let d = req.days;
+        let res = tokio::task::spawn_blocking(move || run_log_policy(d)).await.unwrap_or_default();
+        state.db.log_audit("admin", "LOG_POLICY_RUN", "logs", &res);
+        result = json!(res);
+    }
+    Json(json!({ "success": true, "result": result })).into_response()
+}
+
+async fn handle_disk_top(State(state): State<Arc<AppState>>, headers: HeaderMap, Query(q): Query<QueryPath>) -> Response {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    let path = q.path.unwrap_or_else(|| "/".to_string()).trim().to_string();
+    if !path.starts_with('/') || !FsPath::new(&path).is_dir() {
+        return bad_req("Folder not found.");
+    }
+    let p2 = path.clone();
+    let out = tokio::task::spawn_blocking(move || Command::new("timeout").args(["90", "du", "-x", "-B1", "-d1", &p2]).output()).await;
+    let stdout = match out {
+        Ok(Ok(o)) => String::from_utf8_lossy(&o.stdout).to_string(),
+        Ok(Err(e)) => return bad_req(&e.to_string()),
+        Err(e) => return bad_req(&e.to_string()),
+    };
+    let base = path.trim_end_matches('/');
+    let mut total: u64 = 0;
+    let mut items: Vec<(u64, String)> = Vec::new();
+    for line in stdout.lines() {
+        let mut it = line.splitn(2, '\t');
+        let (Some(sz), Some(p)) = (it.next(), it.next()) else { continue };
+        let sz: u64 = sz.trim().parse().unwrap_or(0);
+        let p = p.trim().to_string();
+        if p.trim_end_matches('/') == base || (base.is_empty() && p == "/") {
+            total = sz;
+        } else {
+            items.push((sz, p));
+        }
+    }
+    items.sort_by(|a, b| b.0.cmp(&a.0));
+    let list: Vec<Value> = items.into_iter().take(15).map(|(sz, p)| json!({ "path": p, "size": sz })).collect();
+    Json(json!({ "success": true, "path": path, "total": total, "items": list })).into_response()
+}
+
+
+// ───────────── Pro Features (AI Doctor / Remote Backup / Multi-Server) ─────────────
+
+async fn handle_site_diagnose(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+) -> Response {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    let Ok(Some(site)) = state.db.get_site(id) else {
+        return (StatusCode::NOT_FOUND, Json(json!({ "success": false }))).into_response();
+    };
+    let domain = site.domain.clone();
+    let stype = site.site_type.clone();
+    let root = site.root_path.clone();
+    let pport = site.proxy_port;
+    let svc = app_service_name(&domain);
+    let (logs, fw, lang, is_up) = tokio::task::spawn_blocking(move || {
+        let is_up = pro::check_site_live_status(&domain, &stype, pport, &svc);
+        let logs = pro::collect_site_diagnostics_logs(&domain, &stype, &svc);
+        let det = engine::detect_project(FsPath::new(&root));
+        let fw = det["framework"].as_str().unwrap_or("blank").to_string();
+        let lang = det["language"].as_str().unwrap_or("static").to_string();
+        (logs, fw, lang, is_up)
+    })
+    .await
+    .unwrap_or_default();
+
+    let provider = state.db.get_setting("ai_provider", "builtin");
+    let api_key = state.db.get_setting("ai_api_key", "");
+    let model = state.db.get_setting("ai_model", "");
+    let diag = pro::ai_diagnose_with_status(&provider, &api_key, &model, &site.domain, &fw, &lang, &logs, is_up).await;
+    state.db.log_audit("admin", "AI_DIAGNOSE", &site.domain, diag["mode"].as_str().unwrap_or("builtin"));
+    Json(json!({ "success": true, "diagnosis": diag })).into_response()
+}
+
+#[derive(Deserialize)]
+struct SiteDietCleanReq {
+    items: Vec<String>,
+}
+
+async fn handle_site_diet_analyze(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+) -> Response {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    let Ok(Some(site)) = state.db.get_site(id) else {
+        return (StatusCode::NOT_FOUND, Json(json!({ "success": false }))).into_response();
+    };
+    let root = site.root_path.clone();
+    let res = tokio::task::spawn_blocking(move || pro::analyze_site_diet(&root))
+        .await
+        .unwrap_or_else(|_| json!({ "items": [], "total_human": "0 B", "cleanable_human": "0 B" }));
+    Json(json!({ "success": true, "domain": site.domain, "analysis": res })).into_response()
+}
+
+async fn handle_site_diet_clean(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+    Json(req): Json<SiteDietCleanReq>,
+) -> Response {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    let Ok(Some(site)) = state.db.get_site(id) else {
+        return (StatusCode::NOT_FOUND, Json(json!({ "success": false }))).into_response();
+    };
+    let root = site.root_path.clone();
+    let items = req.items.clone();
+    let res = tokio::task::spawn_blocking(move || pro::clean_site_diet(&root, &items))
+        .await
+        .unwrap_or_else(|e| Err(e.to_string()));
+    match res {
+        Ok(v) => {
+            state.db.log_audit(
+                "admin",
+                "PRO_SITE_DIET",
+                &site.domain,
+                &format!("Freed {} ({} items)", v["freed_human"].as_str().unwrap_or("0 B"), v["cleaned_count"]),
+            );
+            Json(json!({ "success": true, "result": v })).into_response()
+        }
+        Err(e) => (StatusCode::BAD_REQUEST, Json(json!({ "success": false, "error": e }))).into_response(),
+    }
+}
+
+async fn handle_ai_settings_get(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Response {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    let key = state.db.get_setting("ai_api_key", "");
+    Json(json!({
+        "success": true,
+        "provider": state.db.get_setting("ai_provider", "builtin"),
+        "model": state.db.get_setting("ai_model", ""),
+        "has_key": !key.is_empty(),
+    }))
+    .into_response()
+}
+
+#[derive(Deserialize)]
+struct AiSettingsReq {
+    provider: String,
+    #[serde(default)]
+    api_key: String,
+    #[serde(default)]
+    model: String,
+}
+
+async fn handle_ai_settings_save(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Json(req): Json<AiSettingsReq>,
+) -> Response {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    let prov = req.provider.trim();
+    if !matches!(prov, "builtin" | "openai" | "gemini") {
+        return bad_req("Provider must be builtin, openai, or gemini.");
+    }
+    let _ = state.db.set_setting("ai_provider", prov);
+    let _ = state.db.set_setting("ai_model", req.model.trim());
+    if !req.api_key.trim().is_empty() {
+        let _ = state.db.set_setting("ai_api_key", req.api_key.trim());
+    } else if prov == "builtin" {
+        let _ = state.db.set_setting("ai_api_key", "");
+    }
+    state.db.log_audit("admin", "AI_SETTINGS", prov, "");
+    Json(json!({ "success": true })).into_response()
+}
+
+fn load_remote_backup_cfg(db: &Database) -> pro::RemoteBackupCfg {
+    pro::RemoteBackupCfg {
+        enabled: db.get_setting("remote_backup_enabled", "0") == "1",
+        protocol: db.get_setting("remote_backup_protocol", "webdav"),
+        endpoint: db.get_setting("remote_backup_endpoint", ""),
+        bucket: db.get_setting("remote_backup_bucket", ""),
+        region: db.get_setting("remote_backup_region", "us-east-1"),
+        username: db.get_setting("remote_backup_user", ""),
+        password: db.get_setting("remote_backup_pass", ""),
+        prefix: db.get_setting("remote_backup_prefix", "chost"),
+        auto_upload: db.get_setting("remote_backup_auto", "0") == "1",
+    }
+}
+
+async fn handle_remote_backup_get(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Response {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    let cfg = load_remote_backup_cfg(&state.db);
+    Json(json!({
+        "success": true,
+        "enabled": cfg.enabled,
+        "protocol": cfg.protocol,
+        "endpoint": cfg.endpoint,
+        "bucket": cfg.bucket,
+        "region": cfg.region,
+        "username": cfg.username,
+        "has_password": !cfg.password.is_empty(),
+        "prefix": cfg.prefix,
+        "auto_upload": cfg.auto_upload,
+    }))
+    .into_response()
+}
+
+#[derive(Deserialize)]
+struct RemoteBackupSaveReq {
+    enabled: bool,
+    protocol: String,
+    endpoint: String,
+    #[serde(default)]
+    bucket: String,
+    #[serde(default)]
+    region: String,
+    #[serde(default)]
+    username: String,
+    #[serde(default)]
+    password: String,
+    #[serde(default)]
+    prefix: String,
+    #[serde(default)]
+    auto_upload: bool,
+}
+
+async fn handle_remote_backup_save(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Json(req): Json<RemoteBackupSaveReq>,
+) -> Response {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    let prev = load_remote_backup_cfg(&state.db);
+    let pass = if req.password.trim().is_empty() { prev.password } else { req.password };
+    let cfg = pro::RemoteBackupCfg {
+        enabled: req.enabled,
+        protocol: req.protocol.trim().to_string(),
+        endpoint: req.endpoint.trim().to_string(),
+        bucket: req.bucket.trim().to_string(),
+        region: req.region.trim().to_string(),
+        username: req.username.trim().to_string(),
+        password: pass.clone(),
+        prefix: req.prefix.trim().to_string(),
+        auto_upload: req.auto_upload,
+    };
+    if let Err(e) = pro::validate_remote_cfg(&cfg) {
+        return bad_req(&e);
+    }
+    let _ = state.db.set_setting("remote_backup_enabled", if cfg.enabled { "1" } else { "0" });
+    let _ = state.db.set_setting("remote_backup_protocol", &cfg.protocol);
+    let _ = state.db.set_setting("remote_backup_endpoint", &cfg.endpoint);
+    let _ = state.db.set_setting("remote_backup_bucket", &cfg.bucket);
+    let _ = state.db.set_setting("remote_backup_region", &cfg.region);
+    let _ = state.db.set_setting("remote_backup_user", &cfg.username);
+    let _ = state.db.set_setting("remote_backup_pass", &pass);
+    let _ = state.db.set_setting("remote_backup_prefix", &cfg.prefix);
+    let _ = state.db.set_setting("remote_backup_auto", if cfg.auto_upload { "1" } else { "0" });
+    state.db.log_audit("admin", "REMOTE_BACKUP_CFG", &cfg.protocol, &cfg.endpoint);
+    Json(json!({ "success": true })).into_response()
+}
+
+async fn handle_remote_backup_test(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Response {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    let cfg = load_remote_backup_cfg(&state.db);
+    match pro::test_remote_backup(&cfg).await {
+        Ok(msg) => Json(json!({ "success": true, "message": msg })).into_response(),
+        Err(e) => bad_req(&e),
+    }
+}
+
+#[derive(Deserialize, Default)]
+struct RemoteSyncReq {
+    #[serde(default)]
+    name: String,
+}
+
+async fn handle_remote_backup_sync(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    body: Option<Json<RemoteSyncReq>>,
+) -> Response {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    let cfg = load_remote_backup_cfg(&state.db);
+    let req_name = body.map(|b| b.0.name).unwrap_or_default();
+    let dir_name = if !req_name.trim().is_empty() {
+        if !dbtools::valid_backup_name(req_name.trim()) {
+            return bad_req("Invalid backup name.");
+        }
+        req_name.trim().to_string()
+    } else {
+        let list = tokio::task::spawn_blocking(dbtools::list_backups).await.unwrap_or_default();
+        let Some(first) = list.first().and_then(|v| v["name"].as_str()) else {
+            return bad_req("No local backups found.");
+        };
+        first.to_string()
+    };
+    match pro::upload_backup_dir(&cfg, &dir_name).await {
+        Ok(rep) => {
+            state.db.log_audit("admin", "REMOTE_BACKUP_SYNC", &dir_name, &rep.to_string());
+            Json(json!({ "success": rep["ok"] == true, "name": dir_name, "report": rep })).into_response()
+        }
+        Err(e) => bad_req(&e),
+    }
+}
+
+fn load_nodes(db: &Database) -> Vec<pro::NodeEntry> {
+    let raw = db.get_setting("pro_nodes", "[]");
+    serde_json::from_str(&raw).unwrap_or_default()
+}
+
+fn save_nodes(db: &Database, nodes: &[pro::NodeEntry]) {
+    if let Ok(s) = serde_json::to_string(nodes) {
+        let _ = db.set_setting("pro_nodes", &s);
+    }
+}
+
+async fn handle_nodes_list(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Response {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    let list: Vec<Value> = load_nodes(&state.db)
+        .into_iter()
+        .map(|n| json!({ "id": n.id, "name": n.name, "url": n.url, "entry_path": n.entry_path }))
+        .collect();
+    Json(json!({ "success": true, "nodes": list })).into_response()
+}
+
+#[derive(Deserialize)]
+struct NodeAddReq {
+    name: String,
+    url: String,
+    password: String,
+    #[serde(default)]
+    entry_path: String,
+}
+
+async fn handle_nodes_add(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Json(req): Json<NodeAddReq>,
+) -> Response {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    let name = req.name.trim();
+    let url = req.url.trim().trim_end_matches('/');
+    if name.is_empty() || name.len() > 60 {
+        return bad_req("Node name is required.");
+    }
+    if !pro::valid_node_url(url) {
+        return bad_req("Valid http(s):// URL is required.");
+    }
+    if req.password.is_empty() {
+        return bad_req("Panel password is required.");
+    }
+    let node = pro::NodeEntry {
+        id: uuid::Uuid::new_v4().to_string()[..8].to_string(),
+        name: name.to_string(),
+        url: url.to_string(),
+        password: req.password,
+        entry_path: req.entry_path.trim().to_string(),
+    };
+    let status = pro::fetch_node_status(&node).await;
+    let mut nodes = load_nodes(&state.db);
+    nodes.push(node.clone());
+    save_nodes(&state.db, &nodes);
+    state.db.log_audit("admin", "NODE_ADD", &node.name, &node.url);
+    Json(json!({
+        "success": true,
+        "node": { "id": node.id, "name": node.name, "url": node.url, "entry_path": node.entry_path },
+        "status": status
+    }))
+    .into_response()
+}
+
+async fn handle_nodes_delete(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+) -> Response {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    let mut nodes = load_nodes(&state.db);
+    let before = nodes.len();
+    nodes.retain(|n| n.id != id);
+    if nodes.len() == before {
+        return (StatusCode::NOT_FOUND, Json(json!({ "success": false }))).into_response();
+    }
+    save_nodes(&state.db, &nodes);
+    state.db.log_audit("admin", "NODE_DELETE", &id, "");
+    Json(json!({ "success": true })).into_response()
+}
+
+async fn handle_node_status(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+) -> Response {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    let nodes = load_nodes(&state.db);
+    let Some(node) = nodes.into_iter().find(|n| n.id == id) else {
+        return (StatusCode::NOT_FOUND, Json(json!({ "success": false }))).into_response();
+    };
+    let status = pro::fetch_node_status(&node).await;
+    Json(json!({ "success": true, "id": id, "status": status })).into_response()
+}
+
+async fn handle_site_health(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+) -> Response {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    let Ok(Some(site)) = state.db.get_site(id) else {
+        return (StatusCode::NOT_FOUND, Json(json!({ "success": false }))).into_response();
+    };
+    if site.site_type != "proxy" {
+        return Json(json!({ "success": true, "applicable": false })).into_response();
+    }
+    let svc = app_service_name(&site.domain);
+    let service = if cfg!(unix) {
+        Command::new("systemctl")
+            .args(["is-active", &svc])
+            .output()
+            .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+            .unwrap_or_default()
+    } else {
+        String::new()
+    };
+    let (port, host) = (site.proxy_port, site.domain.clone());
+    let code = tokio::task::spawn_blocking(move || engine::probe_http(port, &host))
+        .await
+        .ok()
+        .flatten();
+    let status = match (code, service.as_str()) {
+        (Some(c), _) if c < 500 => "healthy",
+        (Some(_), _) => "error",
+        (None, "active") | (None, "activating") => "starting",
+        _ => "down",
+    };
+    Json(json!({
+        "success": true,
+        "applicable": true,
+        "status": status,
+        "http_status": code,
+        "service": service,
+        "port": port
+    }))
+    .into_response()
+}
+
 async fn handle_switch_site_php(
     State(state): State<Arc<AppState>>,
     headers: HeaderMap,
@@ -723,12 +3853,48 @@ async fn handle_switch_site_php(
     if !is_authed(&state, &headers) {
         return unauthorized();
     }
-    let _ = state.db.update_site_php(id, req.php_version.trim());
+    let ver = req.php_version.trim();
+    if cfg!(unix) {
+        let sock = format!("/run/php/php{}-fpm.sock", ver);
+        let bin = format!("/usr/bin/php{}", ver);
+        let svc_active = Command::new("systemctl")
+            .args(["is-active", &format!("php{}-fpm", ver)])
+            .output()
+            .map(|o| String::from_utf8_lossy(&o.stdout).trim() == "active")
+            .unwrap_or(false);
+        if !FsPath::new(&sock).exists() && !svc_active {
+            let err_msg = if FsPath::new(&bin).exists() {
+                format!("PHP {} FPM 서비스가 실행 중이 아닙니다. [런타임 스토어]에서 상태를 확인해 주세요.", ver)
+            } else {
+                format!("PHP {} 버전이 서버에 설치되어 있지 않습니다. [런타임 스토어]에서 먼저 설치해 주세요.", ver)
+            };
+            return (StatusCode::BAD_REQUEST, Json(json!({ "success": false, "error": err_msg }))).into_response();
+        }
+    }
+    if let Ok(Some(site)) = state.db.get_site(id) {
+        if cfg!(unix) {
+            let ws = detect_active_webserver();
+            let conf_path = if ws == "apache2" {
+                format!("/etc/apache2/sites-available/{}.conf", site.domain)
+            } else {
+                format!("/etc/nginx/sites-available/{}.conf", site.domain)
+            };
+            if let Ok(txt) = fs::read_to_string(&conf_path) {
+                let mut updated = txt;
+                for v in ["7.4", "8.0", "8.1", "8.2", "8.3", "8.4"] {
+                    updated = updated.replace(&format!("php{}-fpm.sock", v), &format!("php{}-fpm.sock", ver));
+                }
+                let _ = fs::write(&conf_path, updated);
+                let _ = reload_active_webserver(ws);
+            }
+        }
+    }
+    let _ = state.db.update_site_php(id, ver);
     state.db.log_audit(
         "admin",
         "SWITCH_PHP",
         &format!("site:{}", id),
-        &format!("php={}", req.php_version),
+        &format!("php={}", ver),
     );
     Json(json!({ "success": true })).into_response()
 }
@@ -746,21 +3912,12 @@ async fn handle_issue_ssl(
         return (StatusCode::NOT_FOUND, Json(json!({ "success": false }))).into_response();
     };
     if cfg!(unix) {
-        let out = Command::new("certbot")
-            .args([
-                "--nginx",
-                "-d",
-                &site.domain,
-                "--non-interactive",
-                "--agree-tos",
-                "--register-unsafely-without-email",
-            ])
-            .output();
-        if let Ok(o) = out {
-            if !o.status.success() {
-                let err = String::from_utf8_lossy(&o.stderr).to_string();
-                return Json(json!({ "success": false, "error": err })).into_response();
-            }
+        if let Err(err) = run_certbot_auto(&site.domain) {
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(json!({ "success": false, "error": err })),
+            )
+                .into_response();
         }
     }
     let _ = state.db.update_site_ssl(id, true);
@@ -768,16 +3925,90 @@ async fn handle_issue_ssl(
     Json(json!({ "success": true })).into_response()
 }
 
+#[derive(Deserialize, Default)]
+struct DeleteSiteQuery {
+    del_ftp: Option<bool>,
+    del_db: Option<bool>,
+    del_files: Option<bool>,
+}
+
 async fn handle_delete_site(
     State(state): State<Arc<AppState>>,
     headers: HeaderMap,
     Path(id): Path<i64>,
+    Query(q): Query<DeleteSiteQuery>,
 ) -> Response {
     if !is_authed(&state, &headers) {
         return unauthorized();
     }
+    let site = state.db.get_site(id).ok().flatten();
+    if let Some(ref s) = site {
+        if cfg!(unix) {
+            let _ = fs::remove_file(format!("/etc/nginx/sites-enabled/{}.conf", s.domain));
+            let _ = fs::remove_file(format!("/etc/nginx/sites-available/{}.conf", s.domain));
+            let _ = Command::new("a2dissite").arg(format!("{}.conf", s.domain)).output();
+            let _ = Command::new("a2dissite").arg(format!("{}-le-ssl.conf", s.domain)).output();
+            let _ = fs::remove_file(format!("/etc/apache2/sites-available/{}.conf", s.domain));
+            let _ = fs::remove_file(format!("/etc/apache2/sites-available/{}-le-ssl.conf", s.domain));
+            let _ = reload_active_webserver(detect_active_webserver());
+
+            // 이 사이트 전용 Let's Encrypt 인증서도 정리 (남겨두면 갱신 실패 알림의 원인이 됨)
+            if s.ssl_enabled
+                && !s.domain.contains('/')
+                && !s.domain.contains("..")
+                && FsPath::new(&format!("/etc/letsencrypt/live/{}", s.domain)).exists()
+            {
+                let _ = Command::new("certbot")
+                    .args(["delete", "--cert-name", &s.domain, "--non-interactive"])
+                    .output();
+            }
+
+            let app_svc = app_service_name(&s.domain);
+            let app_unit = format!("/etc/systemd/system/{}", app_svc);
+            if FsPath::new(&app_unit).exists() {
+                let _ = Command::new("systemctl").args(["disable", "--now", &app_svc]).output();
+                let _ = fs::remove_file(&app_unit);
+                let _ = Command::new("systemctl").arg("daemon-reload").output();
+            }
+
+            if q.del_ftp.unwrap_or(false) {
+                let safe_fu = sanitize_ident(Some(&s.ftp_user), 24);
+                if !safe_fu.is_empty() {
+                    let _ = Command::new("userdel").arg(&safe_fu).output();
+                }
+            }
+            if q.del_db.unwrap_or(false) {
+                let safe_dn = sanitize_ident(Some(&s.db_name), 32);
+                let safe_du = sanitize_ident(Some(&s.db_user), 24);
+                if !safe_dn.is_empty() || !safe_du.is_empty() {
+                    let mut sql = String::new();
+                    if !safe_dn.is_empty() {
+                        sql.push_str(&format!("DROP DATABASE IF EXISTS `{}`; ", safe_dn));
+                    }
+                    if !safe_du.is_empty() {
+                        sql.push_str(&format!("DROP USER IF EXISTS '{}'@'localhost'; ", safe_du));
+                    }
+                    sql.push_str("FLUSH PRIVILEGES;");
+                    let _ = Command::new("mysql").args(["-e", &sql]).output();
+                }
+            }
+            if q.del_files.unwrap_or(false) && s.root_path.starts_with("/www/wwwroot/") && s.root_path.len() > 14 {
+                let _ = fs::remove_dir_all(&s.root_path);
+            }
+        }
+        state.db.log_audit(
+            "admin",
+            "DELETE_SITE",
+            &s.domain,
+            &format!(
+                "ftp={}, db={}, files={}",
+                q.del_ftp.unwrap_or(false),
+                q.del_db.unwrap_or(false),
+                q.del_files.unwrap_or(false)
+            ),
+        );
+    }
     let _ = state.db.delete_site(id);
-    state.db.log_audit("admin", "DELETE_SITE", &format!("site:{}", id), "Site removed");
     Json(json!({ "success": true })).into_response()
 }
 
@@ -786,7 +4017,13 @@ fn cmd_exists(bin: &str) -> bool {
         return false;
     }
     Command::new("sh")
-        .args(["-c", &format!("export PATH=\"$HOME/.cargo/bin:$PATH\"; command -v {} >/dev/null 2>&1", bin)])
+        .args([
+            "-c",
+            &format!(
+                "export PATH=\"/root/.cargo/bin:$HOME/.cargo/bin:/usr/local/cargo/bin:$PATH\"; command -v {} >/dev/null 2>&1",
+                bin
+            ),
+        ])
         .status()
         .map(|s| s.success())
         .unwrap_or(false)
@@ -797,18 +4034,22 @@ async fn handle_runtimes_status(State(state): State<Arc<AppState>>, headers: Hea
         return unauthorized();
     }
     let setup_completed = state.db.get_setting("setup_completed", "0") == "1";
+    let nginx_active = service_is_active("nginx");
+    let apache_active = service_is_active("apache2");
     let items = json!([
-        { "id": "nginx", "name": "Nginx", "category": "web", "desc": "고성능 웹서버 & 리버스 프록시 (권장)", "installed": cmd_exists("nginx") },
-        { "id": "apache2", "name": "Apache2", "category": "web", "desc": ".htaccess 호환 전통 웹서버", "installed": cmd_exists("apache2") },
+        { "id": "nginx", "name": "Nginx (권장)", "category": "web", "desc": "고성능 웹서버 & 리버스 프록시 (권장)", "installed": nginx_active, "binary_present": cmd_exists("nginx"), "active": nginx_active },
+        { "id": "apache2", "name": "Apache2", "category": "web", "desc": ".htaccess 호환 전통 웹서버", "installed": apache_active, "binary_present": cmd_exists("apache2"), "active": apache_active },
         { "id": "mariadb", "name": "MariaDB (MySQL)", "category": "db", "desc": "MySQL 호환 관계형 데이터베이스", "installed": cmd_exists("mariadb") || cmd_exists("mysql") },
+        { "id": "postgresql", "name": "PostgreSQL", "category": "db", "desc": "고급 오픈소스 관계형 데이터베이스", "installed": FsPath::new("/usr/lib/postgresql").exists() },
         { "id": "certbot", "name": "Certbot (SSL)", "category": "web", "desc": "Let's Encrypt 무료 HTTPS 자동발급", "installed": cmd_exists("certbot") },
-        { "id": "php8.4", "name": "PHP 8.4", "category": "lang", "desc": "차세대 최신 PHP-FPM 런타임 (성능/보안 최적화)", "installed": FsPath::new("/usr/sbin/php-fpm8.4").exists() || cmd_exists("php8.4") },
         { "id": "php8.3", "name": "PHP 8.3", "category": "lang", "desc": "최신 PHP-FPM 런타임 (CBoard/WordPress 권장)", "installed": FsPath::new("/usr/sbin/php-fpm8.3").exists() || cmd_exists("php8.3") },
         { "id": "php8.2", "name": "PHP 8.2", "category": "lang", "desc": "안정화 PHP-FPM 런타임", "installed": FsPath::new("/usr/sbin/php-fpm8.2").exists() || cmd_exists("php8.2") },
+        { "id": "php8.4", "name": "PHP 8.4", "category": "lang", "desc": "최신 PHP / 신규 프레임워크", "installed": FsPath::new("/usr/sbin/php-fpm8.4").exists() || cmd_exists("php8.4") },
+        { "id": "php8.1", "name": "PHP 8.1", "category": "lang", "desc": "안정 PHP / 호환용", "installed": FsPath::new("/usr/sbin/php-fpm8.1").exists() || cmd_exists("php8.1") },
         { "id": "php7.4", "name": "PHP 7.4", "category": "lang", "desc": "레거시 그누보드5 / 구형 PHP 호환", "installed": FsPath::new("/usr/sbin/php-fpm7.4").exists() || cmd_exists("php7.4") },
         { "id": "python3", "name": "Python 3 (pip/venv)", "category": "lang", "desc": "FastAPI / Django / Flask 런타임", "installed": cmd_exists("python3") && cmd_exists("pip3") },
         { "id": "node", "name": "Node.js 22 LTS", "category": "lang", "desc": "Next.js / Express / React 런타임", "installed": cmd_exists("node") },
-        { "id": "rust", "name": "Rust (cargo)", "category": "lang", "desc": "CRust / 초고속 시스템 웹 런타임", "installed": cmd_exists("cargo") },
+        { "id": "rust", "name": "Rust (cargo)", "category": "lang", "desc": "CRust / 초고속 시스템 웹 런타임", "installed": FsPath::new("/root/.cargo/bin/cargo").exists() || cmd_exists("cargo") },
         { "id": "java", "name": "OpenJDK 21 LTS", "category": "lang", "desc": "Spring Boot / Java 런타임", "installed": cmd_exists("java") }
     ]);
     Json(json!({
@@ -919,11 +4160,13 @@ async fn handle_runtimes_install(
                     "nginx" => run_step("Nginx (80/443)", "systemctl disable --now apache2 2>/dev/null || true; DEBIAN_FRONTEND=noninteractive apt-get install -y nginx && systemctl enable --now nginx"),
                     "apache2" => run_step("Apache2 (80/443)", "systemctl disable --now nginx 2>/dev/null || true; DEBIAN_FRONTEND=noninteractive apt-get install -y apache2 && a2enmod rewrite proxy proxy_http proxy_fcgi setenvif ssl && systemctl enable --now apache2"),
                     "mariadb" => run_step("MariaDB", "DEBIAN_FRONTEND=noninteractive apt-get install -y mariadb-server && systemctl enable --now mariadb"),
-                    "certbot" => run_step("Certbot", "DEBIAN_FRONTEND=noninteractive apt-get install -y certbot python3-certbot-nginx python3-certbot-apache"),
-                    "php8.4" => run_step("PHP 8.4", "DEBIAN_FRONTEND=noninteractive apt-get install -y php8.4-fpm php8.4-mysql php8.4-mbstring php8.4-xml php8.4-curl php8.4-zip php8.4-gd && systemctl enable --now php8.4-fpm"),
-                    "php8.3" => run_step("PHP 8.3", "DEBIAN_FRONTEND=noninteractive apt-get install -y php8.3-fpm php8.3-mysql php8.3-mbstring php8.3-xml php8.3-curl php8.3-zip php8.3-gd && systemctl enable --now php8.3-fpm"),
-                    "php8.2" => run_step("PHP 8.2", "DEBIAN_FRONTEND=noninteractive apt-get install -y php8.2-fpm php8.2-mysql php8.2-mbstring php8.2-xml php8.2-curl php8.2-zip php8.2-gd && systemctl enable --now php8.2-fpm"),
-                    "php7.4" => run_step("PHP 7.4", "DEBIAN_FRONTEND=noninteractive apt-get install -y php7.4-fpm php7.4-mysql php7.4-mbstring php7.4-xml php7.4-curl php7.4-zip php7.4-gd && systemctl enable --now php7.4-fpm"),
+                    "postgresql" => run_step("PostgreSQL", "DEBIAN_FRONTEND=noninteractive apt-get install -y postgresql && systemctl enable --now postgresql"),
+                    "certbot" => run_step("Certbot", "DEBIAN_FRONTEND=noninteractive apt-get install -y certbot python3-certbot-nginx python3-certbot-apache && (if systemctl is-active --quiet apache2 && ! systemctl is-active --quiet nginx; then systemctl disable --now nginx 2>/dev/null || true; else systemctl disable --now apache2 2>/dev/null || true; fi)"),
+                    "php8.3" => run_step("PHP 8.3", "DEBIAN_FRONTEND=noninteractive apt-get install -y php8.3-fpm php8.3-mysql php8.3-mbstring php8.3-xml php8.3-curl php8.3-zip php8.3-gd && systemctl enable --now php8.3-fpm && (systemctl is-enabled --quiet nginx 2>/dev/null && systemctl disable --now apache2 2>/dev/null || true)"),
+                    "php8.4" => run_step("PHP 8.4", "DEBIAN_FRONTEND=noninteractive apt-get install -y php8.4-fpm php8.4-mysql php8.4-mbstring php8.4-xml php8.4-curl php8.4-zip php8.4-gd && systemctl enable --now php8.4-fpm && (systemctl is-enabled --quiet nginx 2>/dev/null && systemctl disable --now apache2 2>/dev/null || true)"),
+                    "php8.1" => run_step("PHP 8.1", "DEBIAN_FRONTEND=noninteractive apt-get install -y php8.1-fpm php8.1-mysql php8.1-mbstring php8.1-xml php8.1-curl php8.1-zip php8.1-gd && systemctl enable --now php8.1-fpm && (systemctl is-enabled --quiet nginx 2>/dev/null && systemctl disable --now apache2 2>/dev/null || true)"),
+                    "php8.2" => run_step("PHP 8.2", "DEBIAN_FRONTEND=noninteractive apt-get install -y php8.2-fpm php8.2-mysql php8.2-mbstring php8.2-xml php8.2-curl php8.2-zip php8.2-gd && systemctl enable --now php8.2-fpm && (systemctl is-enabled --quiet nginx 2>/dev/null && systemctl disable --now apache2 2>/dev/null || true)"),
+                    "php7.4" => run_step("PHP 7.4", "DEBIAN_FRONTEND=noninteractive apt-get install -y php7.4-fpm php7.4-mysql php7.4-mbstring php7.4-xml php7.4-curl php7.4-zip php7.4-gd && systemctl enable --now php7.4-fpm && (systemctl is-enabled --quiet nginx 2>/dev/null && systemctl disable --now apache2 2>/dev/null || true)"),
                     "python3" => run_step("Python 3", "DEBIAN_FRONTEND=noninteractive apt-get install -y python3 python3-pip python3-venv"),
                     "node" => run_step("Node.js 22 LTS", "curl -fsSL https://deb.nodesource.com/setup_22.x | bash - && DEBIAN_FRONTEND=noninteractive apt-get install -y nodejs"),
                     "rust" => run_step("Rust", "curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y"),
@@ -931,12 +4174,160 @@ async fn handle_runtimes_install(
                     _ => {}
                 }
             }
+            if items.iter().any(|x| x == "nginx" || x == "apache2") {
+                append("\n>>> 기존 사이트 설정을 새 웹서버 형식으로 이전합니다...");
+                let rep = migrate_sites_to_active_webserver(&st.db);
+                append(&format!(">>> 이전 결과: {}", rep));
+            }
             append("\n=== 모든 선택 패키지 설치 작업이 종료되었습니다 ===");
         } else {
             append("Non-Unix environment: simulated install complete.");
         }
 
         let _ = st.db.set_setting("setup_completed", "1");
+        st.install_running.store(false, Ordering::SeqCst);
+    });
+
+    Json(json!({ "success": true, "started": true })).into_response()
+}
+
+
+async fn handle_runtimes_uninstall(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Json(req): Json<UninstallRuntimeReq>,
+) -> Response {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    let target = req.id.trim();
+    if target.is_empty() {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "success": false, "error": "삭제할 패키지 ID가 올바르지 않습니다." })),
+        )
+            .into_response();
+    }
+
+    if state.install_running.swap(true, Ordering::SeqCst) {
+        return (
+            StatusCode::CONFLICT,
+            Json(json!({ "success": false, "error": "이미 다른 패키지 설치 또는 삭제 작업이 진행 중입니다." })),
+        )
+            .into_response();
+    }
+
+    // Dependency check for PHP
+    if target.starts_with("php") {
+        let ver = target.trim_start_matches("php");
+        if let Ok(sites) = state.db.list_sites() {
+            let in_use: Vec<String> = sites
+                .into_iter()
+                .filter(|s| s.site_type == "php" && (s.php_version == ver || s.php_version == target))
+                .map(|s| s.domain)
+                .collect();
+            if !in_use.is_empty() && !req.force.unwrap_or(false) {
+                state.install_running.store(false, Ordering::SeqCst);
+                return (
+                    StatusCode::BAD_REQUEST,
+                    Json(json!({
+                        "success": false,
+                        "error": format!(
+                            "현재 등록된 사이트 [{}]에서 {}을(를) 사용 중입니다. 사이트 설정에서 PHP 버전을 먼저 변경해 주세요.",
+                            in_use.join(", "),
+                            target
+                        )
+                    })),
+                )
+                    .into_response();
+            }
+        }
+    }
+
+    // Dependency check for Web Server
+    let nginx_act = service_is_active("nginx");
+    let apache_act = service_is_active("apache2");
+    if (target == "nginx" && nginx_act && !apache_act) || (target == "apache2" && apache_act && !nginx_act) {
+        if !req.force.unwrap_or(false) {
+            state.install_running.store(false, Ordering::SeqCst);
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(json!({
+                    "success": false,
+                    "error": "현재 유일하게 동작 중인 웹서버입니다. 삭제 전 대체 웹서버를 먼저 가동하거나 강제 확인이 필요합니다."
+                })),
+            )
+                .into_response();
+        }
+    }
+
+    let log_path = state.data_dir.join("install.log");
+    let _ = fs::write(
+        &log_path,
+        format!(
+            "=== CHost Runtime Uninstaller Started ({}) ===\nTarget: {}\n\n",
+            Utc::now().format("%Y-%m-%d %H:%M:%S"),
+            target
+        ),
+    );
+    state.db.log_audit("admin", "RUNTIME_UNINSTALL", "runtimes", target);
+
+    let st = state.clone();
+    let pkg_id = target.to_string();
+    tokio::task::spawn_blocking(move || {
+        use std::io::Write;
+        let append = |msg: &str| {
+            if let Ok(mut f) = fs::OpenOptions::new().create(true).append(true).open(&log_path) {
+                let _ = writeln!(f, "{}", msg);
+            }
+        };
+
+        if cfg!(unix) {
+            let run_step = |label: &str, cmd: &str| {
+                append(&format!("\n>>> [{}] 패키지 삭제 중...", label));
+                match Command::new("bash").args(["-c", cmd]).output() {
+                    Ok(o) => {
+                        let out = String::from_utf8_lossy(&o.stdout);
+                        let err = String::from_utf8_lossy(&o.stderr);
+                        let tail_out: Vec<&str> = out.lines().rev().take(10).collect();
+                        for l in tail_out.into_iter().rev() {
+                            append(l);
+                        }
+                        if !o.status.success() {
+                            let tail_err: Vec<&str> = err.lines().rev().take(10).collect();
+                            for l in tail_err.into_iter().rev() {
+                                append(&format!("[ERR] {}", l));
+                            }
+                            append(&format!(">>> [{}] 실패 (code: {:?})", label, o.status.code()));
+                        } else {
+                            append(&format!(">>> [{}] 삭제 완료!", label));
+                        }
+                    }
+                    Err(e) => append(&format!(">>> [{}] 실행 오류: {}", label, e)),
+                }
+            };
+
+            match pkg_id.as_str() {
+                "nginx" => run_step("Nginx", "systemctl stop nginx 2>/dev/null || true; DEBIAN_FRONTEND=noninteractive apt-get remove -y nginx nginx-common nginx-core && apt-get autoremove -y"),
+                "apache2" => run_step("Apache2", "systemctl stop apache2 2>/dev/null || true; DEBIAN_FRONTEND=noninteractive apt-get remove -y apache2 apache2-bin && apt-get autoremove -y"),
+                "mariadb" => run_step("MariaDB", "systemctl stop mariadb 2>/dev/null || true; DEBIAN_FRONTEND=noninteractive apt-get remove -y mariadb-server mariadb-client && apt-get autoremove -y"),
+                "postgresql" => run_step("PostgreSQL", "systemctl stop postgresql 2>/dev/null || true; DEBIAN_FRONTEND=noninteractive apt-get remove -y postgresql && apt-get autoremove -y"),
+                "certbot" => run_step("Certbot", "DEBIAN_FRONTEND=noninteractive apt-get remove -y certbot python3-certbot-nginx python3-certbot-apache && apt-get autoremove -y"),
+                "php8.4" => run_step("PHP 8.4", "systemctl stop php8.4-fpm 2>/dev/null || true; DEBIAN_FRONTEND=noninteractive apt-get remove -y php8.4-fpm php8.4-mysql php8.4-mbstring php8.4-xml php8.4-curl php8.4-zip php8.4-gd && apt-get autoremove -y"),
+                "php8.3" => run_step("PHP 8.3", "systemctl stop php8.3-fpm 2>/dev/null || true; DEBIAN_FRONTEND=noninteractive apt-get remove -y php8.3-fpm php8.3-mysql php8.3-mbstring php8.3-xml php8.3-curl php8.3-zip php8.3-gd && apt-get autoremove -y"),
+                "php8.2" => run_step("PHP 8.2", "systemctl stop php8.2-fpm 2>/dev/null || true; DEBIAN_FRONTEND=noninteractive apt-get remove -y php8.2-fpm php8.2-mysql php8.2-mbstring php8.2-xml php8.2-curl php8.2-zip php8.2-gd && apt-get autoremove -y"),
+                "php8.1" => run_step("PHP 8.1", "systemctl stop php8.1-fpm 2>/dev/null || true; DEBIAN_FRONTEND=noninteractive apt-get remove -y php8.1-fpm php8.1-mysql php8.1-mbstring php8.1-xml php8.1-curl php8.1-zip php8.1-gd && apt-get autoremove -y"),
+                "php7.4" => run_step("PHP 7.4", "systemctl stop php7.4-fpm 2>/dev/null || true; DEBIAN_FRONTEND=noninteractive apt-get remove -y php7.4-fpm php7.4-mysql php7.4-mbstring php7.4-xml php7.4-curl php7.4-zip php7.4-gd && apt-get autoremove -y"),
+                "python3" => run_step("Python 3 Modules", "DEBIAN_FRONTEND=noninteractive apt-get remove -y python3-pip python3-venv && apt-get autoremove -y"),
+                "node" => run_step("Node.js", "DEBIAN_FRONTEND=noninteractive apt-get remove -y nodejs && rm -f /etc/apt/sources.list.d/nodesource.list && apt-get autoremove -y"),
+                "rust" => run_step("Rust", "rustup self uninstall -y 2>/dev/null || rm -rf /root/.cargo /root/.rustup"),
+                "java" => run_step("OpenJDK 21", "DEBIAN_FRONTEND=noninteractive apt-get remove -y openjdk-21-jdk openjdk-21-jre-headless && apt-get autoremove -y"),
+                _ => append(&format!(">>> 알 수 없는 패키지 ID: {}", pkg_id)),
+            }
+            append("\n=== 패키지 삭제 작업이 종료되었습니다 ===");
+        } else {
+            append("Non-Unix environment: simulated uninstall complete.");
+        }
         st.install_running.store(false, Ordering::SeqCst);
     });
 
@@ -1186,13 +4577,21 @@ async fn handle_storage_clean(
     if req.preview {
         return Json(json!({ "success": true, "preview": true, "message": "Preview mode completed." })).into_response();
     }
+    let (cleaned_count, freed_bytes) = run_storage_clean(req.days, req.compress);
     state.db.log_audit(
         "admin",
         "STORAGE_CLEAN",
         "logs",
-        &format!("days={}, compress={}", req.days, req.compress),
+        &format!("days={}, compress={}, count={}", req.days, req.compress, cleaned_count),
     );
-    Json(json!({ "success": true, "preview": false, "message": "Safe log cleanup completed." })).into_response()
+    Json(json!({
+        "success": true,
+        "preview": false,
+        "cleaned_count": cleaned_count,
+        "freed_mb": (freed_bytes as f64 / 1048576.0 * 100.0).round() / 100.0,
+        "message": format!("Safe log cleanup completed ({} files).", cleaned_count)
+    }))
+    .into_response()
 }
 
 async fn handle_file_read(
@@ -1259,38 +4658,840 @@ async fn handle_terminal_exec(
     }
 }
 
-async fn handle_audits(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Response {
+#[derive(Deserialize)]
+struct AuditsQuery {
+    page: Option<i64>,
+    per_page: Option<i64>,
+}
+
+async fn handle_audits(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Query(q): Query<AuditsQuery>,
+) -> Response {
     if !is_authed(&state, &headers) {
         return unauthorized();
     }
-    let logs = state.db.list_audits(100, 0).unwrap_or_default();
-    Json(json!({ "success": true, "logs": logs })).into_response()
+    const MAX_AUDITS_CAP: i64 = 500;
+    let page = q.page.unwrap_or(1).max(1);
+    let per_page = q.per_page.unwrap_or(30).clamp(1, 100);
+
+    let raw_total = state.db.count_audits().unwrap_or(0);
+    let total = raw_total.min(MAX_AUDITS_CAP);
+    let total_pages = if total == 0 { 1 } else { (total + per_page - 1) / per_page };
+    let cur_page = page.min(total_pages);
+
+    let offset = (cur_page - 1) * per_page;
+    let remain = total.saturating_sub(offset);
+    let fetch_limit = remain.min(per_page);
+
+    let logs = if fetch_limit > 0 {
+        state.db.list_audits(fetch_limit, offset).unwrap_or_default()
+    } else {
+        Vec::new()
+    };
+
+    Json(json!({
+        "success": true,
+        "logs": logs,
+        "page": cur_page,
+        "per_page": per_page,
+        "total": total,
+        "raw_total": raw_total,
+        "total_pages": total_pages,
+        "max_cap": MAX_AUDITS_CAP
+    }))
+    .into_response()
+}
+
+#[derive(Deserialize)]
+struct UpdateSiteCredsReq {
+    ftp_user: Option<String>,
+    ftp_pass: Option<String>,
+    db_name: Option<String>,
+    db_user: Option<String>,
+    db_pass: Option<String>,
+    create_ftp: Option<bool>,
+    create_db: Option<bool>,
+}
+
+async fn handle_update_site_credentials(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+    Json(req): Json<UpdateSiteCredsReq>,
+) -> impl IntoResponse {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    let site = match state.db.get_site(id) {
+        Ok(Some(s)) => s,
+        _ => {
+            return (
+                StatusCode::NOT_FOUND,
+                Json(json!({ "success": false, "error": "Site not found" })),
+            )
+                .into_response()
+        }
+    };
+
+    let mut ftp_user = site.ftp_user.clone();
+    let mut ftp_pass = site.ftp_pass.clone();
+    let mut db_name = site.db_name.clone();
+    let mut db_user = site.db_user.clone();
+    let mut db_pass = site.db_pass.clone();
+
+    let req_fu = sanitize_ident(req.ftp_user.as_deref(), 24);
+    let req_fp = req.ftp_pass.as_deref().unwrap_or("").trim().to_string();
+    if ftp_user.is_empty() && (req.create_ftp.unwrap_or(false) || !req_fu.is_empty()) {
+        let info = provision_sftp_user(
+            &site.domain,
+            &site.root_path,
+            if req_fu.is_empty() { None } else { Some(&req_fu) },
+            if req_fp.is_empty() { None } else { Some(&req_fp) },
+        );
+        ftp_user = info.get("user").and_then(|v| v.as_str()).unwrap_or("").to_string();
+        ftp_pass = info.get("password").and_then(|v| v.as_str()).unwrap_or("").to_string();
+    } else if !ftp_user.is_empty() && !req_fp.is_empty() && req_fp != ftp_pass {
+        if cfg!(unix) {
+            let cmd = format!("echo '{}:{}' | chpasswd", ftp_user, req_fp.replace('\'', ""));
+            let _ = Command::new("sh").args(["-c", &cmd]).output();
+        }
+        ftp_pass = req_fp;
+    }
+
+    let req_dn = sanitize_ident(req.db_name.as_deref(), 32);
+    let req_du = sanitize_ident(req.db_user.as_deref(), 24);
+    let req_dp = req.db_pass.as_deref().unwrap_or("").trim().to_string();
+    if (db_name.is_empty() || db_user.is_empty()) && (req.create_db.unwrap_or(false) || !req_dn.is_empty() || !req_du.is_empty()) {
+        let info = provision_database(
+            &site.domain,
+            if req_dn.is_empty() { None } else { Some(&req_dn) },
+            if req_du.is_empty() { None } else { Some(&req_du) },
+            if req_dp.is_empty() { None } else { Some(&req_dp) },
+        );
+        if info.get("created").and_then(|v| v.as_bool()).unwrap_or(false) {
+            db_name = info.get("db_name").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            db_user = info.get("db_user").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            db_pass = info.get("db_pass").and_then(|v| v.as_str()).unwrap_or("").to_string();
+        } else {
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(json!({ "success": false, "error": info.get("note").and_then(|v| v.as_str()).unwrap_or("DB 생성 실패") })),
+            )
+                .into_response();
+        }
+    } else if !db_user.is_empty() && !req_dp.is_empty() && req_dp != db_pass {
+        if cfg!(unix) {
+            let sql = format!(
+                "ALTER USER '{}'@'localhost' IDENTIFIED BY '{}'; FLUSH PRIVILEGES;",
+                db_user,
+                req_dp.replace('\'', "")
+            );
+            let out = Command::new("mysql").args(["-e", &sql]).output();
+            if !out.map(|o| o.status.success()).unwrap_or(false) {
+                return (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    Json(json!({ "success": false, "error": "MariaDB 비밀번호 변경 실패" })),
+                )
+                    .into_response();
+            }
+        }
+        db_pass = req_dp;
+    }
+
+    let _ = state.db.update_site_credentials(id, &ftp_user, &ftp_pass, &db_name, &db_user, &db_pass);
+    state.db.log_audit("admin", "UPDATE_SITE_CREDS", &site.domain, "Updated FTP/DB credentials");
+    let updated = state.db.get_site(id).ok().flatten();
+    Json(json!({ "success": true, "site": updated })).into_response()
+}
+
+fn dir_size_bytes(path: &str) -> u64 {
+    if !cfg!(unix) || !FsPath::new(path).exists() {
+        return 0;
+    }
+    if let Ok(o) = Command::new("du").args(["-sb", path]).output() {
+        if o.status.success() {
+            let s = String::from_utf8_lossy(&o.stdout);
+            if let Some(tok) = s.split_whitespace().next() {
+                if let Ok(n) = tok.parse::<u64>() {
+                    return n;
+                }
+            }
+        }
+    }
+    0
+}
+
+fn mariadb_db_size_bytes(db_name: &str) -> u64 {
+    let safe = sanitize_ident(Some(db_name), 32);
+    if !cfg!(unix) || safe.is_empty() {
+        return 0;
+    }
+    let sql = format!(
+        "SELECT COALESCE(SUM(DATA_LENGTH + INDEX_LENGTH), 0) FROM information_schema.TABLES WHERE TABLE_SCHEMA='{}';",
+        safe
+    );
+    if let Ok(o) = Command::new("mysql").args(["-N", "-B", "-e", &sql]).output() {
+        if o.status.success() {
+            let s = String::from_utf8_lossy(&o.stdout).trim().to_string();
+            return s.parse::<u64>().unwrap_or(0);
+        }
+    }
+    0
+}
+
+fn active_site_conf_path(domain: &str) -> (&'static str, String) {
+    let ws = detect_active_webserver();
+    if ws == "apache2" {
+        ("apache2", format!("/etc/apache2/sites-available/{}.conf", domain))
+    } else {
+        ("nginx", format!("/etc/nginx/sites-available/{}.conf", domain))
+    }
+}
+
+async fn handle_get_site_conf(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+) -> Response {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    let Some(site) = state.db.get_site(id).ok().flatten() else {
+        return (StatusCode::NOT_FOUND, Json(json!({ "success": false, "error": "Site not found" }))).into_response();
+    };
+    let (ws, conf_path) = active_site_conf_path(&site.domain);
+    let content = fs::read_to_string(&conf_path).unwrap_or_default();
+    let web_bytes = dir_size_bytes(&site.root_path);
+    let db_bytes = mariadb_db_size_bytes(&site.db_name);
+
+    // Parse aliases from server_name / ServerAlias
+    let mut aliases: Vec<String> = Vec::new();
+    for line in content.lines() {
+        let t = line.trim();
+        if ws == "nginx" && t.starts_with("server_name ") {
+            for tok in t.trim_start_matches("server_name ").trim_end_matches(';').split_whitespace() {
+                if tok != site.domain && !aliases.contains(&tok.to_string()) {
+                    aliases.push(tok.to_string());
+                }
+            }
+        } else if ws == "apache2" && t.starts_with("ServerAlias ") {
+            for tok in t.trim_start_matches("ServerAlias ").split_whitespace() {
+                if tok != site.domain && !aliases.contains(&tok.to_string()) {
+                    aliases.push(tok.to_string());
+                }
+            }
+        }
+    }
+
+    let ssl_expiry = if cfg!(unix) && site.ssl_enabled {
+        let cert_path = format!("/etc/letsencrypt/live/{}/fullchain.pem", site.domain);
+        if FsPath::new(&cert_path).exists() {
+            Command::new("openssl")
+                .args(["x509", "-enddate", "-noout", "-in", &cert_path])
+                .output()
+                .ok()
+                .map(|o| String::from_utf8_lossy(&o.stdout).trim().replace("notAfter=", ""))
+                .unwrap_or_default()
+        } else {
+            String::new()
+        }
+    } else {
+        String::new()
+    };
+
+    Json(json!({
+        "success": true,
+        "site": site,
+        "webserver": ws,
+        "conf_path": conf_path,
+        "content": content,
+        "aliases": aliases,
+        "ssl_expiry": ssl_expiry,
+        "web_size_bytes": web_bytes,
+        "db_size_bytes": db_bytes
+    }))
+    .into_response()
+}
+
+#[derive(Deserialize)]
+struct SaveSiteConfReq {
+    content: String,
+}
+
+async fn handle_save_site_conf(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+    Json(req): Json<SaveSiteConfReq>,
+) -> Response {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    let Some(site) = state.db.get_site(id).ok().flatten() else {
+        return (StatusCode::NOT_FOUND, Json(json!({ "success": false, "error": "Site not found" }))).into_response();
+    };
+    let (ws, conf_path) = active_site_conf_path(&site.domain);
+    let backup = fs::read_to_string(&conf_path).unwrap_or_default();
+    if let Err(e) = fs::write(&conf_path, &req.content) {
+        return (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "success": false, "error": e.to_string() }))).into_response();
+    }
+    if let Err(err) = reload_active_webserver(ws) {
+        let _ = fs::write(&conf_path, backup);
+        return (StatusCode::BAD_REQUEST, Json(json!({ "success": false, "error": format!("문법 오류로 자동 복구됨: {}", err) }))).into_response();
+    }
+    state.db.log_audit("admin", "SAVE_SITE_CONF", &site.domain, &format!("ws={}", ws));
+    Json(json!({ "success": true })).into_response()
+}
+
+#[derive(Deserialize)]
+struct SaveSiteDomainsReq {
+    aliases: String,
+}
+
+async fn handle_save_site_domains(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+    Json(req): Json<SaveSiteDomainsReq>,
+) -> Response {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    let Some(site) = state.db.get_site(id).ok().flatten() else {
+        return (StatusCode::NOT_FOUND, Json(json!({ "success": false, "error": "Site not found" }))).into_response();
+    };
+    let clean_aliases: Vec<String> = req
+        .aliases
+        .split(|c: char| c.is_whitespace() || c == ',')
+        .map(|s| s.trim().to_lowercase())
+        .filter(|s| !s.is_empty() && *s != site.domain && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-' || c == '*'))
+        .collect();
+    let (ws, conf_path) = active_site_conf_path(&site.domain);
+    let orig = fs::read_to_string(&conf_path).unwrap_or_default();
+    let mut lines: Vec<String> = Vec::new();
+    let mut replaced = false;
+    for line in orig.lines() {
+        let t = line.trim();
+        if ws == "nginx" && t.starts_with("server_name ") {
+            let joined = if clean_aliases.is_empty() {
+                site.domain.clone()
+            } else {
+                format!("{} {}", site.domain, clean_aliases.join(" "))
+            };
+            lines.push(format!("    server_name {};", joined));
+            replaced = true;
+        } else if ws == "apache2" && t.starts_with("ServerAlias ") {
+            if !clean_aliases.is_empty() {
+                lines.push(format!("    ServerAlias {}", clean_aliases.join(" ")));
+            }
+            replaced = true;
+        } else {
+            lines.push(line.to_string());
+            if ws == "apache2" && t.starts_with("ServerName ") && !clean_aliases.is_empty() && !orig.contains("ServerAlias ") {
+                lines.push(format!("    ServerAlias {}", clean_aliases.join(" ")));
+                replaced = true;
+            }
+        }
+    }
+    if !replaced {
+        return (StatusCode::BAD_REQUEST, Json(json!({ "success": false, "error": "server_name / ServerName 지시어를 찾을 수 없습니다." }))).into_response();
+    }
+    let next = lines.join("\n") + "\n";
+    let _ = fs::write(&conf_path, &next);
+    if let Err(err) = reload_active_webserver(ws) {
+        let _ = fs::write(&conf_path, &orig);
+        return (StatusCode::BAD_REQUEST, Json(json!({ "success": false, "error": err }))).into_response();
+    }
+    state.db.log_audit("admin", "UPDATE_SITE_DOMAINS", &site.domain, &clean_aliases.join(","));
+    Json(json!({ "success": true, "aliases": clean_aliases })).into_response()
+}
+
+#[derive(Deserialize)]
+struct SiteLogQuery {
+    kind: Option<String>,
+    lines: Option<usize>,
+}
+
+async fn handle_get_site_logs(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+    Query(q): Query<SiteLogQuery>,
+) -> Response {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    let Some(site) = state.db.get_site(id).ok().flatten() else {
+        return (StatusCode::NOT_FOUND, Json(json!({ "success": false, "error": "Site not found" }))).into_response();
+    };
+    let kind = if q.kind.as_deref() == Some("access") { "access" } else { "error" };
+    let n = q.lines.unwrap_or(150).clamp(10, 1000);
+    let log_path = format!("/www/wwwlogs/{}.{}.log", site.domain, kind);
+    let content = if cfg!(unix) && FsPath::new(&log_path).exists() {
+        Command::new("tail")
+            .args(["-n", &n.to_string(), &log_path])
+            .output()
+            .ok()
+            .map(|o| String::from_utf8_lossy(&o.stdout).to_string())
+            .unwrap_or_default()
+    } else {
+        String::new()
+    };
+    Json(json!({
+        "success": true,
+        "log_path": log_path,
+        "content": content
+    }))
+    .into_response()
+}
+
+#[derive(Deserialize)]
+struct ClearSiteLogReq {
+    kind: String,
+}
+
+async fn handle_clear_site_logs(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+    Json(req): Json<ClearSiteLogReq>,
+) -> Response {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    let Some(site) = state.db.get_site(id).ok().flatten() else {
+        return (StatusCode::NOT_FOUND, Json(json!({ "success": false, "error": "Site not found" }))).into_response();
+    };
+    let kind = if req.kind == "access" { "access" } else { "error" };
+    let log_path = format!("/www/wwwlogs/{}.{}.log", site.domain, kind);
+    if FsPath::new(&log_path).exists() {
+        let _ = fs::write(&log_path, "");
+    }
+    state.db.log_audit("admin", "CLEAR_SITE_LOG", &site.domain, kind);
+    Json(json!({ "success": true })).into_response()
+}
+
+async fn handle_mariadb_databases(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+) -> Response {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    if !cfg!(unix) {
+        return Json(json!({ "success": true, "databases": [] })).into_response();
+    }
+    let out = Command::new("mysql").args(["-N", "-B", "-e", "SHOW DATABASES;"]).output();
+    let dbs: Vec<String> = match out {
+        Ok(o) if o.status.success() => String::from_utf8_lossy(&o.stdout)
+            .lines()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty() && !matches!(s.as_str(), "information_schema" | "performance_schema" | "mysql" | "sys"))
+            .collect(),
+        _ => Vec::new(),
+    };
+    Json(json!({ "success": true, "databases": dbs })).into_response()
+}
+
+#[derive(Deserialize)]
+struct MariaDbQueryParam {
+    db: String,
+}
+
+async fn handle_mariadb_tables(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Query(q): Query<MariaDbQueryParam>,
+) -> Response {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    let safe = sanitize_ident(Some(&q.db), 32);
+    if safe.is_empty() || !cfg!(unix) {
+        return Json(json!({ "success": false, "tables": [] })).into_response();
+    }
+    let sql = format!("SHOW TABLES FROM `{}`;", safe);
+    let out = Command::new("mysql").args(["-N", "-B", "-e", &sql]).output();
+    let tables: Vec<String> = match out {
+        Ok(o) if o.status.success() => String::from_utf8_lossy(&o.stdout)
+            .lines()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .collect(),
+        _ => Vec::new(),
+    };
+    Json(json!({ "success": true, "tables": tables })).into_response()
+}
+
+#[derive(Deserialize)]
+struct MariaDbExecReq {
+    db: String,
+    sql: String,
+}
+
+async fn handle_mariadb_query(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Json(req): Json<MariaDbExecReq>,
+) -> Response {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    let safe = sanitize_ident(Some(&req.db), 32);
+    if safe.is_empty() || req.sql.trim().is_empty() || !cfg!(unix) {
+        return Json(json!({ "success": false, "error": "DB 또는 SQL이 비어 있습니다." })).into_response();
+    }
+    let out = Command::new("mysql").args(["-D", &safe, "-t", "-e", req.sql.trim()]).output();
+    state.db.log_audit("admin", "MARIADB_QUERY", &safe, req.sql.trim());
+    match out {
+        Ok(o) => {
+            let stdout = String::from_utf8_lossy(&o.stdout).to_string();
+            let stderr = String::from_utf8_lossy(&o.stderr).to_string();
+            Json(json!({
+                "success": o.status.success(),
+                "output": if stdout.is_empty() { stderr } else { format!("{}{}", stdout, stderr) }
+            }))
+            .into_response()
+        }
+        Err(e) => Json(json!({ "success": false, "error": e.to_string() })).into_response(),
+    }
+}
+
+async fn handle_mariadb_backup(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Query(q): Query<MariaDbQueryParam>,
+) -> Response {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    let safe = sanitize_ident(Some(&q.db), 32);
+    if safe.is_empty() || !cfg!(unix) {
+        return (StatusCode::BAD_REQUEST, "Invalid database name").into_response();
+    }
+    let out = Command::new("mysqldump").arg(&safe).output();
+    match out {
+        Ok(o) if o.status.success() => {
+            state.db.log_audit("admin", "MARIADB_BACKUP", &safe, "SQL dump downloaded");
+            let disp = format!("attachment; filename=\"{}.sql\"", safe);
+            (
+                [
+                    (header::CONTENT_TYPE, "application/sql; charset=utf-8".to_string()),
+                    (header::CONTENT_DISPOSITION, disp),
+                ],
+                o.stdout,
+            )
+                .into_response()
+        }
+        Ok(o) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            String::from_utf8_lossy(&o.stderr).to_string(),
+        )
+            .into_response(),
+        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response(),
+    }
+}
+
+async fn handle_file_list(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Query(q): Query<QueryPath>,
+) -> Response {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    let raw = q.path.unwrap_or_else(|| "/www/wwwroot".to_string());
+    let dir = if raw.trim().is_empty() { "/www/wwwroot" } else { raw.trim() };
+    let rd = match fs::read_dir(dir) {
+        Ok(r) => r,
+        Err(e) => return Json(json!({ "success": false, "error": e.to_string() })).into_response(),
+    };
+    let mut items: Vec<(bool, String, u64)> = Vec::new();
+    for entry in rd.flatten() {
+        let name = entry.file_name().to_string_lossy().to_string();
+        let meta = entry.metadata().ok();
+        let is_dir = meta.as_ref().map(|m| m.is_dir()).unwrap_or(false);
+        let size = meta.as_ref().map(|m| m.len()).unwrap_or(0);
+        items.push((is_dir, name, size));
+    }
+    items.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.to_lowercase().cmp(&b.1.to_lowercase())));
+    let json_items: Vec<Value> = items
+        .into_iter()
+        .take(200)
+        .map(|(is_dir, name, size)| json!({ "name": name, "is_dir": is_dir, "size": size }))
+        .collect();
+    Json(json!({ "success": true, "path": dir, "items": json_items })).into_response()
+}
+
+#[derive(Deserialize)]
+struct DeleteSiteCredReq {
+    target: String,
+}
+
+async fn handle_delete_site_credential(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+    Json(req): Json<DeleteSiteCredReq>,
+) -> impl IntoResponse {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    let site = match state.db.get_site(id) {
+        Ok(Some(s)) => s,
+        _ => {
+            return (
+                StatusCode::NOT_FOUND,
+                Json(json!({ "success": false, "error": "Site not found" })),
+            )
+                .into_response()
+        }
+    };
+
+    match req.target.as_str() {
+        "ftp" => {
+            let safe_fu = sanitize_ident(Some(&site.ftp_user), 24);
+            if !safe_fu.is_empty() && cfg!(unix) {
+                let _ = Command::new("userdel").arg(&safe_fu).output();
+            }
+            let _ = state.db.update_site_credentials(
+                id,
+                "",
+                "",
+                &site.db_name,
+                &site.db_user,
+                &site.db_pass,
+            );
+            state
+                .db
+                .log_audit("admin", "DELETE_SITE_FTP", &site.domain, &format!("user={}", safe_fu));
+        }
+        "db" => {
+            let safe_dn = sanitize_ident(Some(&site.db_name), 32);
+            let safe_du = sanitize_ident(Some(&site.db_user), 24);
+            if cfg!(unix) && (!safe_dn.is_empty() || !safe_du.is_empty()) {
+                let mut sql = String::new();
+                if !safe_dn.is_empty() {
+                    sql.push_str(&format!("DROP DATABASE IF EXISTS `{}`; ", safe_dn));
+                }
+                if !safe_du.is_empty() {
+                    sql.push_str(&format!("DROP USER IF EXISTS '{}'@'localhost'; ", safe_du));
+                }
+                sql.push_str("FLUSH PRIVILEGES;");
+                let out = Command::new("mysql").args(["-e", &sql]).output();
+                if !out.map(|o| o.status.success()).unwrap_or(false) {
+                    return (
+                        StatusCode::INTERNAL_SERVER_ERROR,
+                        Json(json!({ "success": false, "error": "MariaDB 삭제 실패" })),
+                    )
+                        .into_response();
+                }
+            }
+            let _ = state.db.update_site_credentials(
+                id,
+                &site.ftp_user,
+                &site.ftp_pass,
+                "",
+                "",
+                "",
+            );
+            state
+                .db
+                .log_audit("admin", "DELETE_SITE_DB", &site.domain, &format!("db={}", safe_dn));
+        }
+        _ => {
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(json!({ "success": false, "error": "Invalid target (expected ftp or db)" })),
+            )
+                .into_response();
+        }
+    }
+
+    let updated = state.db.get_site(id).ok().flatten();
+    Json(json!({ "success": true, "site": updated })).into_response()
+}
+
+#[derive(Deserialize)]
+struct PanelResetReq {
+    mode: String,
+}
+
+async fn handle_panel_reset(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Json(req): Json<PanelResetReq>,
+) -> Response {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    let full = req.mode == "full";
+    let sites = state.db.list_sites().unwrap_or_default();
+    if full && cfg!(unix) {
+        for s in &sites {
+            let _ = fs::remove_file(format!("/etc/nginx/sites-enabled/{}.conf", s.domain));
+            let _ = fs::remove_file(format!("/etc/nginx/sites-available/{}.conf", s.domain));
+            let _ = Command::new("a2dissite").arg(format!("{}.conf", s.domain)).output();
+            let _ = Command::new("a2dissite").arg(format!("{}-le-ssl.conf", s.domain)).output();
+            let _ = fs::remove_file(format!("/etc/apache2/sites-available/{}.conf", s.domain));
+            let _ = fs::remove_file(format!("/etc/apache2/sites-available/{}-le-ssl.conf", s.domain));
+            let safe_fu = sanitize_ident(Some(&s.ftp_user), 24);
+            if !safe_fu.is_empty() {
+                let _ = Command::new("userdel").arg(&safe_fu).output();
+            }
+            let safe_dn = sanitize_ident(Some(&s.db_name), 32);
+            let safe_du = sanitize_ident(Some(&s.db_user), 24);
+            if !safe_dn.is_empty() || !safe_du.is_empty() {
+                let mut sql = String::new();
+                if !safe_dn.is_empty() {
+                    sql.push_str(&format!("DROP DATABASE IF EXISTS `{}`; ", safe_dn));
+                }
+                if !safe_du.is_empty() {
+                    sql.push_str(&format!("DROP USER IF EXISTS '{}'@'localhost'; ", safe_du));
+                }
+                sql.push_str("FLUSH PRIVILEGES;");
+                let _ = Command::new("mysql").args(["-e", &sql]).output();
+            }
+            if s.root_path.starts_with("/www/wwwroot/") && s.root_path.len() > 14 {
+                let _ = fs::remove_dir_all(&s.root_path);
+            }
+            let _ = fs::remove_file(format!("/www/wwwlogs/{}.access.log", s.domain));
+            let _ = fs::remove_file(format!("/www/wwwlogs/{}.error.log", s.domain));
+        }
+        let _ = reload_active_webserver(detect_active_webserver());
+    }
+    for s in &sites {
+        let _ = state.db.delete_site(s.id);
+    }
+    if let Ok(apps) = state.db.list_apps() {
+        for a in apps {
+            let _ = state.db.delete_app(a.id);
+        }
+    }
+    let _ = state.db.set_setting("setup_completed", "0");
+    state.db.log_audit("admin", "PANEL_RESET", "panel", &format!("mode={}", req.mode));
+    Json(json!({ "success": true, "mode": req.mode })).into_response()
+}
+
+fn parse_ver_tuple(v: &str) -> (u32, u32, u32) {
+    let clean = v.trim().trim_start_matches('v');
+    let mut parts = clean.split('.').map(|s| s.parse::<u32>().unwrap_or(0));
+    (
+        parts.next().unwrap_or(0),
+        parts.next().unwrap_or(0),
+        parts.next().unwrap_or(0),
+    )
+}
+
+async fn handle_panel_version(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Response {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    let current = env!("CARGO_PKG_VERSION").to_string();
+    let mut latest = current.clone();
+    let mut release_url = "https://github.com/1clickmake/CHost/releases".to_string();
+    if let Ok(o) = Command::new("curl")
+        .args([
+            "-sSL",
+            "--max-time",
+            "5",
+            "-H",
+            "User-Agent: CHost-Panel",
+            "https://api.github.com/repos/1clickmake/CHost/releases/latest",
+        ])
+        .output()
+    {
+        if o.status.success() {
+            if let Ok(v) = serde_json::from_slice::<Value>(&o.stdout) {
+                if let Some(tag) = v.get("tag_name").and_then(|x| x.as_str()) {
+                    latest = tag.trim_start_matches('v').to_string();
+                }
+                if let Some(u) = v.get("html_url").and_then(|x| x.as_str()) {
+                    release_url = u.to_string();
+                }
+            }
+        }
+    }
+    let update_available = parse_ver_tuple(&latest) > parse_ver_tuple(&current);
+    Json(json!({
+        "success": true,
+        "current": current,
+        "latest": latest,
+        "update_available": update_available,
+        "release_url": release_url
+    }))
+    .into_response()
+}
+
+async fn handle_panel_update(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Response {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    if !cfg!(unix) {
+        return Json(json!({ "success": false, "error": "Linux server only" })).into_response();
+    }
+    state.db.log_audit("admin", "PANEL_UPDATE", "panel", "Triggered self-update from GitHub Releases");
+    let script = r#"
+exec > /tmp/chost_update.log 2>&1
+sleep 1
+ARCH=$(uname -m)
+case "$ARCH" in
+  x86_64)  TAG="linux-x64" ;;
+  aarch64) TAG="linux-arm64" ;;
+  *) echo "Unsupported arch: $ARCH"; exit 1 ;;
+esac
+URL=$(python3 -c '
+import urllib.request, json, sys
+tag = sys.argv[1]
+req = urllib.request.Request("https://api.github.com/repos/1clickmake/CHost/releases/latest", headers={"User-Agent": "CHost-Updater"})
+with urllib.request.urlopen(req, timeout=15) as r:
+    data = json.loads(r.read().decode("utf-8"))
+for a in data.get("assets", []):
+    if tag in a.get("name", ""):
+        print(a.get("browser_download_url", ""))
+        break
+' "$TAG")
+echo "Download URL: $URL"
+[ -z "$URL" ] && exit 1
+rm -rf /tmp/chost_upd && mkdir -p /tmp/chost_upd
+curl -fsSL "$URL" -o /tmp/chost_upd/chost.tar.gz || exit 1
+tar -xzf /tmp/chost_upd/chost.tar.gz -C /tmp/chost_upd || exit 1
+[ -f /tmp/chost_upd/chost ] || exit 1
+[ -f /opt/chost/chost ] && cp -f /opt/chost/chost /opt/chost/chost.bak
+systemctl stop chost
+cp -rf /tmp/chost_upd/chost /opt/chost/chost
+[ -d /tmp/chost_upd/panel ] && cp -rf /tmp/chost_upd/panel /opt/chost/
+[ -d /tmp/chost_upd/locales ] && cp -rf /tmp/chost_upd/locales /opt/chost/
+chmod +x /opt/chost/chost
+chown -R chost_ftp:chost_ftp /opt/chost 2>/dev/null || true
+systemctl start chost
+echo "Update completed!"
+"#;
+    let unit = format!("chost-upd-{}", chrono::Utc::now().timestamp());
+    let _ = Command::new("systemd-run")
+        .args(["--unit", &unit, "--collect", "sh", "-c", script])
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn();
+    Json(json!({ "success": true })).into_response()
 }
 
 #[tokio::main]
 async fn main() {
     let data_dir = PathBuf::from(
-        std::env::var("CHOST_DATA_DIR").unwrap_or_else(|_| "data".to_string()),
+        std::env::var("CHOST_DATA_DIR").unwrap_or_else(|_| {
+            if FsPath::new("/var/lib/chost/chost.db").exists() { "/var/lib/chost".to_string() } else { "data".to_string() }
+        }),
     );
     let _ = fs::create_dir_all(&data_dir);
     let db_path = data_dir.join("chost.db");
     let db = Database::open(&db_path.to_string_lossy()).expect("Failed to open CHost DB");
 
-    let args: Vec<String> = std::env::args().collect();
-    if args.iter().any(|a| a == "--set-entry" || a == "--show-entry") {
-        println!("/");
-        return;
-    }
-    if args.iter().any(|a| a == "--reset-password") {
-        let new_pw: String = rand::thread_rng()
-            .sample_iter(&Alphanumeric)
-            .take(14)
-            .map(char::from)
-            .collect();
-        let _ = db.set_setting("admin_pw_hash", &hash_secret(&new_pw));
-        let pw_file = data_dir.join("init_password.txt");
-        let _ = fs::write(&pw_file, format!("{}\n", new_pw));
-        println!("New CHost password: {}", new_pw);
+    let cli_args: Vec<String> = std::env::args().skip(1).collect();
+    if !cli_args.is_empty() && run_cli(&db, &cli_args) {
         return;
     }
 
@@ -1300,7 +5501,7 @@ async fn main() {
             .take(14)
             .map(char::from)
             .collect();
-        let _ = db.set_setting("admin_pw_hash", &hash_secret(&init_pw));
+        let _ = db.set_setting("admin_pw_hash", &hash_password(&init_pw));
         let pw_file = data_dir.join("init_password.txt");
         let _ = fs::write(&pw_file, format!("{}\n", init_pw));
         println!("Initial CHost password saved to {}", pw_file.display());
@@ -1326,10 +5527,15 @@ async fn main() {
         jwt_secret,
         data_dir,
         install_running: AtomicBool::new(false),
+        login_guard: Default::default(),
     });
 
+    spawn_alert_monitor(state.clone());
+    spawn_backup_scheduler(state.clone());
+    spawn_log_policy_scheduler(state.clone());
+
     let app = Router::new()
-        .route("/", get(serve_panel))
+        .route("/", get(serve_root))
         .route("/api/auth/me", get(handle_auth_me))
         .route("/api/auth/login", post(handle_login))
         .route("/api/auth/change-password", post(handle_change_password))
@@ -1338,12 +5544,71 @@ async fn main() {
         .route("/api/system/stats", get(handle_system_stats))
         .route("/api/runtimes/status", get(handle_runtimes_status))
         .route("/api/runtimes/install", post(handle_runtimes_install))
+            .route("/api/runtimes/uninstall", post(handle_runtimes_uninstall))
         .route("/api/runtimes/log", get(handle_runtimes_log))
         .route("/api/runtimes/skip-setup", post(handle_runtimes_skip_setup))
         .route("/api/sites", get(handle_list_sites).post(handle_create_site))
         .route("/api/sites/subdomain", post(handle_create_subdomain))
         .route("/api/sites/{id}", delete(handle_delete_site))
+        .route("/api/sites/{id}/credentials", post(handle_update_site_credentials))
+        .route("/api/sites/{id}/credentials/delete", post(handle_delete_site_credential))
+        .route("/api/sites/{id}/conf", get(handle_get_site_conf).post(handle_save_site_conf))
+        .route("/api/sites/{id}/domains", post(handle_save_site_domains))
+        .route("/api/sites/{id}/logs", get(handle_get_site_logs))
+        .route("/api/sites/{id}/logs/clear", post(handle_clear_site_logs))
         .route("/api/sites/{id}/php", post(handle_switch_site_php))
+    .route("/api/sites/{id}/health", get(handle_site_health))
+    .route("/api/dashboard/sites", get(handle_dashboard_sites))
+    .route("/api/settings/panel-domain", get(handle_panel_domain_get).post(handle_panel_domain_save))
+    .route("/api/alerts/settings", get(handle_alerts_get).post(handle_alerts_save))
+    .route("/api/alerts/test", post(handle_alerts_test))
+    .route("/api/firewall/status", get(handle_firewall_status))
+    .route("/api/firewall/apply", post(handle_firewall_apply))
+    .route("/api/php/ini", get(handle_php_ini_get).post(handle_php_ini_save))
+    .route("/api/security/settings", get(handle_security_get))
+    .route("/api/security/2fa/setup", post(handle_totp_setup))
+    .route("/api/security/2fa/enable", post(handle_totp_enable))
+    .route("/api/security/2fa/disable", post(handle_totp_disable))
+    .route("/api/security/whitelist", post(handle_whitelist_save))
+    .route("/api/security/entry", post(handle_entry_save))
+    .route("/api/db/mariadb/csv", get(handle_maria_csv))
+    .route("/api/db/mariadb/users", get(handle_maria_users))
+    .route("/api/db/mariadb/create", post(handle_maria_create))
+    .route("/api/db/mariadb/password", post(handle_maria_password))
+    .route("/api/db/sqlite/csv", get(handle_sqlite_csv))
+    .route("/api/db/pg/databases", get(handle_pg_databases))
+    .route("/api/db/pg/tables", get(handle_pg_tables))
+    .route("/api/db/pg/query", post(handle_pg_query))
+    .route("/api/db/pg/backup", get(handle_pg_backup))
+    .route("/api/db/pg/csv", get(handle_pg_csv))
+    .route("/api/db/pg/create", post(handle_pg_create))
+    .route("/api/db/pg/password", post(handle_pg_password))
+    .route("/api/backup/settings", get(handle_backup_settings_get).post(handle_backup_settings_save))
+    .route("/api/backup/run", post(handle_backup_run))
+    .route("/api/backup/list", get(handle_backup_list))
+    .route("/api/backup/download", get(handle_backup_download))
+    .route("/api/backup/delete", post(handle_backup_delete))
+    .route("/api/files/upload", post(handle_file_upload).layer(axum::extract::DefaultBodyLimit::max(1024 * 1024 * 1024)))
+    .route("/api/files/download", get(handle_file_download))
+    .route("/api/files/extract", post(handle_file_extract))
+    .route("/api/terminal/ws", get(handle_terminal_ws))
+    .route("/api/storage/policy", get(handle_log_policy_get).post(handle_log_policy_save))
+    .route("/api/storage/top", get(handle_disk_top))
+    .route("/api/webserver/migrate", post(handle_webserver_migrate))
+    .route("/api/sites/{id}/git", get(handle_site_git_info))
+    .route("/api/sites/{id}/git/update", post(handle_site_git_update))
+    .route("/api/sites/{id}/git/rollback", post(handle_site_git_rollback))
+    .route("/api/sites/{id}/diagnose", post(handle_site_diagnose))
+    .route("/api/sites/{id}/diet/analyze", post(handle_site_diet_analyze))
+    .route("/api/sites/{id}/diet/clean", post(handle_site_diet_clean))
+    .route("/api/pro/ai/settings", get(handle_ai_settings_get).post(handle_ai_settings_save))
+    .route("/api/pro/remote-backup", get(handle_remote_backup_get).post(handle_remote_backup_save))
+    .route("/api/pro/remote-backup/test", post(handle_remote_backup_test))
+    .route("/api/pro/remote-backup/sync", post(handle_remote_backup_sync))
+    .route("/api/pro/nodes", get(handle_nodes_list).post(handle_nodes_add))
+    .route("/api/pro/nodes/{id}", delete(handle_nodes_delete))
+    .route("/api/pro/nodes/{id}/status", get(handle_node_status))
+    .route("/api/detect", post(handle_detect))
         .route("/api/sites/{id}/ssl", post(handle_issue_ssl))
         .route("/api/php/versions", get(handle_php_versions))
         .route("/api/apps", get(handle_list_apps).post(handle_create_app))
@@ -1351,17 +5616,29 @@ async fn main() {
         .route("/api/apps/{id}/action", post(handle_app_action))
         .route("/api/db/sqlite/tables", get(handle_sqlite_tables))
         .route("/api/db/sqlite/query", post(handle_sqlite_query))
+        .route("/api/db/mariadb/databases", get(handle_mariadb_databases))
+        .route("/api/db/mariadb/tables", get(handle_mariadb_tables))
+        .route("/api/db/mariadb/query", post(handle_mariadb_query))
+        .route("/api/db/mariadb/backup", get(handle_mariadb_backup))
         .route("/api/storage/scan", get(handle_storage_scan))
         .route("/api/storage/clean", post(handle_storage_clean))
+        .route("/api/files/list", get(handle_file_list))
         .route("/api/files", get(handle_file_read).post(handle_file_save))
         .route("/api/terminal", post(handle_terminal_exec))
         .route("/api/audits", get(handle_audits))
+        .route("/api/panel/reset", post(handle_panel_reset))
+        .route("/api/panel/version", get(handle_panel_version))
+        .route("/api/panel/update", post(handle_panel_update))
+        .fallback(handle_fallback)
         .layer(CorsLayer::permissive())
+        .layer(axum::middleware::from_fn_with_state(state.clone(), ip_guard))
         .with_state(state);
 
     let port = std::env::var("CHOST_PORT").unwrap_or_else(|_| "8800".to_string());
     let addr = format!("0.0.0.0:{}", port);
     println!("CHost panel listening on http://{}", addr);
     let listener = tokio::net::TcpListener::bind(&addr).await.unwrap();
-    axum::serve(listener, app).await.unwrap();
+    axum::serve(listener, app.into_make_service_with_connect_info::<std::net::SocketAddr>())
+        .await
+        .unwrap();
 }
