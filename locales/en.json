@@ -482,5 +482,8 @@
   "rt_desc_python3": "FastAPI / Django / Flask Runtime",
   "rt_desc_node": "Next.js / Express / React Runtime",
   "rt_desc_rust": "CRust / Ultra-fast Systems Web Runtime",
-  "rt_desc_java": "Spring Boot / Java Runtime"
+  "rt_desc_java": "Spring Boot / Java Runtime",
+  "err_need_webserver": "⚠️ No web server (Nginx or Apache2) is installed.\nPlease install one in [Runtime Store] first!",
+  "err_runtime_missing": "⚠️ {name} runtime is not installed on this server.\nPlease install it in [Runtime Store] first!",
+  "err_db_missing_for_site": "⚠️ MariaDB is not installed.\nPlease install MariaDB in [Runtime Store] or uncheck Auto-create DB!"
 }

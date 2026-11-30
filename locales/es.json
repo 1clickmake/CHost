@@ -482,5 +482,8 @@
   "rt_desc_python3": "Entorno FastAPI / Django / Flask",
   "rt_desc_node": "Entorno Next.js / Express / React",
   "rt_desc_rust": "Entorno web ultrarrápido CRust / Sistemas",
-  "rt_desc_java": "Entorno Spring Boot / Java"
+  "rt_desc_java": "Entorno Spring Boot / Java",
+  "err_need_webserver": "⚠️ No hay ningún servidor web (Nginx o Apache2) instalado.\n¡Instale uno primero en [Tienda de Runtimes]!",
+  "err_runtime_missing": "⚠️ El entorno {name} no está instalado en este servidor.\n¡Instálelo primero en [Tienda de Runtimes]!",
+  "err_db_missing_for_site": "⚠️ MariaDB no está instalado.\n¡Instale MariaDB en [Tienda de Runtimes] o desmarque Crear BD automáticamente!"
 }

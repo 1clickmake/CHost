@@ -482,5 +482,8 @@
   "rt_desc_python3": "FastAPI / Django / Flask 런타임",
   "rt_desc_node": "Next.js / Express / React 런타임",
   "rt_desc_rust": "CRust / 초고속 시스템 웹 런타임",
-  "rt_desc_java": "Spring Boot / Java 런타임"
+  "rt_desc_java": "Spring Boot / Java 런타임",
+  "err_need_webserver": "⚠️ 웹서버(Nginx 또는 Apache2)가 설치되어 있지 않습니다.\n[런타임 스토어]에서 먼저 설치해 주세요!",
+  "err_runtime_missing": "⚠️ {name} 런타임이 서버에 설치되어 있지 않습니다.\n[런타임 스토어]에서 먼저 설치해 주세요!",
+  "err_db_missing_for_site": "⚠️ DB(MariaDB)가 설치되어 있지 않습니다.\n[런타임 스토어]에서 MariaDB를 먼저 설치하거나 DB 자동 생성 체크를 해제해 주세요!"
 }

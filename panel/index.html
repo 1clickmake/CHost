@@ -1252,6 +1252,43 @@ async function createUnifiedSite() {
     const git_url = (document.getElementById('site-git').value || '').trim();
     const site_type = language === 'php' ? 'php' : (['rust','python','node','java'].includes(language) ? 'proxy' : 'static');
 
+    // Check required runtime & DB before provisioning
+    let rtItems = window.RUNTIME_STATUS_CACHE;
+    if (!rtItems || !rtItems.length) {
+      const rtRes = await api('/api/runtimes/status');
+      if (rtRes && rtRes.success) rtItems = rtRes.items || [];
+    }
+    if (rtItems && rtItems.length) {
+      const hasWeb = rtItems.some(x => (x.id === 'nginx' || x.id === 'apache2') && (x.active || x.installed));
+      if (!hasWeb) {
+        alert(t('err_need_webserver', '⚠️ 웹서버(Nginx 또는 Apache2)가 설치되어 있지 않습니다.\n[런타임 스토어]에서 먼저 설치해 주세요!'));
+        return;
+      }
+      const rtMap = {
+        rust: { id: 'rust', label: 'Rust (cargo)' },
+        python: { id: 'python3', label: 'Python 3 (pip/venv)' },
+        node: { id: 'node', label: 'Node.js 22 LTS' },
+        java: { id: 'java', label: 'OpenJDK 21 LTS' },
+        php: { id: 'php' + php_version, label: 'PHP ' + php_version }
+      };
+      const reqRt = rtMap[language];
+      if (reqRt) {
+        const found = rtItems.find(x => x.id === reqRt.id);
+        if (!found || !found.installed) {
+          const msgTpl = t('err_runtime_missing', '⚠️ {name} 런타임이 서버에 설치되어 있지 않습니다.\n[런타임 스토어]에서 먼저 설치해 주세요!');
+          alert(msgTpl.replace('{name}', reqRt.label));
+          return;
+        }
+      }
+      if (create_db) {
+        const dbFound = rtItems.find(x => x.id === 'mariadb');
+        if (!dbFound || !dbFound.installed) {
+          alert(t('err_db_missing_for_site', '⚠️ DB(MariaDB)가 설치되어 있지 않습니다.\n[런타임 스토어]에서 MariaDB를 먼저 설치하거나 DB 자동 생성 체크를 해제해 주세요!'));
+          return;
+        }
+      }
+    }
+
     let r;
     if (mode === 'domain') {
       const domain = document.getElementById('site-domain').value.trim();
@@ -2844,6 +2881,7 @@ function getRuntimeRoleBadge(id) {
 async function loadRuntimes(checkFirstSetup) {
   const r = await api('/api/runtimes/status');
   if (!r.success) return;
+  window.RUNTIME_STATUS_CACHE = r.items || [];
   const catMap = {
     web: t('cat_web', '웹서버/SSL'),
     db: t('cat_db', '데이터베이스'),

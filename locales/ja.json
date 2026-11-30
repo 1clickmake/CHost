@@ -482,5 +482,8 @@
   "rt_desc_python3": "FastAPI / Django / Flask ランタイム",
   "rt_desc_node": "Next.js / Express / React ランタイム",
   "rt_desc_rust": "CRust / 超高速システムWebランタイム",
-  "rt_desc_java": "Spring Boot / Java ランタイム"
+  "rt_desc_java": "Spring Boot / Java ランタイム",
+  "err_need_webserver": "⚠️ Webサーバー（Nginx または Apache2）がインストールされていません。\n先に[ランタイムストア]からインストールしてください！",
+  "err_runtime_missing": "⚠️ {name} ランタイムがサーバーにインストールされていません。\n先に[ランタイムストア]からインストールしてください！",
+  "err_db_missing_for_site": "⚠️ MariaDBがインストールされていません。\n先に[ランタイムストア]でMariaDBを導入するか、DB自動作成のチェックを外してください！"
 }
