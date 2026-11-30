@@ -485,5 +485,6 @@
   "rt_desc_java": "Spring Boot / Java 运行环境",
   "err_need_webserver": "⚠️ 尚未安装 Web 服务器（Nginx 或 Apache2）。\n请先前往[运行环境商店]进行安装！",
   "err_runtime_missing": "⚠️ 服务器尚未安装 {name} 运行环境。\n请先前往[运行环境商店]进行安装！",
-  "err_db_missing_for_site": "⚠️ 尚未安装 MariaDB 数据库。\n请先在[运行环境商店]安装 MariaDB，或取消勾选自动创建数据库！"
+  "err_db_missing_for_site": "⚠️ 尚未安装 MariaDB 数据库。\n请先在[运行环境商店]安装 MariaDB，或取消勾选自动创建数据库！",
+  "empty_sites_list": "暂无已注册的站点数据。请在上方创建新站点或子域名。"
 }

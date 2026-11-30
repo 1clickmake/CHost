@@ -1619,7 +1619,12 @@ async function loadSites() {
   const r = await api('/api/sites');
   if (!r.success) return;
   window.SITES_CACHE = r.sites || [];
-  document.getElementById('sites-tbody').innerHTML = r.sites.map(s => `
+  const tbody = document.getElementById('sites-tbody');
+  if (!window.SITES_CACHE.length) {
+    tbody.innerHTML = `<tr><td colspan="8" style="text-align:center;padding:28px 16px;color:var(--muted);font-size:13px">${escHtml(t('empty_sites_list', '등록된 사이트(자료)가 없습니다. 위에서 새 사이트 또는 서브도메인을 생성해 주세요.'))}</td></tr>`;
+    return;
+  }
+  tbody.innerHTML = r.sites.map(s => `
     <tr>
       <td><a href="${s.ssl_enabled ? 'https' : 'http'}://${escAttr(s.domain)}" target="_blank" rel="noopener noreferrer" style="color:#93c5fd;text-decoration:none;font-weight:600">${escAttr(s.domain)} <i class="bi bi-box-arrow-up-right" style="font-size:11px"></i></a></td>
       <td>${escAttr(s.site_type)}${s.site_type === 'proxy' ? ` <span class="hbadge" data-sid="${s.id}"></span>` : ''}</td>

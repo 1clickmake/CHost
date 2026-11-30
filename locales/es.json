@@ -485,5 +485,6 @@
   "rt_desc_java": "Entorno Spring Boot / Java",
   "err_need_webserver": "⚠️ No hay ningún servidor web (Nginx o Apache2) instalado.\n¡Instale uno primero en [Tienda de Runtimes]!",
   "err_runtime_missing": "⚠️ El entorno {name} no está instalado en este servidor.\n¡Instálelo primero en [Tienda de Runtimes]!",
-  "err_db_missing_for_site": "⚠️ MariaDB no está instalado.\n¡Instale MariaDB en [Tienda de Runtimes] o desmarque Crear BD automáticamente!"
+  "err_db_missing_for_site": "⚠️ MariaDB no está instalado.\n¡Instale MariaDB en [Tienda de Runtimes] o desmarque Crear BD automáticamente!",
+  "empty_sites_list": "No hay sitios registrados. Cree un nuevo sitio o subdominio arriba."
 }
