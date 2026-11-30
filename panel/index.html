@@ -2827,6 +2827,18 @@ function renderAuditPagination(cur, total) {
 }
 let _installPollTimer = null;
 const RECOMMENDED_STACK = ['nginx', 'mariadb', 'certbot', 'php8.3'];
+function getRuntimeRoleBadge(id) {
+  if (id === 'nginx') {
+    return '<span style="background:rgba(239,68,68,.15);color:#f87171;border:1px solid rgba(239,68,68,.3);padding:1px 6px;border-radius:4px;font-size:10px;font-weight:700;margin-left:6px">필수</span><span style="background:rgba(16,185,129,.15);color:#34d399;border:1px solid rgba(16,185,129,.3);padding:1px 6px;border-radius:4px;font-size:10px;font-weight:700;margin-left:4px">권장</span>';
+  }
+  if (id === 'apache2') {
+    return '<span style="background:rgba(239,68,68,.15);color:#f87171;border:1px solid rgba(239,68,68,.3);padding:1px 6px;border-radius:4px;font-size:10px;font-weight:700;margin-left:6px">택1 필수</span>';
+  }
+  if (RECOMMENDED_STACK.includes(id)) {
+    return '<span style="background:rgba(56,189,248,.15);color:#38bdf8;border:1px solid rgba(56,189,248,.3);padding:1px 6px;border-radius:4px;font-size:10px;font-weight:700;margin-left:6px">기본 권장</span>';
+  }
+  return '';
+}
 async function loadRuntimes(checkFirstSetup) {
   const r = await api('/api/runtimes/status');
   if (!r.success) return;
@@ -2839,23 +2851,26 @@ async function loadRuntimes(checkFirstSetup) {
   const lblNotInstalled = t('badge_not_installed', '미설치');
   const lblActive = t('badge_active', '실행 중');
   const lblInactive = t('badge_inactive', '비활성');
+  const hasActiveWeb = r.items.some(x => (x.id === 'nginx' || x.id === 'apache2') && x.active);
   const tbody = document.getElementById('runtimes-tbody');
   if (tbody) {
     tbody.innerHTML = r.items.map(it => {
       const isWebServer = (it.id === 'nginx' || it.id === 'apache2');
+      const webChecked = isWebServer && (it.active || (!hasActiveWeb && it.id === 'nginx'));
+      const recChecked = !isWebServer && !it.installed && RECOMMENDED_STACK.includes(it.id);
       const badgeHtml = isWebServer
         ? (it.active ? `<span class="badge badge-ok">${lblActive}</span>` : `<span class="badge badge-warn">${lblInactive}</span>`)
         : (it.installed ? `<span class="badge badge-ok">${lblInstalled}</span>` : `<span class="badge badge-warn">${lblNotInstalled}</span>`);
       const ctrl = isWebServer
-        ? `<input type="radio" name="rt-web" class="rt-chk" value="${it.id}" data-installed="${it.active ? '1' : '0'}" style="width:auto" ${it.active ? 'checked' : ''}>`
-        : `<input type="checkbox" class="rt-chk" value="${it.id}" data-installed="${it.installed ? '1' : '0'}" style="width:auto" ${it.installed ? 'disabled' : ''}>`;
+        ? `<input type="radio" name="rt-web" class="rt-chk" value="${it.id}" data-installed="${it.active ? '1' : '0'}" style="width:auto" ${webChecked ? 'checked' : ''}>`
+        : `<input type="checkbox" class="rt-chk" value="${it.id}" data-installed="${it.installed ? '1' : '0'}" style="width:auto" ${recChecked ? 'checked' : ''} ${it.installed ? 'disabled' : ''}>`;
       const uninstallBtn = it.installed
         ? `<button class="btn btn-sm btn-danger" onclick="uninstallRuntime('${it.id}', '${escAttr(it.name)}')" style="padding:2px 8px;font-size:11px;margin-left:6px" data-i18n="btn_uninstall">🗑️ ${escHtml(t('btn_uninstall', '삭제'))}</button>`
         : '';
       return `
       <tr>
         <td>${ctrl}</td>
-        <td><strong>${it.name}</strong></td>
+        <td><strong>${it.name}</strong>${getRuntimeRoleBadge(it.id)}</td>
         <td>${catMap[it.category] || it.category}</td>
         <td style="color:var(--muted)">${it.desc}</td>
         <td><div style="display:inline-flex;align-items:center;gap:4px">${badgeHtml}${uninstallBtn}</div></td>
@@ -2882,14 +2897,15 @@ async function loadRuntimes(checkFirstSetup) {
     const setupList = document.getElementById('setup-items-list');
     setupList.innerHTML = r.items.map(it => {
       const isWebServer = (it.id === 'nginx' || it.id === 'apache2');
+      const webChecked = isWebServer && (it.active || (!hasActiveWeb && it.id === 'nginx'));
       const checked = !it.installed && RECOMMENDED_STACK.includes(it.id);
       const ctrl = isWebServer
-        ? `<input type="radio" name="setup-web" class="setup-chk" value="${it.id}" data-installed="${it.installed ? '1' : '0'}" style="width:auto" ${(it.installed || it.id === 'nginx') ? 'checked' : ''}>`
+        ? `<input type="radio" name="setup-web" class="setup-chk" value="${it.id}" data-installed="${it.active ? '1' : '0'}" style="width:auto" ${webChecked ? 'checked' : ''}>`
         : `<input type="checkbox" class="setup-chk" value="${it.id}" data-installed="${it.installed ? '1' : '0'}" style="width:auto" ${checked ? 'checked' : ''} ${it.installed ? 'disabled' : ''}>`;
       return `<label style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:var(--bg);font-size:13px">
-        <span style="display:flex;align-items:center;gap:8px">
+        <span style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
           ${ctrl}
-          <strong>${it.name}</strong> <span style="color:var(--muted);font-size:12px">- ${it.desc}</span>
+          <strong>${it.name}</strong>${getRuntimeRoleBadge(it.id)} <span style="color:var(--muted);font-size:12px">- ${it.desc}</span>
         </span>
         ${it.installed ? `<span class="badge badge-ok">${lblInstalled}</span>` : `<span class="badge badge-warn">${lblNotInstalled}</span>`}
       </label>`;

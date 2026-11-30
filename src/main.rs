@@ -4037,11 +4037,11 @@ async fn handle_runtimes_status(State(state): State<Arc<AppState>>, headers: Hea
     let nginx_active = service_is_active("nginx");
     let apache_active = service_is_active("apache2");
     let items = json!([
-        { "id": "nginx", "name": "Nginx (권장)", "category": "web", "desc": "고성능 웹서버 & 리버스 프록시 (권장)", "installed": nginx_active, "binary_present": cmd_exists("nginx"), "active": nginx_active },
+        { "id": "nginx", "name": "Nginx", "category": "web", "desc": "고성능 웹서버 & 리버스 프록시", "installed": nginx_active, "binary_present": cmd_exists("nginx"), "active": nginx_active },
         { "id": "apache2", "name": "Apache2", "category": "web", "desc": ".htaccess 호환 전통 웹서버", "installed": apache_active, "binary_present": cmd_exists("apache2"), "active": apache_active },
         { "id": "mariadb", "name": "MariaDB (MySQL)", "category": "db", "desc": "MySQL 호환 관계형 데이터베이스", "installed": cmd_exists("mariadb") || cmd_exists("mysql") },
-        { "id": "postgresql", "name": "PostgreSQL", "category": "db", "desc": "고급 오픈소스 관계형 데이터베이스", "installed": FsPath::new("/usr/lib/postgresql").exists() },
         { "id": "certbot", "name": "Certbot (SSL)", "category": "web", "desc": "Let's Encrypt 무료 HTTPS 자동발급", "installed": cmd_exists("certbot") },
+        { "id": "postgresql", "name": "PostgreSQL", "category": "db", "desc": "고급 오픈소스 관계형 데이터베이스", "installed": FsPath::new("/usr/lib/postgresql").exists() },
         { "id": "php8.4", "name": "PHP 8.4", "category": "lang", "desc": "최신 PHP / 신규 프레임워크", "installed": FsPath::new("/usr/sbin/php-fpm8.4").exists() || cmd_exists("php8.4") },
         { "id": "php8.3", "name": "PHP 8.3", "category": "lang", "desc": "최신 PHP-FPM 런타임 (CBoard/WordPress 권장)", "installed": FsPath::new("/usr/sbin/php-fpm8.3").exists() || cmd_exists("php8.3") },
         { "id": "php8.2", "name": "PHP 8.2", "category": "lang", "desc": "안정화 PHP-FPM 런타임", "installed": FsPath::new("/usr/sbin/php-fpm8.2").exists() || cmd_exists("php8.2") },
