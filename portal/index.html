@@ -18,7 +18,28 @@
     .btn { display:inline-flex; align-items:center; gap:8px; padding:10px 18px; border-radius:8px; font-size:14px; font-weight:600; border:1px solid var(--border); background:var(--surface); cursor:pointer; color:var(--text); }
     .btn-primary { background:var(--accent); border-color:var(--accent); color:#fff; }
     .btn-primary:hover { background:#4f46e5; }
-    .hero { max-width:1120px; margin:0 auto; padding:72px 24px 48px; text-align:center; }
+    .hero {
+      width: 100% !important;
+      max-width: 100% !important;
+      margin: 0 0 48px 0 !important;
+      padding: 80px 24px 64px !important;
+      text-align: center;
+      position: relative;
+      border-radius: 0 !important;
+      border-top: none !important;
+      border-left: none !important;
+      border-right: none !important;
+      border-bottom: 1px solid rgba(99, 102, 241, 0.28) !important;
+      background:
+        linear-gradient(180deg, rgba(9, 13, 22, 0.82) 0%, rgba(9, 13, 22, 0.92) 45%, rgba(9, 13, 22, 0.98) 100%),
+        url('/assets/docs/chost_dashboard.png') center top / cover no-repeat !important;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.75), 0 0 50px rgba(99, 102, 241, 0.16);
+      overflow: hidden;
+    }
+    .hero-inner {
+      max-width: 1240px;
+      margin: 0 auto;
+    }
     .pill { display:inline-block; padding:5px 12px; border-radius:999px; border:1px solid rgba(99,102,241,.4); background:rgba(99,102,241,.12); color:#c7d2fe; font-size:12px; font-weight:600; margin-bottom:20px; }
     .hero h1 { font-size:42px; font-weight:800; letter-spacing:-1px; line-height:1.22; margin-bottom:18px; }
     .hero p { font-size:16px; color:var(--muted); max-width:680px; margin:0 auto 28px; }
@@ -32,6 +53,9 @@
     .card { background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:22px; }
     .card h3 { font-size:16px; margin-bottom:8px; color:#f9fafb; }
     .card p { font-size:14px; color:var(--muted); }
+    
+    .sol-grid { display:grid; grid-template-columns:repeat(2, 1fr); gap:20px; }
+    @media (max-width:768px) { .sol-grid { grid-template-columns:1fr !important; } }
     .cmp-wrap { overflow-x:auto; background:var(--surface); border:1px solid var(--border); border-radius:12px; }
     table.cmp { width:100%; border-collapse:collapse; font-size:13.5px; min-width:680px; }
     table.cmp th, table.cmp td { padding:13px 16px; border-bottom:1px solid var(--border); text-align:left; }
@@ -53,7 +77,7 @@
       <nav class="nav-links">
         <a href="/" class="active" data-i18n="nav_home">홈</a>
         <a href="/docs" data-i18n="nav_docs">개발자 문서</a>
-        <a href="/forum" data-i18n="nav_forum">포럼 게시판</a>
+        <a href="https://forum.cmake.work/board/free?category=CHost" target="_blank" data-i18n="nav_forum">포럼 게시판</a>
         <select id="lang-select" class="lang-sel" onchange="setLang(this.value)">
           <option value="ko">한국어</option>
           <option value="en">English</option>
@@ -67,17 +91,29 @@
   </header>
 
   <section class="hero">
-    <span class="pill" data-i18n="hero_pill">Rust Single Binary · Open Source Server Panel</span>
-    <h1 data-i18n="hero_title">가볍고 단순한<br>한국형 모던 웹 서버 패널</h1>
-    <p data-i18n="hero_desc">무거운 의존성 없이 단일 Rust 바이너리로 동작합니다. 도메인 연결, SSL 인증서, PHP 다중 버전 스위칭, Rust/Python/Node 앱 관리, 내장 멀티 DB 스튜디오까지 한 화면에서 제어하세요.</p>
-    <div class="cmd-box">
-      <code id="install-cmd">curl -sSL https://raw.githubusercontent.com/1clickmake/CHost/main/install.sh | sudo bash</code>
-      <button class="btn" onclick="copyCmd()" id="copy-btn" data-i18n="btn_copy">복사</button>
-    </div>
-    <div class="actions">
-      <a href="/docs" class="btn btn-primary" data-i18n="btn_docs">개발자 문서 보기</a>
-      <a href="/forum" class="btn" data-i18n="btn_forum">포럼 게시판</a>
-      <a href="https://github.com/1clickmake/CHost" target="_blank" class="btn" data-i18n="btn_github">소스코드 (GitHub)</a>
+    <div class="hero-inner">
+      <span class="pill" data-i18n="hero_pill">초기 설치 단 6MB · RAM 15MB · 제로 백도어 국산 오픈소스</span>
+      <h1 data-i18n="hero_title">불필요한 런타임 부담 제로!<br>100% Rust 초경량 한국형 웹 서버 패널</h1>
+      <p data-i18n="hero_desc">무거운 파이썬 venv나 불필요한 의존성 없이 단일 Rust 바이너리(약 6MB)로 깔끔하게 동작합니다. RAM 15MB 초경량 메모리로 월 5천원 저가 VPS에서도 날아다니며, 그누보드 최신 버전(5·7) 지원, 도메인 연결, 무료 SSL, PHP 최신 버전 관리, 내장 DB 스튜디오까지 한 화면에서 완벽 제어하세요.</p>
+      <div class="actions">
+        <a href="/docs" class="btn btn-primary" data-i18n="btn_docs">개발자 문서 보기</a>
+        <a href="https://forum.cmake.work/board/free?category=CHost" target="_blank" class="btn" data-i18n="btn_forum">포럼 게시판</a>
+        <a href="https://github.com/1clickmake/CHost" target="_blank" class="btn" data-i18n="btn_github">소스코드 (GitHub)</a>
+      </div>
+
+      <!-- Live Dashboard Preview Frame -->
+      <div class="hero-preview" style="margin-top: 52px; max-width: 1180px; margin-left: auto; margin-right: auto; border-radius: 16px; overflow: hidden; border: 1px solid rgba(99, 102, 241, 0.35); box-shadow: 0 25px 65px rgba(0, 0, 0, 0.75), 0 0 35px rgba(99, 102, 241, 0.2); background: #0b1120;">
+        <div style="background: rgba(17, 24, 39, 0.95); padding: 11px 18px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid rgba(36, 48, 71, 0.8);">
+          <div style="display: flex; align-items: center; gap: 8px;">
+            <span style="width: 11px; height: 11px; border-radius: 50%; background: #ef4444; display: inline-block;"></span>
+            <span style="width: 11px; height: 11px; border-radius: 50%; background: #eab308; display: inline-block;"></span>
+            <span style="width: 11px; height: 11px; border-radius: 50%; background: #10b981; display: inline-block;"></span>
+            <span style="margin-left: 10px; font-size: 12px; color: #9ca3af; font-family: monospace;">CHost v0.1.28 실서버 관리 콘솔 대시보드 (http://49.247.192.40:8800)</span>
+          </div>
+          <span style="font-size: 11px; color: #34d399; font-weight: 700; background: rgba(16, 185, 129, 0.15); padding: 3px 10px; border-radius: 999px;">● 실시간 라이브 콘솔</span>
+        </div>
+        <img src="/assets/docs/chost_dashboard.png" alt="CHost 대시보드 실서버 화면" style="width: 100%; height: auto; display: block;" loading="lazy" />
+      </div>
     </div>
   </section>
 
@@ -85,12 +121,112 @@
     <h2 class="section-title" data-i18n="arch_title">핵심 아키텍처</h2>
     <p class="section-sub" data-i18n="arch_sub">불필요한 기능을 덜어내고 서버 운영의 95%를 차지하는 핵심 기능만 가볍게 담았습니다.</p>
     <div class="grid">
-      <div class="card"><h3 data-i18n="f1_t">초경량 단일 바이너리</h3><p data-i18n="f1_d">Axum과 Tokio 기반 단일 바이너리로 메모리 20MB 미만으로 동작하며 Python이나 Docker 데몬을 강제하지 않습니다.</p></div>
+      <div class="card"><h3 data-i18n="f1_t">초경량 단일 바이너리 (의존성 제로)</h3><p data-i18n="f1_d">Axum과 Tokio 기반 단일 바이너리로 메모리 20MB 미만으로 동작하며 Python이나 Docker 데몬을 강제하지 않습니다.</p></div>
       <div class="card"><h3 data-i18n="f2_t">도메인 및 SSL 자동화</h3><p data-i18n="f2_d">/www/wwwroot 경로 기반 사이트 생성, Nginx 리버스 프록시 설정, Certbot HTTPS 발급을 클릭 한 번으로 처리합니다.</p></div>
-      <div class="card"><h3 data-i18n="f3_t">PHP 다중 버전 10초 설치</h3><p data-i18n="f3_d">ondrej/php 패키지 기반으로 PHP 7.4부터 8.4까지 빠르게 설치하고 사이트별로 즉시 버전을 전환합니다.</p></div>
+      <div class="card"><h3 data-i18n="f3_t">그누보드(5·7) & PHP 최신 버전 관리</h3><p data-i18n="f3_d">ondrej/php 패키지 기반으로 PHP 7.4부터 8.4까지 빠르게 설치하고 사이트별로 즉시 버전을 전환합니다.</p></div>
       <div class="card"><h3 data-i18n="f4_t">언어 프리셋 앱 매니저</h3><p data-i18n="f4_d">Rust, Python, Node.js, PHP 앱을 systemd 서비스로 등록해 패널 부하 증가 없이 안정적으로 실행합니다.</p></div>
       <div class="card"><h3 data-i18n="f5_t">내장 멀티 DB 스튜디오</h3><p data-i18n="f5_d">phpMyAdmin 설치 없이 패널 내부에서 SQLite와 MySQL/MariaDB 테이블 조회, SQL 실행, 백업을 수행합니다.</p></div>
       <div class="card"><h3 data-i18n="f6_t">안전한 로그 및 저장 공간 관리</h3><p data-i18n="f6_d">보관 기간별 로그 로테이션(copytruncate), 예상 확보 용량 미리보기, DB 및 업로드 폴더 보호 화이트리스트를 제공합니다.</p></div>
+    </div>
+  </section>
+
+  <!-- 원클릭 웹 솔루션 & 프레임워크 섹션 (그누보드5, 그누보드7, CRust, CBoard) -->
+  <section class="section" style="padding-top:10px;">
+    <div style="display:flex; justify-content:space-between; align-items:flex-end; margin-bottom:20px; flex-wrap:wrap; gap:12px;">
+      <div>
+        <h2 class="section-title" data-i18n="sol_title" style="display:flex; align-items:center; gap:10px;">
+          <span style="display:inline-flex; align-items:center; justify-content:center; width:32px; height:32px; border-radius:8px; background:linear-gradient(135deg, #6366f1, #3b82f6); color:#fff; font-size:16px;">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+          </span>
+          원클릭 웹 프레임워크 & 커뮤니티 솔루션 지원
+        </h2>
+        <p class="section-sub" data-i18n="sol_sub" style="margin-bottom:0;">전통의 그누보드부터 차세대 초고속 Rust 포럼까지, 복잡한 설정 없이 원클릭으로 즉시 설치하고 완벽하게 제어합니다.</p>
+      </div>
+      <a href="https://forum.cmake.work" target="_blank" class="btn" style="font-size:13px; padding:7px 14px; border-color:rgba(99,102,241,0.4); color:#c7d2fe;">
+        포럼 바로가기 ↗
+      </a>
+    </div>
+
+            <div class="sol-grid">
+      <!-- 1. CRust (Top Left) -->
+      <div class="card" style="border:1px solid rgba(99, 102, 241, 0.35); background:linear-gradient(180deg, rgba(99, 102, 241, 0.06) 0%, rgba(17, 24, 39, 0.95) 100%); display:flex; flex-direction:column; justify-content:space-between;">
+        <div>
+          <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:12px;">
+            <span style="font-size:11.5px; font-weight:800; color:#a5b4fc; background:rgba(99, 102, 241, 0.18); padding:3px 9px; border-radius:6px;">Rust 엔진 프레임워크</span>
+            <span style="font-size:12px; color:var(--muted); font-weight:600;">Axum · SQLite FTS5</span>
+          </div>
+          <h3 style="font-size:17px; margin-bottom:8px; color:#c7d2fe; font-weight:800;" data-i18n="sol_crust_t">CRust (씨러스트)</h3>
+          <p style="font-size:13.5px; line-height:1.6; color:var(--muted); margin:0;" data-i18n="sol_crust_d">
+            단일 바이너리로 구동되는 차세대 고성능 Rust 게시판 프레임워크! FTS5 실시간 전문 검색, 메모리 15MB 초절약, CHost Supervisor 데몬 자동 등록으로 무중단 서비스가 가능합니다.
+          </p>
+        </div>
+        <div style="margin-top:16px; padding-top:14px; border-top:1px solid rgba(255,255,255,0.06); display:flex; justify-content:flex-end;">
+          <a href="https://crust.cmake.work" target="_blank" rel="noopener noreferrer" class="btn" style="padding:6px 14px; font-size:12.5px; font-weight:700; border-radius:8px; border-color:rgba(99,102,241,0.45); color:#c7d2fe; display:inline-flex; align-items:center; gap:6px;">
+            <span>데모보기</span>
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+          </a>
+        </div>
+      </div>
+
+      <!-- 2. CBoard (Top Right) -->
+      <div class="card" style="border:1px solid rgba(6, 182, 212, 0.28); background:linear-gradient(180deg, rgba(6, 182, 212, 0.04) 0%, rgba(17, 24, 39, 0.95) 100%); display:flex; flex-direction:column; justify-content:space-between;">
+        <div>
+          <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:12px;">
+            <span style="font-size:11.5px; font-weight:800; color:#06b6d4; background:rgba(6, 182, 212, 0.12); padding:3px 9px; border-radius:6px;">PHP 프레임워크</span>
+            <span style="font-size:12px; color:var(--muted); font-weight:600;">PHP 8 · MySQL 8</span>
+          </div>
+          <h3 style="font-size:17px; margin-bottom:8px; color:#22d3ee; font-weight:800;" data-i18n="sol_cboard_t">CBoard (씨보드)</h3>
+          <p style="font-size:13.5px; line-height:1.6; color:var(--muted); margin:0;" data-i18n="sol_cboard_d">
+            모던 감성의 UI와 다크/화이트 모드 완벽 대응! 모던 커뮤니티 솔루션을 CHost 가상호스트와 MariaDB 자동 연동을 통해 클릭 몇 번으로 즉시 개통합니다.
+          </p>
+        </div>
+        <div style="margin-top:16px; padding-top:14px; border-top:1px solid rgba(255,255,255,0.06); display:flex; justify-content:flex-end;">
+          <a href="https://cboard.cmake.work" target="_blank" rel="noopener noreferrer" class="btn" style="padding:6px 14px; font-size:12.5px; font-weight:700; border-radius:8px; border-color:rgba(6,182,212,0.45); color:#a5f3fc; display:inline-flex; align-items:center; gap:6px;">
+            <span>데모보기</span>
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+          </a>
+        </div>
+      </div>
+
+      <!-- 3. 그누보드5 (Bottom Left) -->
+      <div class="card" style="border:1px solid rgba(245, 158, 11, 0.28); background:linear-gradient(180deg, rgba(245, 158, 11, 0.04) 0%, rgba(17, 24, 39, 0.95) 100%); display:flex; flex-direction:column; justify-content:space-between;">
+        <div>
+          <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:12px;">
+            <span style="font-size:11.5px; font-weight:800; color:#f59e0b; background:rgba(245, 158, 11, 0.12); padding:3px 9px; border-radius:6px;">대한민국 웹 표준</span>
+            <span style="font-size:12px; color:var(--muted); font-weight:600;">PHP 7.4 ~ 8.4</span>
+          </div>
+          <h3 style="font-size:17px; margin-bottom:8px; color:#fbbf24; font-weight:800;" data-i18n="sol_gnuboard5_t">그누보드5 (Gnuboard 5)</h3>
+          <p style="font-size:13.5px; line-height:1.6; color:var(--muted); margin:0;" data-i18n="sol_gnuboard5_d">
+            국내 커뮤니티 및 영카트 쇼핑몰의 표준! CHost 패널에서 Nginx rewrite 규칙을 자동 주입하며, 한글 세션 및 네이버/다음 SMTP 메일 발송까지 원클릭으로 완벽 세팅합니다.
+          </p>
+        </div>
+        <div style="margin-top:16px; padding-top:14px; border-top:1px solid rgba(255,255,255,0.06); display:flex; justify-content:flex-end;">
+          <a href="https://sir.kr/" target="_blank" rel="noopener noreferrer" class="btn" style="padding:6px 14px; font-size:12.5px; font-weight:700; border-radius:8px; border-color:rgba(245,158,11,0.45); color:#fde68a; display:inline-flex; align-items:center; gap:6px;">
+            <span>그누보드 바로가기</span>
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+          </a>
+        </div>
+      </div>
+
+      <!-- 4. 그누보드7 (Bottom Right) -->
+      <div class="card" style="border:1px solid rgba(16, 185, 129, 0.28); background:linear-gradient(180deg, rgba(16, 185, 129, 0.04) 0%, rgba(17, 24, 39, 0.95) 100%); display:flex; flex-direction:column; justify-content:space-between;">
+        <div>
+          <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:12px;">
+            <span style="font-size:11.5px; font-weight:800; color:#10b981; background:rgba(16, 185, 129, 0.12); padding:3px 9px; border-radius:6px;">차세대 PHP 엔진</span>
+            <span style="font-size:12px; color:var(--muted); font-weight:600;">PHP 8.2 ~ 8.4+</span>
+          </div>
+          <h3 style="font-size:17px; margin-bottom:8px; color:#34d399; font-weight:800;" data-i18n="sol_gnuboard7_t">그누보드7 (Gnuboard 7)</h3>
+          <p style="font-size:13.5px; line-height:1.6; color:var(--muted); margin:0;" data-i18n="sol_gnuboard7_d">
+            최신 PHP 최신 버전 환경에 최적화된 차세대 그누보드 설치 지원! 강력한 최신 보안 규격과 초고속 데이터베이스 쿼리 아키텍처를 안정적으로 구동합니다.
+          </p>
+        </div>
+        <div style="margin-top:16px; padding-top:14px; border-top:1px solid rgba(255,255,255,0.06); display:flex; justify-content:flex-end;">
+          <a href="https://sir.kr/" target="_blank" rel="noopener noreferrer" class="btn" style="padding:6px 14px; font-size:12.5px; font-weight:700; border-radius:8px; border-color:rgba(16,185,129,0.45); color:#a7f3d0; display:inline-flex; align-items:center; gap:6px;">
+            <span>그누보드 바로가기</span>
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+          </a>
+        </div>
+      </div>
     </div>
   </section>
 
@@ -145,6 +281,20 @@
             <td data-i18n="c_r4_cp">phpMyAdmin 번들</td>
           </tr>
           <tr>
+            <td data-i18n="c_r7_k">보안 및 백도어 우려</td>
+            <td class="hl" data-i18n="c_r7_ch">100% 국산 오픈소스 (외부 텔레메트리 핑 제로)</td>
+            <td data-i18n="c_r7_aa">불투명한 외부 텔레메트리 통신 및 데이터 수집 우려</td>
+            <td data-i18n="c_r7_1p">중국계 기반 오픈소스</td>
+            <td data-i18n="c_r7_cp">미국계 폐쇄형 상용</td>
+          </tr>
+          <tr>
+            <td data-i18n="c_r8_k">한국 웹 (그누보드5·7) 호환</td>
+            <td class="hl" data-i18n="c_r8_ch">그누보드 최신 버전(5·7) 설치 지원 & 네이버 SMTP 최적화</td>
+            <td data-i18n="c_r8_aa">rewrite 수동 설정 필요, 한글 세션 잔오류</td>
+            <td data-i18n="c_r8_1p">컨테이너 격리로 국내 솔루션 세팅 번거로움</td>
+            <td data-i18n="c_r8_cp">해외 웹(워드프레스 등) 중심</td>
+          </tr>
+          <tr>
             <td data-i18n="c_r5_k">한국어 및 투명성</td>
             <td class="hl" data-i18n="c_r5_ch">네이티브 한국어 + 5개국어 / 오픈소스</td>
             <td data-i18n="c_r5_aa">중국계 기반 / 번역투 UI</td>
@@ -171,21 +321,33 @@
 const I18N = {
   ko: {
     nav_home:"홈", nav_docs:"개발자 문서", nav_forum:"포럼 게시판",
-    hero_pill:"Rust Single Binary · Open Source Server Panel",
-    hero_title:"가볍고 단순한<br>한국형 모던 웹 서버 패널",
-    hero_desc:"무거운 의존성 없이 단일 Rust 바이너리로 동작합니다. 도메인 연결, SSL 인증서, PHP 다중 버전 스위칭, Rust/Python/Node 앱 관리, 내장 멀티 DB 스튜디오까지 한 화면에서 제어하세요.",
+    hero_pill:"초기 설치 단 6MB · RAM 15MB · 제로 백도어 국산 오픈소스",
+    hero_title:"불필요한 런타임 부담 제로!<br>100% Rust 초경량 한국형 웹 서버 패널",
+    hero_desc:"무거운 파이썬 venv나 불필요한 의존성 없이 단일 Rust 바이너리(약 6MB)로 깔끔하게 동작합니다. RAM 15MB 초경량 메모리로 월 5천원 저가 VPS에서도 날아다니며, 그누보드 최신 버전(5·7) 지원, 도메인 연결, 무료 SSL, PHP 최신 버전 관리, 내장 DB 스튜디오까지 한 화면에서 완벽 제어하세요.",
     btn_copy:"복사", btn_copied:"복사됨", btn_docs:"개발자 문서 보기", btn_forum:"포럼 게시판", btn_github:"소스코드 (GitHub)",
     arch_title:"핵심 아키텍처", arch_sub:"불필요한 기능을 덜어내고 서버 운영의 95%를 차지하는 핵심 기능만 가볍게 담았습니다.",
-    f1_t:"초경량 단일 바이너리", f1_d:"Axum과 Tokio 기반 단일 바이너리로 메모리 20MB 미만으로 동작하며 Python이나 Docker 데몬을 강제하지 않습니다.",
+    f1_t:"초경량 단일 바이너리 (의존성 제로)", f1_d:"Axum과 Tokio 기반 순수 Rust 단일 바이너리로 메모리 15~20MB 미만으로 동작합니다. 수백 MB에 달하는 파이썬 venv나 무거운 도커 데몬을 강제하지 않아 깨끗한 순정 서버를 100% 보존합니다.",
     f2_t:"도메인 및 SSL 자동화", f2_d:"/www/wwwroot 경로 기반 사이트 생성, Nginx 리버스 프록시 설정, Certbot HTTPS 발급을 클릭 한 번으로 처리합니다.",
-    f3_t:"PHP 다중 버전 10초 설치", f3_d:"ondrej/php 패키지 기반으로 PHP 7.4부터 8.4까지 빠르게 설치하고 사이트별로 즉시 버전을 전환합니다.",
+    f3_t:"그누보드(5·7) & PHP 최신 버전 관리", f3_d:"한국 웹 표준인 그누보드 최신 버전(그누보드5, 그누보드7) 설치 지원 및 rewrite, 네이버/다음 메일 SMTP 발송 최적화! PHP의 최신 버전 관리와 사이트별 즉시 전환을 완벽하게 지원합니다.",
     f4_t:"언어 프리셋 앱 매니저", f4_d:"Rust, Python, Node.js, PHP 앱을 systemd 서비스로 등록해 패널 부하 증가 없이 안정적으로 실행합니다.",
     f5_t:"내장 멀티 DB 스튜디오", f5_d:"phpMyAdmin 설치 없이 패널 내부에서 SQLite와 MySQL/MariaDB 테이블 조회, SQL 실행, 백업을 수행합니다.",
     f6_t:"안전한 로그 및 저장 공간 관리", f6_d:"보관 기간별 로그 로테이션(copytruncate), 예상 확보 용량 미리보기, DB 및 업로드 폴더 보호 화이트리스트를 제공합니다.",
+    sol_title:"원클릭 웹 프레임워크 & 커뮤니티 솔루션 지원",
+    sol_sub:"전통의 그누보드부터 차세대 초고속 Rust 포럼까지, 복잡한 설정 없이 원클릭으로 즉시 설치하고 완벽하게 제어합니다.",
+    sol_gnuboard5_t:"그누보드5 (Gnuboard 5)",
+    sol_gnuboard5_d:"국내 커뮤니티 및 영카트 쇼핑몰의 표준! CHost 패널에서 Nginx rewrite 규칙을 자동 주입하며, 한글 세션 및 네이버/다음 SMTP 메일 발송까지 원클릭으로 완벽 세팅합니다.",
+    sol_gnuboard7_t:"그누보드7 (Gnuboard 7)",
+    sol_gnuboard7_d:"최신 PHP 최신 버전 환경에 최적화된 차세대 그누보드 설치 지원! 강력한 최신 보안 규격과 초고속 데이터베이스 쿼리 아키텍처를 안정적으로 구동합니다.",
+    sol_crust_t:"CRust (씨러스트)",
+    sol_crust_d:"단일 바이너리로 구동되는 차세대 고성능 Rust 게시판 프레임워크! FTS5 실시간 전문 검색, 메모리 15MB 초절약, CHost Supervisor 데몬 자동 등록으로 무중단 서비스가 가능합니다.",
+    sol_cboard_t:"CBoard (씨보드)",
+    sol_cboard_d:"모던 감성의 UI와 다크/화이트 모드 완벽 대응! 모던 커뮤니티 솔루션을 CHost 가상호스트와 MariaDB 자동 연동을 통해 클릭 몇 번으로 즉시 개통합니다.", 
     cmp_title:"유명 서버 패널과의 차이점 비교", cmp_sub:"기존 대표 패널(aaPanel, 1Panel, cPanel)과 비교했을 때 CHost가 가진 구조적 강점입니다.",
     c_col_item:"비교 항목",
     c_r1_k:"코어 엔진 및 메모리", c_r1_ch:"Rust 단일 바이너리 (20MB 미만)", c_r1_aa:"Python 데몬 (150MB 이상)", c_r1_1p:"Go + Docker 필수 (200MB 이상)", c_r1_cp:"Perl/상용 데몬 (500MB 이상)",
-    c_r0_k:"기본 설치 용량", c_r0_ch:"압축 2.6MB / 설치 후 약 6MB", c_r0_aa:"300 ~ 500MB 이상", c_r0_1p:"500MB ~ 1GB 이상 (Docker 포함)", c_r0_cp:"3 ~ 5GB 이상",
+    c_r0_k:"기본 설치 용량", c_r0_ch:"압축 2.6MB / 설치 후 약 6MB", c_r0_aa:"300 ~ 500MB 이상 (venv 등 무거운 의존성)", c_r0_1p:"500MB ~ 1GB 이상 (Docker 포함)", c_r0_cp:"3 ~ 5GB 이상",
+    c_r7_k:"보안 및 백도어 우려", c_r7_ch:"100% 국산 오픈소스 (외부 텔레메트리 핑 제로)", c_r7_aa:"불투명한 외부 텔레메트리 통신 및 데이터 수집 우려", c_r7_1p:"중국계 기반 오픈소스", c_r7_cp:"미국계 폐쇄형 상용",
+    c_r8_k:"한국 웹 (그누보드5·7) 호환", c_r8_ch:"그누보드 최신 버전(5·7) 설치 지원 & 네이버 SMTP 최적화", c_r8_aa:"rewrite 수동 설정 필요, 한글 세션 잔오류", c_r8_1p:"컨테이너 격리로 국내 솔루션 세팅 번거로움", c_r8_cp:"해외 웹(워드프레스 등) 중심",
     c_r2_k:"PHP 다중 버전 설치", c_r2_ch:"APT 패키지 10~20초 설치", c_r2_aa:"소스 컴파일 위주 (10분 이상 소요)", c_r2_1p:"컨테이너 이미지 기반", c_r2_cp:"EasyApache 패키지",
     c_r3_k:"다중 언어 앱 관리", c_r3_ch:"Rust/Python/Node/PHP 프리셋 내장", c_r3_aa:"개별 플러그인 설치 필요", c_r3_1p:"Docker 컨테이너 중심", c_r3_cp:"PHP 위주 (타 언어 제한적)",
     c_r4_k:"데이터베이스 조회", c_r4_ch:"내장 DB 스튜디오 (phpMyAdmin 불필요)", c_r4_aa:"phpMyAdmin 별도 설치 필요", c_r4_1p:"외부 컨테이너 추가 필요", c_r4_cp:"phpMyAdmin 번들",
@@ -205,6 +367,16 @@ const I18N = {
     f4_t:"Language Preset Manager", f4_d:"Run Rust, Python, Node.js, and PHP services natively via systemd without adding panel overhead.",
     f5_t:"Built-in Multi-DB Studio", f5_d:"Query SQLite and MySQL/MariaDB tables, execute SQL, and download backups without phpMyAdmin.",
     f6_t:"Safe Log & Storage Cleaner", f6_d:"Log rotation with copytruncate, preview mode, and strict protection for databases and uploads.",
+    sol_title:"One-Click Web Solutions & Framework Support",
+    sol_sub:"From legacy Gnuboard to next-generation high-speed Rust forums, install and manage solutions effortlessly in one click.",
+    sol_gnuboard5_t:"Gnuboard 5",
+    sol_gnuboard5_d:"The standard for Korean communities & YoungCart e-commerce! Auto-configured Nginx rewrites, Korean sessions, and Naver SMTP integration.",
+    sol_gnuboard7_t:"Gnuboard 7",
+    sol_gnuboard7_d:"Optimized for modern PHP 8.x environments. Native support for cutting-edge security and accelerated DB architecture.",
+    sol_crust_t:"CRust",
+    sol_crust_d:"Next-gen pure Rust forum framework with Axum & SQLite FTS5 real-time search. Uses under 15MB RAM with auto-supervisor management.",
+    sol_cboard_t:"CBoard",
+    sol_cboard_d:"Modern community engine with dark/light themes. Instant vhost & MariaDB binding with one-click deployment.", 
     cmp_title:"Comparison with Popular Panels", cmp_sub:"Architectural advantages of CHost compared to aaPanel, 1Panel, and cPanel.",
     c_col_item:"Feature",
     c_r1_k:"Core Engine & RAM", c_r1_ch:"Single Rust Binary (< 20MB)", c_r1_aa:"Python Daemon (150MB+)", c_r1_1p:"Go + Docker Required (200MB+)", c_r1_cp:"Perl / Commercial (500MB+)",
@@ -298,12 +470,7 @@ function setLang(lang) {
     if (dict[k]) el.innerHTML = dict[k];
   });
 }
-function copyCmd() {
-  navigator.clipboard.writeText(document.getElementById('install-cmd').textContent);
-  const btn = document.getElementById('copy-btn');
-  btn.textContent = I18N[curLang].btn_copied;
-  setTimeout(() => btn.textContent = I18N[curLang].btn_copy, 1500);
-}
+function copyCmd() {}
 setLang(curLang);
 </script>
 </body>

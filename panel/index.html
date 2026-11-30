@@ -4,7 +4,6 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
   <title>CHost - Lightweight Server Panel</title>
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" />
   <style>
     :root {
       --bg: #0b1120;
@@ -46,22 +45,10 @@
     .nav-btn { width: 100%; text-align: left; background: transparent; border: 1px solid transparent; color: var(--muted); padding: 10px 12px; border-radius: 8px; cursor: pointer; font-size: 13px; font-weight: 600; }
     .nav-btn:hover { background: var(--card); color: var(--text); }
     .nav-btn.active { background: rgba(99,102,241,.16); border-color: rgba(99,102,241,.4); color: #c7d2fe; }
-    .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+    .main { flex: 1; display: flex; flex-direction: column; }
     .topbar { height: 58px; border-bottom: 1px solid var(--border); background: var(--panel); padding: 0 24px; display: flex; align-items: center; justify-content: space-between; }
     .topbar-right { display: flex; align-items: center; gap: 10px; }
-    .content { padding: 20px 24px; width: 100%; max-width: none; }
-    .nav-btn { display: flex; align-items: center; gap: 9px; width: 100%; text-align: left; background: transparent; border: 1px solid transparent; color: var(--muted); padding: 10px 12px; border-radius: 8px; cursor: pointer; font-size: 13px; font-weight: 600; }
-    .nav-ico { font-size: 15px; width: 20px; text-align: center; flex: 0 0 auto; }
-    .guide-box { background: rgba(99,102,241,.08); border: 1px solid rgba(99,102,241,.28); border-radius: 8px; padding: 10px 12px; font-size: 12px; color: #cbd5e1; line-height: 1.55; margin-top: 10px; }
-    .guide-sky { background: rgba(56,189,248,.13); border: 1px solid rgba(56,189,248,.45); border-radius: 10px; padding: 11px 14px; font-size: 12.5px; color: #bae6fd; line-height: 1.6; margin-bottom: 12px; }
-    .guide-sky strong { color: #7dd3fc; }
-    .conf-tabs { display: flex; flex-direction: column; gap: 4px; width: 150px; flex: 0 0 auto; border-right: 1px solid var(--border); padding-right: 12px; }
-    .conf-tab-btn { text-align: left; background: transparent; border: 1px solid transparent; color: var(--muted); padding: 8px 10px; border-radius: 8px; font-size: 12.5px; font-weight: 600; cursor: pointer; }
-    .conf-tab-btn.active { background: rgba(99,102,241,.16); color: #fff; border-color: rgba(99,102,241,.4); }
-    .file-list { max-height: 240px; overflow: auto; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); margin-bottom: 10px; }
-    .file-item { display: flex; align-items: center; justify-content: space-between; padding: 7px 12px; border-bottom: 1px solid rgba(255,255,255,.04); cursor: pointer; font-size: 12.5px; }
-    .file-item:hover { background: rgba(56,189,248,.08); }
-    .warn-box { background: rgba(245,158,11,.08); border: 1px solid rgba(245,158,11,.32); border-radius: 8px; padding: 10px 12px; font-size: 12px; color: #fde68a; line-height: 1.55; margin-top: 10px; }
+    .content { padding: 24px; max-width: 1180px; width: 100%; margin: 0 auto; }
     .grid-4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; margin-bottom: 20px; }
     .card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 18px; margin-bottom: 16px; }
     .metric-label { font-size: 12px; color: var(--muted); }
@@ -74,11 +61,7 @@
     th { color: var(--muted); font-weight: 600; font-size: 12px; }
     .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
     .row > * { flex: 1; min-width: 140px; }
-    .row > .btn, .row > select.compact { flex: 0 0 auto; width: auto; min-width: 0; }
-    .row > .domain-input { flex: 0 1 260px; width: 260px; min-width: 180px; }
-    .row > .sub-pair { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; min-width: 0; }
-    .sub-pair input.sub-prefix-input { width: 140px; min-width: 100px; flex: 0 0 140px; }
-    .sub-pair input.sub-parent-input { width: 200px; min-width: 140px; flex: 0 0 200px; }
+    .row > .btn, .row > select.compact { flex: 0 0 auto; width: auto; }
     pre.console { background: #070b14; border: 1px solid var(--border); border-radius: 8px; padding: 12px; font-size: 12px; color: #cbd5e1; max-height: 280px; overflow: auto; white-space: pre-wrap; margin-top: 10px; }
     .usage-bar-bg { width: 100%; height: 7px; background: rgba(255,255,255,.07); border-radius: 999px; overflow: hidden; margin-top: 10px; }
     .usage-bar-fill { height: 100%; width: 0%; border-radius: 999px; background: linear-gradient(90deg, #6366f1, #22d3ee); transition: width .35s ease; }
@@ -94,10 +77,9 @@
   <div id="login-view" class="login-wrap">
     <div class="login-box">
       <h1>CHost Panel</h1>
-      <p data-i18n="login_sub">초보자도 쉽게 쓰는 경량 서버 관리 콘솔</p>
+      <p>Server management console</p>
       <input type="password" id="login-pw" data-i18n-ph="ph_login_pw" placeholder="Admin Password" style="margin-bottom:12px" />
-      <input type="text" id="login-otp" class="hidden" inputmode="numeric" autocomplete="one-time-code" maxlength="6" data-i18n-ph="ph_login_otp" placeholder="OTP 6자리 코드" style="margin-bottom:12px" onkeydown="if(event.key==='Enter')doLogin()" />
-      <button class="btn btn-primary" style="width:100%" onclick="doLogin()" data-i18n="btn_login">Sign In</button>
+      <button class="btn btn-primary" style="width:100%" onclick="doLogin()">Sign In</button>
       <div id="login-err" style="color:#fca5a5;font-size:12px;margin-top:10px"></div>
     </div>
   </div>
@@ -105,27 +87,23 @@
   <div id="app-view" class="layout hidden">
     <aside class="sidebar">
       <div class="brand">
-        <div class="brand-title"><span data-i18n="brand">CHost</span> <span id="panel-ver-badge" class="badge" style="background:rgba(56,189,248,.16);color:#7dd3fc;font-size:10px;vertical-align:middle;margin-left:4px">v-</span></div>
+        <div class="brand-title" data-i18n="brand">CHost</div>
         <div class="brand-sub" data-i18n="subtitle">Server Panel</div>
       </div>
-      <button class="nav-btn active" onclick="showTab('dashboard', this)"><span class="nav-ico">📊</span><span data-i18n="nav_dashboard">대시보드</span></button>
-      <button class="nav-btn" onclick="showTab('settings', this)"><span class="nav-ico">⚙️</span><span data-i18n="nav_settings">설정</span></button>
-      <button class="nav-btn" onclick="showTab('sites', this)"><span class="nav-ico">🌐</span><span data-i18n="nav_sites">사이트 및 도메인</span></button>
-      <button class="nav-btn" onclick="showTab('apps', this)"><span class="nav-ico">⚙️</span><span data-i18n="nav_apps">앱 프로세스</span></button>
-      <button class="nav-btn" onclick="showTab('db', this)"><span class="nav-ico">🗄️</span><span data-i18n="nav_db">멀티 DB 스튜디오</span></button>
-      <button class="nav-btn" onclick="showTab('storage', this)"><span class="nav-ico">🧹</span><span data-i18n="nav_storage">저장 공간 및 로그</span></button>
-      <button class="nav-btn" onclick="showTab('terminal', this)"><span class="nav-ico">💻</span><span data-i18n="nav_terminal">파일 및 터미널</span></button>
-      <button class="nav-btn" onclick="showTab('security', this)"><span class="nav-ico">🛡️</span><span data-i18n="nav_security">보안 및 감사 로그</span></button>
-      <button class="nav-btn" onclick="showTab('runtimes', this)"><span class="nav-ico">📦</span><span data-i18n="nav_runtimes">런타임 스토어</span></button>
-      <button class="nav-btn" onclick="showTab('pro', this)"><span class="nav-ico">👑</span><span data-i18n="nav_pro">CHost Pro</span></button>
-      <a class="nav-btn" href="https://chost.cmake.work/forum" target="_blank" rel="noopener noreferrer" style="text-decoration:none;margin-top:8px;border-top:1px solid var(--border);padding-top:12px"><span class="nav-ico">💬</span><span data-i18n="nav_forum_link">포럼 바로가기</span></a>
+      <button class="nav-btn active" onclick="showTab('dashboard', this)" data-i18n="nav_dashboard">Dashboard</button>
+      <button class="nav-btn" onclick="showTab('runtimes', this)" data-i18n="nav_runtimes">런타임 스토어</button>
+      <button class="nav-btn" onclick="showTab('sites', this)" data-i18n="nav_sites">Sites &amp; Domains</button>
+      <button class="nav-btn" onclick="showTab('apps', this)" data-i18n="nav_apps">App Processes</button>
+      <button class="nav-btn" onclick="showTab('db', this)" data-i18n="nav_db">Multi-DB Studio</button>
+      <button class="nav-btn" onclick="showTab('storage', this)" data-i18n="nav_storage">Storage &amp; Logs</button>
+      <button class="nav-btn" onclick="showTab('terminal', this)" data-i18n="nav_terminal">Files &amp; Terminal</button>
+      <button class="nav-btn" onclick="showTab('security', this)" data-i18n="nav_security">Security &amp; Audit</button>
     </aside>
 
     <div class="main">
       <header class="topbar">
         <div id="host-info" style="font-size:13px;color:var(--muted)">Loading...</div>
         <div class="topbar-right">
-          <button id="btn-panel-update" class="btn btn-sm" onclick="checkOrRunUpdate()" data-i18n-title="ver_check_title" title="버전 확인 / 업데이트">🔄 <span id="topbar-ver-txt">v-</span></button>
           <select id="lang-select" class="compact" style="width:auto" onchange="loadLocale(this.value)">
             <option value="ko">한국어 (ko)</option>
             <option value="en">English (en)</option>
@@ -160,160 +138,25 @@
             <div class="card"><div class="metric-label" data-i18n="uptime">Uptime</div><div class="metric-val" id="m-uptime">-</div></div>
           </div>
           <div class="card">
-            <h3 style="margin-bottom:12px;font-size:15px" data-i18n="dash_sites_title">🌐 실행 중인 사이트 / 앱 상태</h3>
-            <div id="dash-sites-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px"></div>
-          </div>
-          <div class="card">
-            <h3 style="margin-bottom:12px;font-size:15px" data-i18n="dash_packages_title">설치된 서버 패키지 &amp; 런타임</h3>
+            <h3 style="margin-bottom:12px;font-size:15px">설치된 서버 패키지 &amp; 런타임</h3>
             <div id="dash-packages-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px"></div>
           </div>
-        </section>
-
-        <section id="tab-settings" class="hidden">
-          <div class="card" style="margin-bottom:16px;border-color:rgba(99,102,241,.4)">
-            <h3 style="margin-bottom:10px;font-size:15px">🌐 패널 접속 도메인 설정 (Panel Domain)</h3>
-            <div class="guide-sky">
-              💡 <strong>안내:</strong> IP:포트 대신 <strong>본인 소유 도메인(예: panel.mydomain.com)</strong>으로 패널에 접속할 수 있도록 연결합니다. 도메인의 DNS A 레코드가 이 서버 IP를 가리키고 있어야 합니다.
-            </div>
-            <div style="display:flex;flex-direction:column;gap:8px;max-width:520px">
-              <input type="text" id="panel-domain-input" placeholder="예: panel.mydomain.com (비워두면 도메인 연결 해제)" />
-              <label style="display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer">
-                <input type="checkbox" id="panel-domain-ssl" checked style="width:auto" />
-                <span>🔒 Let's Encrypt SSL (HTTPS) 자동 발급 및 적용</span>
-              </label>
-              <label style="display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer">
-                <input type="checkbox" id="panel-domain-lock" style="width:auto" />
-                <span>🛡️ 도메인 연결 후 IP:포트 직접 접속 제한 (선택)</span>
-              </label>
-            </div>
-            <div id="panel-domain-msg" style="font-size:12px;margin-top:8px;min-height:16px"></div>
-            <div style="margin-top:8px">
-              <button class="btn btn-primary btn-sm" onclick="savePanelDomainSetting()">도메인 적용 및 저장</button>
-            </div>
-          </div>
-
-          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px;margin-bottom:16px">
-            <div class="card" style="margin-bottom:0">
-              <h3 style="margin-bottom:10px;font-size:15px" data-i18n="sec_pw_title">🔐 패널 관리자 패스워드 변경</h3>
-              <div class="guide-sky" data-i18n="guide_sec_pw">
-                💡 <strong>안내:</strong> CHost 패널 로그인 비밀번호를 변경합니다. 보안을 위해 주기적으로 변경하는 것을 권장합니다.
-              </div>
-              <div style="display:flex;flex-direction:column;gap:8px">
-                <input type="password" id="sec-pw-cur" data-i18n-ph="ph_pw_cur" placeholder="현재 비밀번호" />
-                <input type="password" id="sec-pw-new" data-i18n-ph="ph_pw_new" placeholder="새 비밀번호 (4자 이상)" />
-                <input type="password" id="sec-pw-new2" data-i18n-ph="ph_pw_new2" placeholder="새 비밀번호 확인" />
-              </div>
-              <div id="sec-pw-msg" style="font-size:12px;margin-top:8px;min-height:16px"></div>
-              <div style="margin-top:8px">
-                <button class="btn btn-primary btn-sm" onclick="submitSecurityPw()" data-i18n="btn_save_pw">변경 저장</button>
-              </div>
-            </div>
-
-            <div class="card" style="margin-bottom:0;border-color:rgba(239,68,68,.35)">
-              <h3 style="margin-bottom:10px;font-size:15px;color:#fca5a5" data-i18n="sec_reset_title">⚠️ 패널 초기화 (Factory Reset)</h3>
-              <div class="guide-sky" data-i18n="guide_sec_reset">
-                💡 <strong>안내:</strong> 테스트 후 패널을 처음 상태로 되돌릴 때 사용합니다. <strong>가벼운 리셋</strong>은 패널 목록과 초기 설치 마법사만 초기화하며, <strong>완전 초기화</strong>는 생성된 사이트·FTP·DB·파일까지 모두 정리합니다.
-              </div>
-              <div style="display:flex;flex-direction:column;gap:8px;font-size:13px;margin-bottom:10px">
-                <label style="display:flex;align-items:center;gap:8px"><input type="radio" name="reset-mode" value="soft" checked style="width:auto" /> <span data-i18n="opt_reset_soft">가벼운 리셋 (패널 목록 및 초기 세팅 마법사만 초기화)</span></label>
-                <label style="display:flex;align-items:center;gap:8px;color:#fca5a5"><input type="radio" name="reset-mode" value="full" style="width:auto" /> <span data-i18n="opt_reset_full">완전 초기화 (모든 사이트·FTP·DB·웹 폴더까지 영구 삭제)</span></label>
-              </div>
-              <div style="display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:8px;border:1px solid rgba(239,68,68,.4);background:rgba(239,68,68,.08);margin-bottom:8px">
-                <span style="font-size:12px;color:#fca5a5;white-space:nowrap"><span data-i18n="sec_reset_quiz">⚠️ 확인 퀴즈:</span> <strong id="sec-reset-q"></strong></span>
-                <input id="sec-reset-ans" type="number" style="width:76px;min-width:0;padding:4px 8px;font-size:12px" data-i18n-ph="ph_answer" placeholder="정답" />
-              </div>
-              <div id="sec-reset-msg" style="font-size:12px;margin-bottom:8px;min-height:16px"></div>
-              <button class="btn btn-danger btn-sm" onclick="confirmPanelReset()" data-i18n="btn_panel_reset">패널 초기화 실행</button>
-            </div>
-          </div>
-
-          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px;margin-bottom:16px">
-            <div class="card" style="margin-bottom:0">
-              <h3 style="margin-bottom:10px;font-size:15px" data-i18n="alert_title">🔔 장애·리소스 알림</h3>
-              <div class="guide-sky" data-i18n="guide_alert">💡 디스크 <strong>90% 초과</strong>, <strong>사이트 다운</strong>, <strong>SSL 만료 14일 전</strong>에 웹훅(Slack·Discord 등) 또는 텔레그램으로 알려드립니다. 복구되면 복구 알림도 보냅니다.</div>
-              <label style="display:flex;align-items:center;gap:8px;font-size:13px;margin-bottom:8px"><input type="checkbox" id="al-enabled" style="width:auto" /> <span data-i18n="alert_enable">알림 사용</span></label>
-              <div style="display:flex;flex-direction:column;gap:8px">
-                <input id="al-webhook" data-i18n-ph="ph_alert_webhook" placeholder="Webhook URL (https://hooks.slack.com/...)" />
-                <input id="al-tg-token" type="password" data-i18n-ph="ph_alert_tg_token" placeholder="Telegram Bot Token (123456:ABC...)" />
-                <input id="al-tg-chat" data-i18n-ph="ph_alert_tg_chat" placeholder="Telegram Chat ID (-100123... / @channel)" />
-              </div>
-              <div id="al-msg" style="font-size:12px;margin-top:8px;min-height:16px"></div>
-              <div style="display:flex;gap:8px;margin-top:8px">
-                <button class="btn btn-primary btn-sm" onclick="saveAlertSettings()" data-i18n="btn_save">저장</button>
-                <button class="btn btn-sm" onclick="testAlert()" data-i18n="alert_test">테스트 발송</button>
-              </div>
-            </div>
-            <div class="card" style="margin-bottom:0">
-              <h3 style="margin-bottom:10px;font-size:15px" data-i18n="fw_title">🛡️ 방화벽 (UFW)</h3>
-              <div class="guide-sky" data-i18n="guide_fw">💡 버튼 한 번으로 <strong>SSH·웹(80/443)·패널 포트만 열고 나머지는 차단</strong>합니다. 켜기 전에 접속에 필요한 포트를 먼저 허용하므로 잠길 걱정이 없어요.</div>
-              <div style="font-size:13px;margin-bottom:8px"><span data-i18n="fw_status">상태</span>: <strong id="fw-state">-</strong></div>
-              <pre id="fw-rules" class="console" style="max-height:130px;margin-bottom:8px"></pre>
-              <div id="fw-msg" style="font-size:12px;min-height:16px;margin-bottom:8px"></div>
-              <div style="display:flex;gap:8px">
-                <button class="btn btn-primary btn-sm" onclick="applyFirewall(true)" data-i18n="fw_enable">방화벽 켜기</button>
-                <button class="btn btn-sm btn-danger" onclick="applyFirewall(false)" data-i18n="fw_disable">방화벽 끄기</button>
-              </div>
-            </div>
-          </div>
-
-          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px;margin-bottom:16px">
-            <div class="card" style="margin-bottom:0">
-              <h3 style="margin-bottom:10px;font-size:15px" data-i18n="tfa_title">📱 2단계 인증 (OTP)</h3>
-              <div class="guide-sky" data-i18n="guide_tfa">💡 Google Authenticator·Authy 같은 OTP 앱으로 로그인을 한 번 더 확인합니다. 휴대폰을 잃어버리면 서버에서 <code>sudo /opt/chost/chost --reset-2fa</code> 로 해제할 수 있어요.</div>
-              <div style="font-size:13px;margin-bottom:8px"><span data-i18n="fw_status">상태</span>: <strong id="tfa-state">-</strong></div>
-              <div id="tfa-setup-box" class="hidden">
-                <div id="tfa-qr" style="background:#fff;padding:8px;border-radius:8px;width:max-content;margin-bottom:8px"></div>
-                <div style="font-size:12px;color:var(--muted);word-break:break-all;margin-bottom:8px"><span data-i18n="tfa_secret">수동 입력 키</span>: <code id="tfa-secret"></code></div>
-              </div>
-              <div id="tfa-code-row" class="hidden" style="display:flex;flex-direction:column;gap:8px;margin-bottom:8px">
-                <input id="tfa-pw" type="password" class="hidden" data-i18n-ph="ph_pw_cur" placeholder="현재 비밀번호" />
-                <input id="tfa-code" inputmode="numeric" maxlength="6" data-i18n-ph="ph_login_otp" placeholder="OTP 6자리 코드" />
-              </div>
-              <div id="tfa-msg" style="font-size:12px;min-height:16px;margin-bottom:8px"></div>
-              <div style="display:flex;gap:8px">
-                <button id="tfa-btn-setup" class="btn btn-sm" onclick="tfaSetup()" data-i18n="tfa_setup">설정 시작</button>
-                <button id="tfa-btn-enable" class="btn btn-primary btn-sm hidden" onclick="tfaEnable()" data-i18n="tfa_enable">활성화</button>
-                <button id="tfa-btn-disable" class="btn btn-danger btn-sm hidden" onclick="tfaDisable()" data-i18n="tfa_disable">해제</button>
-              </div>
-            </div>
-            <div class="card" style="margin-bottom:0">
-              <h3 style="margin-bottom:10px;font-size:15px" data-i18n="ipw_title">🌍 접속 IP 제한</h3>
-              <div class="guide-sky" data-i18n="guide_ipw">💡 여기에 적은 IP(또는 <code>1.2.3.0/24</code> 같은 대역)에서만 패널에 접속할 수 있어요. 비워두면 제한이 없습니다. 막혔을 때는 서버에서 <code>sudo /opt/chost/chost --clear-ip-whitelist</code></div>
-              <div style="font-size:12px;margin-bottom:6px;display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span><span data-i18n="ipw_current">현재 접속 IP</span>: <strong id="ipw-current">-</strong></span> <button class="btn btn-sm" onclick="ipwAddMine()" data-i18n="ipw_add_mine">내 IP 추가</button></div>
-              <textarea id="ipw-list" rows="4" placeholder="203.0.113.10&#10;198.51.100.0/24"></textarea>
-              <div id="ipw-msg" style="font-size:12px;min-height:16px;margin:8px 0"></div>
-              <button class="btn btn-primary btn-sm" onclick="ipwSave()" data-i18n="btn_save">저장</button>
-            </div>
-            <div class="card" style="margin-bottom:0">
-              <h3 style="margin-bottom:10px;font-size:15px" data-i18n="entry_title">🚪 보안 접속 경로</h3>
-              <div class="guide-sky" data-i18n="guide_entry">💡 설정하면 <code>http://서버IP:포트/</code> 대신 <strong>정해 둔 비밀 주소</strong>로만 로그인 화면이 열립니다. 주소를 잊으면 서버에서 <code>sudo /opt/chost/chost --show-entry</code> (해제: <code>--reset-entry</code>)</div>
-              <div class="row"><input id="entry-path" oninput="updateEntryUrl()" placeholder="/my-secret-path" /><button class="btn btn-sm" onclick="entryRandom()" data-i18n="entry_random">랜덤 생성</button></div>
-              <div style="font-size:12px;margin:8px 0;word-break:break-all"><span data-i18n="entry_url">접속 주소</span>: <code id="entry-url">-</code></div>
-              <div id="entry-msg" style="font-size:12px;min-height:16px;margin-bottom:8px"></div>
-              <div style="display:flex;gap:8px">
-                <button class="btn btn-primary btn-sm" onclick="entrySave()" data-i18n="btn_save">저장</button>
-                <button class="btn btn-sm" onclick="entryClear()" data-i18n="entry_clear">경로 해제</button>
-              </div>
-            </div>
-          </div>
-
-
         </section>
 
         <section id="tab-runtimes" class="hidden">
           <div class="card">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px;flex-wrap:wrap">
               <div>
-                <h3 style="font-size:16px" data-i18n="rt_store_title">런타임 &amp; 서버 패키지 스토어</h3>
-                <p style="font-size:12px;color:var(--muted);margin-top:4px" data-i18n="rt_store_desc">필요한 웹서버, 데이터베이스, 언어 런타임만 선택해서 원클릭 설치할 수 있습니다.</p>
+                <h3 style="font-size:16px">런타임 &amp; 서버 패키지 스토어</h3>
+                <p style="font-size:12px;color:var(--muted);margin-top:4px">필요한 웹서버, 데이터베이스, 언어 런타임만 선택해서 원클릭 설치할 수 있습니다.</p>
               </div>
               <div style="display:flex;gap:8px">
-                <button class="btn btn-sm" onclick="loadRuntimes(false)" data-i18n="btn_refresh_status">상태 새로고침</button>
-                <button class="btn btn-primary btn-sm" id="btn-rt-install" onclick="startRuntimeInstall('store')" data-i18n="btn_install_selected">선택 패키지 설치</button>
+                <button class="btn btn-sm" onclick="loadRuntimes(false)">상태 새로고침</button>
+                <button class="btn btn-primary btn-sm" id="btn-rt-install" onclick="startRuntimeInstall('store')">선택 패키지 설치</button>
               </div>
             </div>
             <table>
-              <thead><tr><th style="width:40px" data-i18n="th_select">선택</th><th data-i18n="th_package">패키지</th><th data-i18n="th_category">구분</th><th data-i18n="th_desc">설명</th><th data-i18n="th_status">상태</th></tr></thead>
+              <thead><tr><th style="width:40px">선택</th><th>패키지</th><th>구분</th><th>설명</th><th>상태</th></tr></thead>
               <tbody id="runtimes-tbody"></tbody>
             </table>
             <pre id="rt-install-log" class="console hidden"></pre>
@@ -325,77 +168,59 @@
             <h3 style="margin-bottom:12px;font-size:15px" data-i18n="add_site">새 사이트 / 서브도메인 생성</h3>
             <div class="row" style="margin-bottom:10px">
               <select id="site-mode" class="compact" onchange="onSiteModeChange()">
-                <option value="domain" data-i18n="opt_mode_domain">직접 도메인 입력 (예: example.com)</option>
-                <option value="subdomain" data-i18n="opt_mode_sub">서브도메인 생성 (예: api.example.com)</option>
+                <option value="domain">직접 도메인 입력 (예: aaa.com)</option>
+                <option value="subdomain">서브도메인 생성 (예: api.chost.work)</option>
               </select>
-              <input id="site-domain" class="domain-input" oninput="syncAutoProvisionIds()" data-i18n-ph="ph_site_domain" placeholder="도메인 입력 (예: example.com)" />
-              <div id="sub-pair" class="sub-pair hidden">
-                <input id="sub-prefix" class="sub-prefix-input" oninput="syncAutoProvisionIds(); updateSubPreview()" data-i18n-ph="ph_sub_prefix" placeholder="api" />
-                <span style="color:var(--muted);font-weight:700;font-size:15px">.</span>
-                <input id="sub-parent" class="sub-parent-input" oninput="updateSubPreview()" data-i18n-ph="ph_sub_parent" placeholder="example.com" />
-                <span id="sub-preview" class="hidden" style="color:#fcd34d;font-weight:700;font-size:13.5px;margin-left:6px;white-space:nowrap"></span>
-              </div>
+              <input id="site-domain" data-i18n-ph="ph_site_domain" placeholder="도메인 입력 (예: chost.work)" />
+              <input id="sub-prefix" class="hidden" data-i18n-ph="ph_sub_prefix" placeholder="서브도메인 (예: api, blog)" />
+              <input id="sub-parent" class="hidden" data-i18n-ph="ph_sub_parent" placeholder="상위 도메인 (예: chost.work)" />
             </div>
             <div class="row" style="margin-bottom:10px">
               <select id="sub-lang" class="compact" onchange="onSubLangChange()">
-                <option value="php">PHP (.php)</option>
-                <option value="rust">Rust (.rs / Binary)</option>
-                <option value="python">Python (.py)</option>
-                <option value="node">Node.js (.js / .ts)</option>
-                <option value="java">Java (.jar)</option>
-                <option value="static" data-i18n="opt_lang_static">Static HTML (.html)</option>
+                <option value="php">PHP</option>
+                <option value="rust">Rust</option>
+                <option value="python">Python</option>
+                <option value="node">Node.js</option>
+                <option value="java">Java</option>
+                <option value="static">Static HTML</option>
               </select>
               <select id="sub-fw" class="compact" onchange="onSubFwChange()">
-                <option value="blank" data-i18n="opt_fw_blank">Blank (기본 빈 페이지)</option>
-                <option value="cmake_board" data-lang="php" data-i18n="opt_fw_cboard">CBoard (PHP 게시판 - .php)</option>
-                <option value="crust" data-lang="rust" data-i18n="opt_fw_crust">CRust (Rust 게시판 - .rs)</option>
-                <option value="gnuboard5" data-lang="php" data-i18n="opt_fw_gnu">Gnuboard5 (PHP 그누보드5 - .php)</option>
-                <option value="wordpress" data-lang="php" data-i18n="opt_fw_wp">WordPress (PHP 워드프레스 - .php)</option>
-                <option value="laravel" data-lang="php" data-i18n="opt_fw_laravel">Laravel (PHP 라라벨 - 공용 vendor)</option>
-                <option value="gnuboard7" data-lang="php" data-i18n="opt_fw_g7">Gnuboard7 (그누보드7 / Laravel - 공용 vendor)</option>
-                <option value="django" data-lang="python" data-i18n="opt_fw_django">Django (Python 웹프레임워크 - .py)</option>
-                <option value="express" data-lang="node" data-i18n="opt_fw_express">Express (Node.js 웹프레임워크 - .js)</option>
-                <option value="nextjs" data-lang="node" data-i18n="opt_fw_nextjs">Next.js (React/TS 풀스택 - .ts)</option>
-                <option value="springboot" data-lang="java" data-i18n="opt_fw_spring">Spring Boot (Java 스프링부트 - .jar)</option>
+                <option value="blank">Blank (기본 템플릿)</option>
+                <option value="cmake_board">CBoard (php_board)</option>
+                <option value="crust">CRust (Rust 게시판)</option>
+                <option value="gnuboard5">Gnuboard5 (그누보드5)</option>
+                <option value="wordpress">WordPress</option>
+                <option value="django">Django (Python)</option>
+                <option value="springboot">Spring Boot (Java)</option>
               </select>
               <select id="sub-php" class="compact">
-                <option value="8.4">PHP 8.4</option>
                 <option value="8.3">PHP 8.3 (최신 권장)</option>
                 <option value="8.2">PHP 8.2</option>
                 <option value="7.4">PHP 7.4</option>
               </select>
-              <input id="sub-port" type="number" class="hidden" data-i18n-ph="ph_sub_port" placeholder="앱 포트 번호 (예: 8080)" />
+              <input id="sub-port" type="number" class="hidden" data-i18n-ph="ph_sub_port" placeholder="App Port (예: 8080)" />
             </div>
-            <div class="row" style="margin-bottom:10px">
-              <input id="site-git" data-i18n-ph="ph_git_url" placeholder="Git 주소로 자동 설치 (선택) 예: https://github.com/user/repo.git" />
-              <button type="button" class="btn" id="btn-detect" onclick="detectGit()" data-i18n="btn_detect">🔍 자동 감지</button>
-            </div>
-            <div id="detect-result" class="guide-sky hidden"></div>
-            <div id="sub-port-help" class="guide-box hidden" data-i18n="port_help_proxy">💡 앱 포트(App Port)란? PHP와 달리 Rust·Python·Node.js·Java 앱은 서버 내부에서 고유 번호(포트)로 실행된 뒤 Nginx가 도메인과 연결해 줍니다. 앱이 사용하는 포트 번호를 입력하세요 (예: Node.js 3000, Python Django 8000, Rust/Spring Boot 8080).</div>
-            <div class="row" style="margin-top:12px">
-              <label style="display:flex;align-items:center;gap:6px;font-size:13px;flex:0 0 auto" data-i18n-title="tip_ssl" title="Let's Encrypt 무료 HTTPS SSL 인증서 자동 발급"><input type="checkbox" id="sub-ssl" style="width:auto" /> <span data-i18n="chk_ssl">Issue SSL (HTTPS 인증서 자동발급)</span></label>
-              <label style="display:flex;align-items:center;gap:6px;font-size:13px;flex:0 0 auto" data-i18n-title="tip_ftp" title="파일 업로드를 위한 전용 FTP/SFTP 계정 자동 생성"><input type="checkbox" id="sub-ssh" style="width:auto" onchange="toggleProvisionInputs()" /> <span data-i18n="chk_ftp">Create FTP/SFTP (파일 접속 계정 생성)</span></label>
-              <label style="display:flex;align-items:center;gap:6px;font-size:13px;flex:0 0 auto" data-i18n-title="tip_db" title="MariaDB/MySQL 데이터베이스 및 전용 계정 자동 생성"><input type="checkbox" id="sub-db" style="width:auto" onchange="toggleProvisionInputs()" /> <span data-i18n="chk_db">Auto Create DB (데이터베이스 자동 생성)</span> <span id="db-guard-badge"></span></label>
+            <div class="row">
+              <label style="display:flex;align-items:center;gap:6px;font-size:13px;flex:0 0 auto" title="Let's Encrypt 무료 HTTPS SSL 인증서 자동 발급"><input type="checkbox" id="sub-ssl" style="width:auto" /> Issue SSL (HTTPS 자동발급)</label>
+              <label style="display:flex;align-items:center;gap:6px;font-size:13px;flex:0 0 auto" title="고객에게 전달할 전용 SFTP/SSH 접속 계정 생성"><input type="checkbox" id="sub-ssh" style="width:auto" onchange="toggleProvisionInputs()" /> Create FTP/SFTP (고객 접속 계정)</label>
+              <label style="display:flex;align-items:center;gap:6px;font-size:13px;flex:0 0 auto" title="MariaDB/MySQL 데이터베이스 및 전용 계정 자동 생성"><input type="checkbox" id="sub-db" style="width:auto" onchange="toggleProvisionInputs()" /> Auto Create DB (DB 자동 생성) <span id="db-guard-badge"></span></label>
+              <button class="btn btn-primary" onclick="createUnifiedSite()">Create Site</button>
             </div>
             <div id="ftp-custom-row" class="row hidden" style="margin-top:10px">
-              <input id="sub-ftp-user" oninput="this.dataset.auto='0'" data-i18n-ph="ph_ftp_user" placeholder="FTP/SFTP 아이디 (비우면 도메인명_ftp 자동생성)" />
-              <input id="sub-ftp-pass" type="text" data-i18n-ph="ph_ftp_pass" placeholder="FTP/SFTP 비밀번호 (비우면 난수 자동생성)" />
+              <input id="sub-ftp-user" placeholder="FTP/SFTP User ID (비우면 자동생성)" />
+              <input id="sub-ftp-pass" type="text" placeholder="FTP/SFTP Password (비우면 자동생성)" />
             </div>
             <div id="db-custom-row" class="row hidden" style="margin-top:10px">
-              <input id="sub-db-name" oninput="this.dataset.auto='0'" data-i18n-ph="ph_db_name" placeholder="DB 이름 (비우면 도메인명_db 자동생성)" />
-              <input id="sub-db-user" oninput="this.dataset.auto='0'" data-i18n-ph="ph_db_user" placeholder="DB 유저 아이디 (비우면 도메인명_db 자동생성)" />
-              <input id="sub-db-pass" type="text" data-i18n-ph="ph_db_pass" placeholder="DB 비밀번호 (비우면 난수 자동생성)" />
+              <input id="sub-db-name" placeholder="DB 이름 (비우면 자동생성)" />
+              <input id="sub-db-user" placeholder="DB 유저 ID (비우면 자동생성)" />
+              <input id="sub-db-pass" type="text" placeholder="DB 비밀번호 (비우면 자동생성)" />
             </div>
-            <div class="warn-box" data-i18n="site_uncheck_warn">⚠️ 위에서 체크하지 않은 항목(FTP/SFTP, DB)은 사이트 생성 시 세팅되지 않습니다. 게시판(CBoard, 그누보드, 워드프레스 등)을 설치하려면 'Auto Create DB'를 꼭 체크해 주세요! (아이디/비번 입력칸을 비워두면 '도메인명_ftp', '도메인명_db' 이름과 랜덤 비밀번호가 자동 생성됩니다.)</div>
-            <div class="field-hint" id="sub-wizard-hint" data-i18n="site_wizard_hint">💡 고객 도메인(aaa.com) 또는 서브도메인(sub.chost.work) 모두 동일하게 언어·프레임워크·SSL·FTP/SFTP·DB를 한 번에 생성할 수 있습니다.</div>
-            <div style="margin-top:14px">
-              <button id="btn-create-site" class="btn btn-primary" style="min-width:200px" onclick="createUnifiedSite()" data-i18n="btn_create_site">🚀 Create Site (사이트 생성)</button>
-            </div>
+            <div class="field-hint" id="sub-wizard-hint">고객 도메인(aaa.com) 또는 서브도메인(sub.chost.work) 모두 동일하게 언어·프레임워크·SSL·FTP/SFTP·DB를 한 번에 생성할 수 있습니다.</div>
             <pre id="site-provision-result" class="console hidden"></pre>
           </div>
-          <div class="card" style="overflow-x:auto">
+          <div class="card">
             <table>
-              <thead><tr><th data-i18n="domain">Domain</th><th data-i18n="site_type">Type</th><th>Root / Port</th><th data-i18n="php_version">PHP</th><th data-i18n="th_ftp">FTP / 비번</th><th data-i18n="th_db">DB / 비번</th><th data-i18n="ssl_status">SSL</th><th data-i18n="actions">Actions</th></tr></thead>
+              <thead><tr><th data-i18n="domain">Domain</th><th data-i18n="site_type">Type</th><th>Root / Port</th><th data-i18n="php_version">PHP</th><th data-i18n="ssl_status">SSL</th><th data-i18n="actions">Actions</th></tr></thead>
               <tbody id="sites-tbody"></tbody>
             </table>
           </div>
@@ -403,25 +228,24 @@
 
         <section id="tab-apps" class="hidden">
           <div class="card">
-            <h3 style="margin-bottom:12px;font-size:15px" data-i18n="app_reg_title">앱 프로세스 등록 (백그라운드 실행)</h3>
+            <h3 style="margin-bottom:12px;font-size:15px">Register App Preset</h3>
             <div class="row">
               <input id="app-name" data-i18n-ph="ph_app_name" placeholder="App Name" />
               <select id="app-lang" class="compact">
-                <option value="rust">Rust Binary (.rs)</option>
-                <option value="python">Python (uvicorn / .py)</option>
-                <option value="node">Node.js (.js)</option>
-                <option value="php">PHP-FPM (.php)</option>
+                <option value="rust">Rust Binary</option>
+                <option value="python">Python (uvicorn)</option>
+                <option value="node">Node.js</option>
+                <option value="php">PHP-FPM</option>
               </select>
               <input id="app-dir" data-i18n-ph="ph_app_dir" placeholder="/www/wwwroot/app" />
               <input id="app-cmd" data-i18n-ph="ph_app_cmd" placeholder="./app_bin" />
               <input id="app-port" type="number" data-i18n-ph="ph_app_port" placeholder="Port" />
-              <button class="btn btn-primary" onclick="createApp()" data-i18n="btn_register">등록</button>
+              <button class="btn btn-primary" onclick="createApp()">Register</button>
             </div>
-            <div class="guide-box" data-i18n="app_port_guide">💡 앱 포트란? 등록한 프로그램이 서버 안에서 대기하는 번호입니다. 사이트 생성 시 입력한 앱 포트와 같은 번호를 넣으면 도메인과 연결됩니다.</div>
           </div>
           <div class="card">
             <table>
-              <thead><tr><th data-i18n="th_name">이름</th><th data-i18n="th_lang">언어</th><th data-i18n="th_cmd">실행 명령</th><th data-i18n="th_port">포트</th><th data-i18n="th_status">상태</th><th data-i18n="actions">관리</th></tr></thead>
+              <thead><tr><th>Name</th><th>Language</th><th>Command</th><th>Port</th><th>Status</th><th>Actions</th></tr></thead>
               <tbody id="apps-tbody"></tbody>
             </table>
           </div>
@@ -429,339 +253,49 @@
 
         <section id="tab-db" class="hidden">
           <div class="card">
-            <h3 style="margin-bottom:10px;font-size:15px" data-i18n="db_studio_title">SQLite / 멀티 DB 스튜디오</h3>
-            <div class="guide-sky" data-i18n="guide_db_studio">
-              💡 <strong>사용법 안내:</strong> 별도의 phpMyAdmin 없이 웹에서 안전하게 DB를 조회·백업할 수 있습니다.<br/>
-              • <strong>MariaDB</strong>: 사이트와 함께 자동 생성된 DB를 선택하고 테이블 조회 또는 <code>.sql</code> 백업을 다운로드하세요.<br/>
-              • <strong>SQLite</strong>: 서버 내 <code>.db</code> 파일 경로를 입력해 테이블과 데이터를 바로 조회합니다. (예: <code>/var/lib/chost/chost.db</code>)
+            <h3 style="margin-bottom:12px;font-size:15px">SQLite / Multi-DB Studio</h3>
+            <div class="row" style="margin-bottom:10px">
+              <input id="db-path" value="data/chost.db" data-i18n-ph="ph_db_path" placeholder="/path/to/database.db" />
+              <button class="btn btn-primary" onclick="loadSqliteTables()">Load Tables</button>
             </div>
-            <div style="display:flex;gap:8px;margin-bottom:12px">
-              <button id="db-mode-maria" class="btn btn-sm btn-primary" onclick="switchDbMode('mariadb')" data-i18n="btn_mode_mariadb">MariaDB / MySQL</button>
-              <button id="db-mode-sqlite" class="btn btn-sm" onclick="switchDbMode('sqlite')" data-i18n="btn_mode_sqlite">SQLite (.db)</button>
-              <button id="db-mode-pg" class="btn btn-sm" onclick="switchDbMode('pg')">PostgreSQL</button>
-            </div>
-            <div id="db-pane-mariadb">
-              <div class="row" style="margin-bottom:10px">
-                <select id="maria-db-select" onchange="loadMariaTables()"></select>
-                <button class="btn" onclick="loadMariaDatabases()" data-i18n="btn_refresh_dbs">DB 새로고침</button>
-                <button class="btn btn-primary" onclick="downloadMariaBackup()" data-i18n="btn_backup_sql">SQL 백업 다운로드</button>
-              </div>
-              <div id="maria-tables" style="margin-bottom:10px;font-size:12px;color:var(--muted)"></div>
-              <div class="row" style="margin-bottom:10px">
-                <select id="maria-table-select" class="compact"></select>
-                <button class="btn btn-sm" onclick="exportCsv('mariadb')" data-i18n="btn_export_csv">📄 CSV 내보내기</button>
-              </div>
-              <textarea id="maria-sql" rows="3" data-i18n-ph="ph_maria_sql" placeholder="SHOW TABLES; 또는 SELECT * FROM 테이블명 LIMIT 20;"></textarea>
-              <div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap">
-                <button class="btn btn-primary" onclick="runMariaQuery()" data-i18n="btn_run_sql">SQL 실행</button>
-                <button class="btn btn-sm" onclick="document.getElementById('maria-sql').value='SHOW TABLES;'" data-i18n="btn_ex_show_tables">예제: SHOW TABLES;</button>
-              </div>
-              <pre id="maria-result" class="console"></pre>
-              <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border)">
-                <h4 style="font-size:14px;margin-bottom:8px" data-i18n="dbacc_title">👤 DB 계정 관리</h4>
-                <div class="guide-sky" data-i18n="guide_dbacc">💡 새 DB와 전용 계정을 한 번에 만들거나, 기존 계정의 비밀번호를 바꿀 수 있어요. (비밀번호 8자 이상, 따옴표·역슬래시·공백 제외)</div>
-                <table style="margin-bottom:10px"><thead><tr><th data-i18n="dbacc_user">계정</th><th>Host</th><th data-i18n="dbacc_dbs">권한 DB</th></tr></thead><tbody id="maria-users-tbody"></tbody></table>
-                <div class="row" style="margin-bottom:8px">
-                  <input id="mdb-new-db" data-i18n-ph="ph_db_name" placeholder="DB 이름" />
-                  <input id="mdb-new-user" data-i18n-ph="ph_db_user" placeholder="DB 유저 아이디" />
-                  <input id="mdb-new-pass" data-i18n-ph="ph_db_pass" placeholder="DB 비밀번호" />
-                  <button class="btn btn-primary btn-sm" onclick="dbCreate('mariadb')" data-i18n="dbacc_create">DB + 계정 만들기</button>
-                </div>
-                <div class="row">
-                  <select id="mdb-pw-user" class="compact"></select>
-                  <input id="mdb-pw-new" data-i18n-ph="ph_pw_new" placeholder="새 비밀번호" />
-                  <button class="btn btn-sm" onclick="dbChangePw('mariadb')" data-i18n="dbacc_change_pw">비밀번호 변경</button>
-                </div>
-                <div id="mdb-acc-msg" style="font-size:12px;min-height:16px;margin-top:8px"></div>
-              </div>
-            </div>
-            <div id="db-pane-pg" class="hidden">
-              <div id="pg-not-installed" class="warn-box hidden" data-i18n="pg_not_installed">PostgreSQL 이 설치되어 있지 않습니다. '런타임 스토어'에서 PostgreSQL 을 설치하세요.</div>
-              <div id="pg-main">
-                <div class="row" style="margin-bottom:10px">
-                  <select id="pg-db-select" onchange="loadPgTables()"></select>
-                  <button class="btn" onclick="loadPgDatabases()" data-i18n="btn_refresh_dbs">DB 새로고침</button>
-                  <button class="btn btn-primary" onclick="downloadPgBackup()" data-i18n="btn_backup_sql">SQL 백업 다운로드</button>
-                </div>
-                <div class="row" style="margin-bottom:10px">
-                  <select id="pg-table-select" class="compact"></select>
-                  <button class="btn btn-sm" onclick="exportCsv('pg')" data-i18n="btn_export_csv">📄 CSV 내보내기</button>
-                </div>
-                <textarea id="pg-sql" rows="3" placeholder="SELECT * FROM table_name LIMIT 20;"></textarea>
-                <div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap">
-                  <button class="btn btn-primary" onclick="runPgQuery()" data-i18n="btn_run_sql">SQL 실행</button>
-                  <button class="btn btn-sm" onclick="document.getElementById('pg-sql').value='SELECT version();'" >SELECT version();</button>
-                </div>
-                <pre id="pg-result" class="console"></pre>
-                <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border)">
-                  <h4 style="font-size:14px;margin-bottom:8px" data-i18n="dbacc_title">👤 DB 계정 관리</h4>
-                  <div class="row" style="margin-bottom:8px">
-                    <input id="pg-new-db" data-i18n-ph="ph_db_name" placeholder="DB 이름" />
-                    <input id="pg-new-user" data-i18n-ph="ph_db_user" placeholder="DB 유저 아이디" />
-                    <input id="pg-new-pass" data-i18n-ph="ph_db_pass" placeholder="DB 비밀번호" />
-                    <button class="btn btn-primary btn-sm" onclick="dbCreate('pg')" data-i18n="dbacc_create">DB + 계정 만들기</button>
-                  </div>
-                  <div class="row">
-                    <input id="pg-pw-user" data-i18n-ph="ph_db_user" placeholder="DB 유저 아이디" />
-                    <input id="pg-pw-new" data-i18n-ph="ph_pw_new" placeholder="새 비밀번호" />
-                    <button class="btn btn-sm" onclick="dbChangePw('pg')" data-i18n="dbacc_change_pw">비밀번호 변경</button>
-                  </div>
-                  <div id="pg-acc-msg" style="font-size:12px;min-height:16px;margin-top:8px"></div>
-                </div>
-              </div>
-            </div>
-            <div id="db-pane-sqlite" class="hidden">
-              <div class="row" style="margin-bottom:10px">
-                <input id="db-path" value="/var/lib/chost/chost.db" data-i18n-ph="ph_db_path" placeholder="/path/to/database.db" />
-                <button class="btn btn-primary" onclick="loadSqliteTables()" data-i18n="btn_load_tables">테이블 불러오기</button>
-              </div>
-              <div id="db-tables" style="margin-bottom:10px;font-size:12px;color:var(--muted)"></div>
-              <div class="row" style="margin-bottom:10px">
-                <select id="sqlite-table-select" class="compact"></select>
-                <button class="btn btn-sm" onclick="exportCsv('sqlite')" data-i18n="btn_export_csv">📄 CSV 내보내기</button>
-              </div>
-              <textarea id="db-sql" rows="3" data-i18n-ph="ph_db_sql" placeholder="SELECT * FROM sites LIMIT 20;"></textarea>
-              <div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap">
-                <button class="btn btn-primary" onclick="runSqliteQuery()" data-i18n="btn_run_sql">SQL 실행</button>
-                <button class="btn btn-sm" onclick="document.getElementById('db-sql').value='SELECT * FROM sites LIMIT 20;'" data-i18n="btn_ex_sites">예제: SELECT * FROM sites</button>
-              </div>
-              <pre id="db-result" class="console"></pre>
-            </div>
-          </div>
-          <div class="card">
-            <h3 style="margin-bottom:10px;font-size:15px" data-i18n="bk_title">💾 예약 자동 백업</h3>
-            <div class="guide-sky" data-i18n="guide_bk">💡 매일 정해진 시각에 <strong>모든 DB(MariaDB·PostgreSQL)와 사이트 파일, CHost 설정</strong>을 <code>/www/backup</code> 에 압축 보관합니다. (node_modules·빌드 폴더·.git 제외) 오래된 백업은 보관 개수만큼만 남기고 자동 정리됩니다.</div>
-            <div class="row" style="margin-bottom:10px;align-items:center">
-              <label style="display:flex;align-items:center;gap:6px;font-size:13px;flex:0 0 auto"><input type="checkbox" id="bk-enabled" style="width:auto" /> <span data-i18n="bk_enable">자동 백업 사용</span></label>
-              <label style="font-size:13px;flex:0 0 auto"><span data-i18n="bk_hour">매일</span> <select id="bk-hour" class="compact" style="width:auto"></select></label>
-              <label style="font-size:13px;flex:0 0 auto"><span data-i18n="bk_keep">보관 개수</span> <input id="bk-keep" type="number" min="1" max="90" style="width:70px" /></label>
-              <button class="btn btn-primary btn-sm" onclick="saveBackupSettings()" data-i18n="btn_save">저장</button>
-              <button class="btn btn-sm" onclick="runBackupNow()" data-i18n="bk_run_now">지금 백업</button>
-            </div>
-            <div id="bk-msg" style="font-size:12px;min-height:16px;margin-bottom:8px"></div>
-            <div id="bk-list"></div>
+            <div id="db-tables" style="margin-bottom:10px;font-size:12px;color:var(--muted)"></div>
+            <textarea id="db-sql" rows="3" data-i18n-ph="ph_db_sql" placeholder="SELECT * FROM sites LIMIT 20;"></textarea>
+            <div style="margin-top:8px"><button class="btn btn-primary" onclick="runSqliteQuery()">Run SQL</button></div>
+            <pre id="db-result" class="console"></pre>
           </div>
         </section>
 
         <section id="tab-storage" class="hidden">
           <div class="card">
-            <h3 style="margin-bottom:10px;font-size:15px" data-i18n="storage_title">로그 및 저장 공간 정리</h3>
-            <div class="guide-sky" data-i18n="guide_storage">
-              💡 <strong>사용법 안내:</strong> 서버 디스크가 오래된 로그로 가득 차는 것을 막아줍니다.<br/>
-              1) 먼저 <strong>[미리보기 스캔]</strong>을 눌러 정리 대상 파일과 확보 용량을 확인하세요.<br/>
-              2) 확인 후 <strong>[안전 정리 실행]</strong>을 누르면 오래된 <code>.log</code>는 압축하고 <code>.gz</code>/<code>.tmp</code>만 안전하게 정리합니다. (DB 파일과 업로드 폴더는 절대 보호됩니다)
-            </div>
+            <h3 style="margin-bottom:12px;font-size:15px">Log &amp; Storage Cleaner</h3>
             <div class="row">
               <select id="clean-days" class="compact">
-                <option value="7" data-i18n="opt_days_7">7일 이상 된 파일</option>
-                <option value="15" data-i18n="opt_days_15">15일 이상 된 파일</option>
-                <option value="30" selected data-i18n="opt_days_30">30일 이상 된 파일</option>
+                <option value="7">Older than 7 days</option>
+                <option value="15">Older than 15 days</option>
+                <option value="30" selected>Older than 30 days</option>
               </select>
-              <button class="btn" onclick="scanStorage()" data-i18n="btn_scan_storage">미리보기 스캔</button>
-              <button class="btn btn-primary" onclick="cleanStorage()" data-i18n="btn_clean_storage">안전 정리 실행</button>
+              <button class="btn" onclick="scanStorage()">Preview Scan</button>
+              <button class="btn btn-primary" onclick="cleanStorage()">Execute Safe Clean</button>
             </div>
             <pre id="storage-out" class="console"></pre>
-          </div>
-          <div class="card">
-            <h3 style="margin-bottom:10px;font-size:15px" data-i18n="lp_title">🗓️ 로그 보관 정책 (자동)</h3>
-            <div class="guide-sky" data-i18n="guide_lp">💡 켜 두면 사이트 로그(<code>/www/wwwlogs</code>)를 매일 나눠 압축하고(<code>logrotate</code>, 실행 중인 로그도 안전하게 <code>copytruncate</code>), 매일 새벽 4시에 보관 기간이 지난 로그와 시스템 저널을 자동으로 정리합니다. DB·업로드 폴더는 건드리지 않아요.</div>
-            <div class="row" style="align-items:center">
-              <label style="display:flex;align-items:center;gap:6px;font-size:13px;flex:0 0 auto"><input type="checkbox" id="lp-enabled" style="width:auto" /> <span data-i18n="lp_enable">자동 정리 사용</span></label>
-              <select id="lp-days" class="compact" style="width:auto">
-                <option value="7" data-i18n="opt_days_7">7일 이상 된 파일</option>
-                <option value="15" data-i18n="opt_days_15">15일 이상 된 파일</option>
-                <option value="30" data-i18n="opt_days_30">30일 이상 된 파일</option>
-              </select>
-              <button class="btn btn-primary btn-sm" onclick="saveLogPolicy(false)" data-i18n="btn_save">저장</button>
-              <button class="btn btn-sm" onclick="saveLogPolicy(true)" data-i18n="lp_run_now">저장 후 지금 실행</button>
-            </div>
-            <div id="lp-msg" style="font-size:12px;min-height:16px;margin-top:8px"></div>
-          </div>
-          <div class="card" id="disk-top-card">
-            <h3 style="margin-bottom:10px;font-size:15px" data-i18n="dt_title">🔎 디스크 용량 분석</h3>
-            <div class="guide-sky" data-i18n="guide_dt">💡 어떤 폴더가 디스크를 많이 차지하는지 큰 순서대로 보여줍니다. 폴더 이름을 누르면 그 안으로 들어가요. (디스크가 크면 몇십 초 걸릴 수 있어요)</div>
-            <div class="row" style="margin-bottom:8px">
-              <input id="dt-path" value="/" />
-              <button class="btn btn-primary btn-sm" onclick="diskTop()" data-i18n="dt_run">분석</button>
-              <button class="btn btn-sm" onclick="diskTopUp()" data-i18n="btn_up_dir">⬆️ 상위 폴더</button>
-            </div>
-            <div id="dt-msg" style="font-size:12px;min-height:16px;margin-bottom:6px"></div>
-            <div id="dt-list"></div>
-          </div>
-        </section>
-
-
-        <section id="tab-pro" class="hidden">
-          <div class="card" style="margin-bottom:14px">
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px;flex-wrap:wrap">
-              <div>
-                <h3 style="font-size:16px;display:flex;align-items:center;gap:6px">
-                  <span>👑 CHost Pro</span>
-                  <span class="badge badge-ok" style="font-size:11px">Active</span>
-                </h3>
-                <p style="font-size:12px;color:var(--muted);margin-top:4px" data-i18n="pro_main_desc">고급 운영자를 위한 4대 프리미엄 유료 기능을 한곳에서 탭으로 손쉽게 관리할 수 있습니다.</p>
-              </div>
-            </div>
-            <div style="display:flex;gap:6px;border-bottom:1px solid var(--border);padding-bottom:10px;overflow-x:auto">
-              <button class="conf-tab-btn active" data-ptab="nodes" onclick="switchProTab('nodes')" data-i18n="pro_tab_nodes">🖥️ 멀티 서버 관리</button>
-              <button class="conf-tab-btn" data-ptab="backup" onclick="switchProTab('backup')" data-i18n="pro_tab_backup">☁️ 원격 백업 (S3/WebDAV)</button>
-              <button class="conf-tab-btn" data-ptab="ai" onclick="switchProTab('ai')" data-i18n="pro_tab_ai">🤖 AI 서버 닥터</button>
-              <button class="conf-tab-btn" data-ptab="git" onclick="switchProTab('git')" data-i18n="pro_tab_git">↩️ Git 사이트 롤백 센터</button>
-              <button class="conf-tab-btn" data-ptab="diet" onclick="switchProTab('diet')" data-i18n="pro_tab_diet">🧹 용량 다이어트</button>
-            </div>
-          </div>
-
-          <!-- Pro Pane 1: Nodes -->
-          <div id="pro-pane-nodes" class="pro-pane">
-            <div class="card">
-              <h3 style="margin-bottom:10px;font-size:15px" data-i18n="nodes_title">🖥️ 멀티 서버 통합 관리</h3>
-              <div class="guide-sky" data-i18n="guide_nodes">💡 다른 서버에 설치된 CHost 패널을 등록해 CPU·RAM·디스크·사이트 상태를 한 화면에서 모니터링할 수 있습니다.</div>
-              <div class="row" style="margin-bottom:8px">
-                <input id="node-name" data-i18n-ph="ph_node_name" placeholder="서버 별칭 (예: 서울 운영서버)" style="max-width:200px" />
-                <input id="node-url" placeholder="http://1.2.3.4:8800" />
-                <input id="node-entry" data-i18n-ph="ph_node_entry" placeholder="보안경로 (선택, /secret)" style="max-width:180px" />
-                <input id="node-pw" type="password" data-i18n-ph="ph_login_pw" placeholder="Admin Password" style="max-width:180px" />
-                <button class="btn btn-primary btn-sm" onclick="addNode()" data-i18n="node_add">서버 추가</button>
-              </div>
-              <div id="nodes-msg" style="font-size:12px;min-height:16px;margin-bottom:8px"></div>
-              <div id="nodes-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px"></div>
-            </div>
-          </div>
-
-          <!-- Pro Pane 2: Remote Backup -->
-          <div id="pro-pane-backup" class="pro-pane hidden">
-            <div class="card">
-              <h3 style="margin-bottom:10px;font-size:15px" data-i18n="rbk_title">☁️ 외부 원격 백업 (S3 / WebDAV)</h3>
-              <div class="guide-sky" data-i18n="guide_rbk">💡 로컬 백업(<code>/www/backup</code>)을 AWS S3·Cloudflare R2·MinIO 또는 WebDAV 스토리지로 안전하게 원격 전송합니다. 자동 전송을 켜면 예약 백업 완료 후 바로 업로드됩니다.</div>
-              <div class="row" style="margin-bottom:8px;align-items:center">
-                <label style="display:flex;align-items:center;gap:6px;font-size:13px;flex:0 0 auto"><input type="checkbox" id="rbk-enabled" style="width:auto" /> <span data-i18n="rbk_enable">원격 백업 사용</span></label>
-                <label style="display:flex;align-items:center;gap:6px;font-size:13px;flex:0 0 auto"><input type="checkbox" id="rbk-auto" style="width:auto" /> <span data-i18n="rbk_auto">백업 후 자동 업로드</span></label>
-                <select id="rbk-proto" class="compact" style="width:auto" onchange="toggleRbkFields()">
-                  <option value="webdav">WebDAV</option>
-                  <option value="s3">S3 / R2 / MinIO</option>
-                </select>
-              </div>
-              <div class="row" style="margin-bottom:8px">
-                <input id="rbk-endpoint" placeholder="https://dav.example.com/chost  or  https://s3.ap-northeast-2.amazonaws.com" />
-                <input id="rbk-prefix" placeholder="prefix (chost)" style="max-width:160px" />
-              </div>
-              <div class="row rbk-s3-only hidden" style="margin-bottom:8px">
-                <input id="rbk-bucket" placeholder="S3 Bucket Name" />
-                <input id="rbk-region" placeholder="Region (us-east-1)" style="max-width:180px" />
-              </div>
-              <div class="row" style="margin-bottom:8px">
-                <input id="rbk-user" placeholder="Username / Access Key" />
-                <input id="rbk-pass" type="password" data-i18n-ph="ph_rbk_secret" placeholder="비밀번호 / Secret Key (변경 시만 입력)" />
-              </div>
-              <div id="rbk-msg" style="font-size:12px;min-height:16px;margin-bottom:8px"></div>
-              <div style="display:flex;gap:8px;flex-wrap:wrap">
-                <button class="btn btn-primary btn-sm" onclick="saveRemoteBackup()" data-i18n="btn_save">저장</button>
-                <button class="btn btn-sm" onclick="testRemoteBackup()" data-i18n="rbk_test">연결 테스트</button>
-                <button class="btn btn-sm" onclick="syncRemoteBackup()" data-i18n="rbk_sync">최신 백업 지금 업로드</button>
-              </div>
-            </div>
-          </div>
-
-          <!-- Pro Pane 3: AI Doctor -->
-          <div id="pro-pane-ai" class="pro-pane hidden">
-            <div class="card">
-              <h3 style="margin-bottom:10px;font-size:15px" data-i18n="ai_set_title">🤖 AI 서버 닥터 설정</h3>
-              <div class="guide-sky" data-i18n="guide_ai_set">💡 기본 내장 진단 엔진은 API 키 없이도 502·포트 충돌·DB·권한 오류를 즉시 분석합니다. OpenAI 또는 Gemini API 키를 등록하면 로그 맥락까지 AI가 상세히 진단해 드립니다.</div>
-              <div class="row" style="margin-bottom:8px">
-                <select id="ai-provider" class="compact" style="max-width:200px">
-                  <option value="builtin" data-i18n="ai_prov_builtin">내장 규칙 엔진 (무료)</option>
-                  <option value="openai">OpenAI (GPT)</option>
-                  <option value="gemini">Google Gemini</option>
-                </select>
-                <input id="ai-model" placeholder="Model (gpt-4o-mini / gemini-2.0-flash)" />
-                <input id="ai-key" type="password" data-i18n-ph="ph_ai_key" placeholder="API Key (변경 시만 입력)" />
-                <button class="btn btn-primary btn-sm" onclick="saveAiSettings()" data-i18n="btn_save">저장</button>
-              </div>
-              <div id="ai-set-msg" style="font-size:12px;min-height:16px"></div>
-            </div>
-
-            <div class="card">
-              <h3 style="margin-bottom:10px;font-size:15px" data-i18n="pro_ai_quick_title">🩺 등록된 사이트 빠른 에러 진단</h3>
-              <div class="guide-sky" data-i18n="guide_pro_ai_quick">💡 진단하고 싶은 사이트를 선택하고 [원인 진단 실행]을 누르면, 웹서버 에러 로그와 systemd 저널을 수집해 즉시 문제 원인과 해결책을 분석합니다.</div>
-              <div class="row" style="margin-bottom:8px">
-                <select id="pro-diag-site-sel" class="compact" style="min-width:220px;max-width:320px"></select>
-                <button class="btn btn-primary btn-sm" onclick="runProSiteDiagnose()" data-i18n="pro_btn_run_diag">🤖 원인 진단 실행</button>
-              </div>
-              <div id="pro-diag-out" class="hidden" style="margin-top:10px;padding:12px;border:1px solid rgba(56,189,248,.35);border-radius:8px;background:rgba(14,165,233,.08);font-size:12px;line-height:1.6"></div>
-            </div>
-          </div>
-
-          <!-- Pro Pane 4: Git Rollback Center -->
-          <div id="pro-pane-git" class="pro-pane hidden">
-            <div class="card">
-              <h3 style="margin-bottom:10px;font-size:15px" data-i18n="pro_git_center_title">↩️ Git 사이트 롤백 센터</h3>
-              <div class="guide-sky" data-i18n="guide_pro_git_center">💡 Git 저장소에서 소스를 받아 설치된 모든 사이트의 현재 커밋 상태를 조회하고, 과거 정상 시점의 커밋으로 원클릭 롤백할 수 있습니다.</div>
-              <div id="pro-git-sites-list" style="display:flex;flex-direction:column;gap:12px"></div>
-            </div>
-          </div>
-
-          <!-- Pro Pane 5: Site Storage Diet -->
-          <div id="pro-pane-diet" class="pro-pane hidden">
-            <div class="card">
-              <h3 style="margin-bottom:10px;font-size:15px" data-i18n="pro_diet_title">🧹 스마트 용량 다이어트</h3>
-              <div class="guide-sky" data-i18n="guide_pro_diet">💡 불필요한 빌드 캐시, 프레임워크 초기 중복 백업본, 개발·테스트 파일 등을 진단하여 불필요한 파일 용량을 줄일 수 있습니다.</div>
-              <div class="row" style="align-items:center;margin-bottom:12px">
-                <select id="pro-diet-site-sel" style="max-width:320px;min-width:220px"></select>
-                <button class="btn btn-primary btn-sm" onclick="runProDietAnalyze()" data-i18n="pro_btn_diet_scan">🔍 디스크 거품 진단</button>
-              </div>
-              <div id="pro-diet-results" class="hidden"></div>
-            </div>
           </div>
         </section>
 
         <section id="tab-terminal" class="hidden">
           <div class="card">
-            <h3 style="margin-bottom:10px;font-size:15px" data-i18n="file_editor_title">서버 파일 탐색기 &amp; 편집기</h3>
-            <div class="guide-sky" data-i18n="guide_file_editor">
-              💡 <strong>사용법 안내:</strong> 아래 탐색기에서 폴더나 파일을 클릭하면 경로를 외우지 않아도 바로 열어 수정할 수 있습니다. (설정 파일 수정 전에는 내용을 확인하고 저장하세요)
-            </div>
-            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">
-              <button class="btn btn-sm" onclick="browseDir('/www/wwwroot')">📁 /www/wwwroot</button>
-              <button class="btn btn-sm" onclick="browseDir('/etc/nginx/sites-available')">🌐 Nginx Conf</button>
-              <button class="btn btn-sm" onclick="browseDir('/etc/apache2/sites-available')">🪶 Apache Conf</button>
-              <button class="btn btn-sm" onclick="browseDir('/www/wwwlogs')">📜 /www/wwwlogs</button>
-              <button class="btn btn-sm" onclick="browseUpDir()" data-i18n="btn_up_dir">⬆️ 상위 폴더</button>
-              <button class="btn btn-sm btn-primary" onclick="document.getElementById('upload-input').click()" data-i18n="btn_upload">⬆️ 파일 업로드</button>
-              <input type="file" id="upload-input" multiple class="hidden" onchange="uploadFiles(this.files)" />
-            </div>
-            <div id="upload-msg" style="font-size:12px;min-height:16px;margin-bottom:6px"></div>
-            <div id="file-browser-list" class="file-list"></div>
+            <h3 style="margin-bottom:10px;font-size:15px">Quick File Editor</h3>
             <div class="row" style="margin-bottom:8px">
-              <input id="file-path" data-i18n-ph="ph_file_path" placeholder="/www/wwwroot/..." />
-              <button class="btn" onclick="readFile()" data-i18n="btn_open">열기</button>
-              <button class="btn btn-primary" onclick="saveFile()" data-i18n="btn_save">저장</button>
+              <input id="file-path" data-i18n-ph="ph_file_path" placeholder="/etc/nginx/nginx.conf" />
+              <button class="btn" onclick="readFile()">Open</button>
+              <button class="btn btn-primary" onclick="saveFile()">Save</button>
             </div>
-            <textarea id="file-content" rows="8"></textarea>
+            <textarea id="file-content" rows="6"></textarea>
           </div>
           <div class="card">
-            <h3 style="margin-bottom:10px;font-size:15px" data-i18n="live_term_title">🖥️ 실시간 터미널 (SSH 대체)</h3>
-            <div class="guide-sky" data-i18n="guide_live_term">💡 브라우저에서 바로 쓰는 <strong>진짜 터미널</strong>입니다. <code>top</code>, <code>nano</code>, <code>htop</code> 같은 화면형 프로그램도 동작해요. 관리자(root) 권한이므로 명령은 신중하게 입력하세요.</div>
-            <div style="display:flex;gap:8px;align-items:center;margin-bottom:8px">
-              <button class="btn btn-primary btn-sm" onclick="termConnect()" data-i18n="term_connect">연결</button>
-              <button class="btn btn-sm" onclick="termDisconnect()" data-i18n="term_disconnect">끊기</button>
-              <span id="term-status" style="font-size:12px;color:var(--muted)"></span>
-            </div>
-            <div id="xterm-box" style="height:380px;background:#0b1220;border:1px solid var(--border);border-radius:8px;padding:6px;overflow:hidden"></div>
-          </div>
-          <div class="card">
-            <h3 style="margin-bottom:10px;font-size:15px" data-i18n="web_term_title">웹 터미널</h3>
-            <div class="guide-sky" data-i18n="guide_web_term">
-              💡 <strong>사용법 안내:</strong> SSH 접속 없이 서버 상태를 빠르게 확인하는 단발성 명령 실행기입니다. 아래 퀵 버튼을 누르면 자주 쓰는 명령이 바로 실행됩니다.
-            </div>
-            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">
-              <button class="btn btn-sm" onclick="runQuickCmd('df -h')" data-i18n="qc_disk">💾 디스크 (df -h)</button>
-              <button class="btn btn-sm" onclick="runQuickCmd('free -m')" data-i18n="qc_mem">🧠 메모리 (free -m)</button>
-              <button class="btn btn-sm" onclick="runQuickCmd('nginx -t')" data-i18n="qc_nginx">✅ Nginx 검사</button>
-              <button class="btn btn-sm" onclick="runQuickCmd('apache2ctl configtest')" data-i18n="qc_apache">✅ Apache 검사</button>
-            </div>
+            <h3 style="margin-bottom:10px;font-size:15px">Web Terminal</h3>
             <div class="row">
               <input id="term-cmd" data-i18n-ph="ph_term_cmd" placeholder="uname -a" />
-              <button class="btn btn-primary" onclick="execTerm()" data-i18n="btn_run">실행</button>
+              <button class="btn btn-primary" onclick="execTerm()">Run</button>
             </div>
             <pre id="term-out" class="console"></pre>
           </div>
@@ -769,15 +303,11 @@
 
         <section id="tab-security" class="hidden">
           <div class="card">
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;flex-wrap:wrap;gap:8px">
-              <h3 style="margin:0;font-size:15px" data-i18n="audit_title">보안 감사 로그</h3>
-              <span id="audits-meta" style="font-size:12px;color:var(--muted)"></span>
-            </div>
+            <h3 style="margin-bottom:10px;font-size:15px">Security Audit Log</h3>
             <table>
-              <thead><tr><th data-i18n="th_time">시간</th><th data-i18n="th_actor">실행자</th><th data-i18n="th_action">작업</th><th data-i18n="th_target">대상</th><th data-i18n="th_detail">상세</th></tr></thead>
+              <thead><tr><th>Time</th><th>Actor</th><th>Action</th><th>Target</th><th>Detail</th></tr></thead>
               <tbody id="audits-tbody"></tbody>
             </table>
-            <div id="audits-pagination" style="display:flex;justify-content:center;align-items:center;gap:6px;margin-top:14px;flex-wrap:wrap"></div>
           </div>
         </section>
       </main>
@@ -785,83 +315,43 @@
   </div>
 
 <script>
-window.I18N = {};
-function t(key, fallback) { return window.I18N[key] || fallback; }
 async function api(url, opts = {}) {
   const res = await fetch(url, { credentials: 'include', headers: { 'Content-Type': 'application/json' }, ...opts });
   return res.json();
 }
 async function checkAuth() {
-  const savedLang = localStorage.getItem('chost_lang') || 'ko';
-  const sel = document.getElementById('lang-select');
-  if (sel) sel.value = savedLang;
-  await loadLocale(savedLang);
   const r = await api('/api/auth/me');
   if (r.authenticated) {
     document.getElementById('login-view').classList.add('hidden');
     document.getElementById('app-view').classList.remove('hidden');
+    loadLocale(document.getElementById('lang-select').value);
     refreshAll();
     loadRuntimes(true);
-    checkPanelVersion();
   }
 }
 async function doLogin() {
   const password = document.getElementById('login-pw').value;
-  const otpEl = document.getElementById('login-otp');
-  const body = { password };
-  if (!otpEl.classList.contains('hidden')) body.otp = otpEl.value.trim();
-  const r = await api('/api/auth/login', { method: 'POST', body: JSON.stringify(body) });
+  const r = await api('/api/auth/login', { method: 'POST', body: JSON.stringify({ password }) });
   if (r.success) location.reload();
-  else {
-    const el = document.getElementById('login-err');
-    if (r.code === 'otp_required') {
-      otpEl.classList.remove('hidden');
-      otpEl.focus();
-      el.textContent = t('login_otp_needed', '📱 OTP 앱의 6자리 코드를 입력하세요.');
-      return;
-    }
-    if (r.code === 'login_locked') el.textContent = t('login_locked', '로그인 실패가 너무 많아 잠겼습니다. {min}분 후 다시 시도하세요.').replace('{min}', Math.max(1, Math.ceil((r.retry_after || 900) / 60)));
-    else if (typeof r.attempts_left === 'number') el.textContent = (r.error || 'Login failed') + ' ' + t('login_attempts_left', '(남은 시도: {n}회)').replace('{n}', r.attempts_left);
-    else el.textContent = r.error || 'Login failed';
-  }
+  else document.getElementById('login-err').textContent = r.error || 'Login failed';
 }
 async function doLogout() {
   await api('/api/auth/logout', { method: 'POST' });
   location.reload();
 }
 async function loadLocale(lang) {
-  localStorage.setItem('chost_lang', lang);
   const r = await api('/api/locales/' + encodeURIComponent(lang));
   if (!r.success) return;
-  window.I18N = r.dict || {};
   document.querySelectorAll('[data-i18n]').forEach(el => {
     const k = el.getAttribute('data-i18n');
-    if (r.dict[k]) {
-      if (k.startsWith('guide_')) el.innerHTML = r.dict[k];
-      else el.textContent = r.dict[k];
-    }
+    if (r.dict[k]) el.textContent = r.dict[k];
   });
   document.querySelectorAll('[data-i18n-ph]').forEach(el => {
     const k = el.getAttribute('data-i18n-ph');
     if (r.dict[k]) el.placeholder = r.dict[k];
   });
-  document.querySelectorAll('[data-i18n-title]').forEach(el => {
-    const k = el.getAttribute('data-i18n-title');
-    if (r.dict[k]) el.title = r.dict[k];
-  });
-  applyRtLabels();
-  if (!document.getElementById('app-view').classList.contains('hidden')) {
-    loadDashSites(true);
-    loadRuntimes(false);
-    loadSites();
-    checkPanelVersion();
-  }
 }
 function showTab(name, btn) {
-  if (name === 'storage') loadLogPolicy();
-  if (name === 'db') { loadBackupPanel(); loadMariaUsers(); loadRemoteBackup(); }
-  if (name === 'settings') { loadAlertSettings(); loadFirewall(); loadSecurity(); loadAiSettings(); initPanelResetQuiz(); }
-  if (name === 'pro') { loadProTab(); }
   document.querySelectorAll('main > section').forEach(s => s.classList.add('hidden'));
   document.getElementById('tab-' + name).classList.remove('hidden');
   document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
@@ -869,9 +359,7 @@ function showTab(name, btn) {
   if (name === 'runtimes') loadRuntimes(false);
   if (name === 'sites') { loadSites(); loadRuntimes(false); }
   if (name === 'apps') loadApps();
-  if (name === 'db') loadMariaDatabases();
-  if (name === 'terminal') browseDir('/www/wwwroot');
-  if (name === 'security') { loadAudits(); }
+  if (name === 'security') loadAudits();
 }
 function setUsageBar(id, pct) {
   const el = document.getElementById(id);
@@ -882,241 +370,7 @@ function setUsageBar(id, pct) {
   if (v >= 90) el.classList.add('danger');
   else if (v >= 75) el.classList.add('warn');
 }
-function opsMsg(id, ok, text) {
-  const el = document.getElementById(id);
-  if (!el) return;
-  el.style.color = ok ? '#6ee7b7' : '#fca5a5';
-  el.textContent = text;
-}
-async function loadPanelDomainSetting() {
-  try {
-    const r = await api('/api/settings/panel-domain');
-    if (r && r.success && document.getElementById('panel-domain-input')) {
-      document.getElementById('panel-domain-input').value = r.domain || '';
-      document.getElementById('panel-domain-ssl').checked = r.ssl !== undefined ? !!r.ssl : true;
-      document.getElementById('panel-domain-lock').checked = !!r.lock_ip;
-      if (r.domain) {
-        const msgEl = document.getElementById('panel-domain-msg');
-        if (msgEl) {
-          const proto = r.ssl ? 'https://' : 'http://';
-          msgEl.style.color = '#6ee7b7';
-          msgEl.innerHTML = `현재 연결된 주소: <a href="${proto}${r.domain}" target="_blank" style="color:#38bdf8;text-decoration:underline">${proto}${r.domain}</a>`;
-        }
-      }
-    }
-  } catch (_) {}
-}
-async function savePanelDomainSetting() {
-  const domain = (document.getElementById('panel-domain-input').value || '').trim();
-  const ssl = document.getElementById('panel-domain-ssl').checked;
-  const lock_ip = document.getElementById('panel-domain-lock').checked;
-  opsMsg('panel-domain-msg', true, '⏳ Nginx 프록시 설정 및 SSL 적용 중입니다... 잠시만 기다려주세요.');
-  try {
-    const r = await api('/api/settings/panel-domain', {
-      method: 'POST',
-      body: JSON.stringify({ domain, ssl, lock_ip })
-    });
-    if (r && r.success) {
-      const msgEl = document.getElementById('panel-domain-msg');
-      if (msgEl) {
-        msgEl.style.color = '#6ee7b7';
-        if (r.url) {
-          msgEl.innerHTML = `${r.message} &nbsp;<a href="${r.url}" target="_blank" style="color:#38bdf8;font-weight:700;text-decoration:underline">[새 창으로 열기 ↗]</a>`;
-        } else {
-          msgEl.textContent = r.message || '✅ 저장되었습니다.';
-        }
-      }
-    } else {
-      opsMsg('panel-domain-msg', false, '❌ ' + (r?.error || '적용 실패'));
-    }
-  } catch (e) {
-    opsMsg('panel-domain-msg', false, '❌ 통신 오류: ' + e);
-  }
-}
-async function loadAlertSettings() {
-  loadPanelDomainSetting();
-  const r = await api('/api/alerts/settings');
-  if (!r || !r.success) return;
-  document.getElementById('al-enabled').checked = !!r.enabled;
-  document.getElementById('al-webhook').value = r.webhook_url || '';
-  document.getElementById('al-tg-token').value = r.telegram_token || '';
-  document.getElementById('al-tg-chat').value = r.telegram_chat || '';
-}
-async function saveAlertSettings() {
-  const body = {
-    enabled: document.getElementById('al-enabled').checked,
-    webhook_url: document.getElementById('al-webhook').value.trim(),
-    telegram_token: document.getElementById('al-tg-token').value.trim(),
-    telegram_chat: document.getElementById('al-tg-chat').value.trim()
-  };
-  const r = await api('/api/alerts/settings', { method: 'POST', body: JSON.stringify(body) });
-  opsMsg('al-msg', r.success, r.success ? t('alert_saved', '✅ 알림 설정이 저장되었습니다.') : (r.error || 'Failed'));
-}
-async function testAlert() {
-  opsMsg('al-msg', true, t('alert_testing', '⏳ 테스트 알림을 보내는 중...'));
-  const r = await api('/api/alerts/test', { method: 'POST', body: '{}' });
-  opsMsg('al-msg', r.success, (r.success ? t('alert_test_ok', '✅ 테스트 알림을 보냈습니다.') : t('alert_test_fail', '❌ 발송 실패 (먼저 저장했는지 확인하세요): ')) + ((r.results || []).join(', ')));
-}
-async function loadFirewall() {
-  const r = await api('/api/firewall/status');
-  if (!r || !r.success) return;
-  const u = r.ufw || {};
-  const st = document.getElementById('fw-state');
-  st.textContent = !u.installed ? t('fw_not_installed', '미설치') : (u.active ? t('fw_on', '켜짐 (보호 중)') : t('fw_off', '꺼짐'));
-  st.style.color = u.active ? '#4ade80' : '#fcd34d';
-  document.getElementById('fw-rules').textContent = u.rules || '';
-}
-async function applyFirewall(enable) {
-  if (enable && !confirm(t('fw_confirm', 'SSH·웹(80/443)·패널 포트를 허용하고 나머지 포트는 차단합니다. 계속할까요?'))) return;
-  opsMsg('fw-msg', true, t('fw_working', '⏳ 적용 중...'));
-  const r = await api('/api/firewall/apply', { method: 'POST', body: JSON.stringify({ enable }) });
-  opsMsg('fw-msg', r.success, r.success ? (enable ? t('fw_enabled_ok', '✅ 방화벽이 켜졌습니다.') : t('fw_disabled_ok', '✅ 방화벽이 꺼졌습니다.')) : (r.error || 'Failed'));
-  await loadFirewall();
-}
-async function loadPhpIni(ver) {
-  const r = await api('/api/php/ini?version=' + encodeURIComponent(ver));
-  if (!r || !r.success) return;
-  const v = (r.ini && r.ini.values) || {};
-  document.getElementById('ini-upload').value = v.upload_max_filesize || '';
-  document.getElementById('ini-post').value = v.post_max_size || '';
-  document.getElementById('ini-mem').value = v.memory_limit || '';
-  document.getElementById('ini-time').value = v.max_execution_time || '';
-}
-async function savePhpIni() {
-  const body = {
-    version: document.getElementById('sc-php-sel').value,
-    upload_max_filesize: document.getElementById('ini-upload').value.trim(),
-    post_max_size: document.getElementById('ini-post').value.trim(),
-    memory_limit: document.getElementById('ini-mem').value.trim(),
-    max_execution_time: document.getElementById('ini-time').value.trim()
-  };
-  const r = await api('/api/php/ini', { method: 'POST', body: JSON.stringify(body) });
-  const msg = document.getElementById('sc-msg');
-  msg.style.color = r.success ? '#6ee7b7' : '#fca5a5';
-  msg.textContent = r.success ? t('ini_saved', '✅ php.ini 옵션이 적용되었습니다.') : (r.error || 'Failed');
-}
-async function loadSecurity() {
-  const r = await api('/api/security/settings');
-  if (!r || !r.success) return;
-  window.SEC = r;
-  const st = document.getElementById('tfa-state');
-  st.textContent = r.totp_enabled ? t('tfa_on', '사용 중') : t('tfa_off', '사용 안 함');
-  st.style.color = r.totp_enabled ? '#4ade80' : '#fcd34d';
-  document.getElementById('tfa-setup-box').classList.add('hidden');
-  document.getElementById('tfa-code-row').classList.toggle('hidden', !r.totp_enabled);
-  document.getElementById('tfa-pw').classList.toggle('hidden', !r.totp_enabled);
-  document.getElementById('tfa-btn-setup').classList.toggle('hidden', !!r.totp_enabled);
-  document.getElementById('tfa-btn-enable').classList.add('hidden');
-  document.getElementById('tfa-btn-disable').classList.toggle('hidden', !r.totp_enabled);
-  document.getElementById('tfa-code').value = '';
-  document.getElementById('tfa-pw').value = '';
-  document.getElementById('ipw-current').textContent = r.client_ip || '-';
-  document.getElementById('ipw-list').value = r.ip_whitelist || '';
-  document.getElementById('entry-path').value = r.secure_path || '';
-  updateEntryUrl();
-}
-function updateEntryUrl() {
-  const p = document.getElementById('entry-path').value.trim();
-  document.getElementById('entry-url').textContent = location.protocol + '//' + location.host + (p || '/');
-}
-async function tfaSetup() {
-  const r = await api('/api/security/2fa/setup', { method: 'POST', body: '{}' });
-  if (!r.success) { opsMsg('tfa-msg', false, r.error || 'Failed'); return; }
-  document.getElementById('tfa-qr').innerHTML = r.qr_svg;
-  document.getElementById('tfa-secret').textContent = r.secret;
-  document.getElementById('tfa-setup-box').classList.remove('hidden');
-  document.getElementById('tfa-code-row').classList.remove('hidden');
-  document.getElementById('tfa-pw').classList.add('hidden');
-  document.getElementById('tfa-btn-enable').classList.remove('hidden');
-  opsMsg('tfa-msg', true, t('tfa_scan', '📷 OTP 앱으로 QR을 스캔한 뒤 앱에 보이는 6자리 코드를 입력하고 [활성화]를 누르세요.'));
-}
-async function tfaEnable() {
-  const code = document.getElementById('tfa-code').value.trim();
-  const r = await api('/api/security/2fa/enable', { method: 'POST', body: JSON.stringify({ code }) });
-  opsMsg('tfa-msg', r.success, r.success ? t('tfa_enabled_ok', '✅ 2단계 인증이 켜졌습니다. 다음 로그인부터 OTP 코드가 필요합니다.') : (r.error || 'Failed'));
-  if (r.success) loadSecurity();
-}
-async function tfaDisable() {
-  const body = { password: document.getElementById('tfa-pw').value, code: document.getElementById('tfa-code').value.trim() };
-  const r = await api('/api/security/2fa/disable', { method: 'POST', body: JSON.stringify(body) });
-  opsMsg('tfa-msg', r.success, r.success ? t('tfa_disabled_ok', '✅ 2단계 인증이 해제되었습니다.') : (r.error || 'Failed'));
-  if (r.success) loadSecurity();
-}
-function ipwAddMine() {
-  const ta = document.getElementById('ipw-list');
-  const ip = (window.SEC || {}).client_ip;
-  if (!ip) return;
-  const cur = ta.value.split(/[\s,]+/).filter(Boolean);
-  if (!cur.includes(ip)) ta.value = (cur.length ? cur.join('\n') + '\n' : '') + ip;
-}
-async function ipwSave() {
-  const r = await api('/api/security/whitelist', { method: 'POST', body: JSON.stringify({ list: document.getElementById('ipw-list').value }) });
-  opsMsg('ipw-msg', r.success, r.success ? (r.list ? t('ipw_saved', '✅ 저장되었습니다. 목록에 있는 IP에서만 패널에 접속할 수 있어요.') : t('ipw_cleared', '✅ IP 제한이 해제되었습니다.')) : (r.error || 'Failed'));
-  if (r.success) document.getElementById('ipw-list').value = r.list || '';
-}
-function entryRandom() {
-  const c = 'abcdefghijkmnpqrstuvwxyz23456789';
-  let p = '/';
-  const a = new Uint32Array(10);
-  crypto.getRandomValues(a);
-  a.forEach(v => { p += c[v % c.length]; });
-  document.getElementById('entry-path').value = p;
-  updateEntryUrl();
-}
-async function entrySave() {
-  const p = document.getElementById('entry-path').value.trim();
-  if (!p) { entryClear(); return; }
-  const url = location.protocol + '//' + location.host + p;
-  if (!confirm(t('entry_confirm', '저장하면 아래 주소로만 로그인 화면이 열립니다. 주소를 꼭 메모해 두세요!') + '\n\n' + url)) return;
-  const r = await api('/api/security/entry', { method: 'POST', body: JSON.stringify({ path: p }) });
-  opsMsg('entry-msg', r.success, r.success ? t('entry_saved', '✅ 저장되었습니다. 새 주소로 이동합니다...') : (r.error || 'Failed'));
-  if (r.success) setTimeout(() => { location.href = r.path; }, 1500);
-}
-async function entryClear() {
-  const r = await api('/api/security/entry', { method: 'POST', body: JSON.stringify({ path: '' }) });
-  opsMsg('entry-msg', r.success, r.success ? t('entry_cleared', '✅ 보안 경로가 해제되었습니다. 기본 주소(/)로 이동합니다...') : (r.error || 'Failed'));
-  if (r.success) setTimeout(() => { location.href = '/'; }, 1500);
-}
-let _dashSitesTs = 0;
-async function loadDashSites(force) {
-  const now = Date.now();
-  if (!force && now - _dashSitesTs < 10000) return;
-  _dashSitesTs = now;
-  const box = document.getElementById('dash-sites-grid');
-  if (!box) return;
-  const r = await api('/api/dashboard/sites');
-  if (!r || !r.success) return;
-  const MAP = {
-    healthy: ['#4ade80', 'health_healthy', '🟢 Running'],
-    starting: ['#fcd34d', 'health_starting', '🟡 Starting...'],
-    error: ['#f87171', 'health_error', '🔴 Error'],
-    down: ['#f87171', 'health_down', '⚫ Stopped']
-  };
-  const items = [];
-  (r.sites || []).forEach(s => {
-    const m = MAP[s.status] || MAP.down;
-    items.push(`<div style="padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:var(--bg)">
-      <div style="display:flex;justify-content:space-between;gap:8px;align-items:center">
-        <a href="${s.ssl ? 'https' : 'http'}://${escAttr(s.domain)}" target="_blank" rel="noopener noreferrer" style="color:#93c5fd;text-decoration:none;font-weight:700;font-size:13px;word-break:break-all">${escAttr(s.domain)}</a>
-        <span style="color:${m[0]};font-size:12px;font-weight:700;white-space:nowrap">${t(m[1], m[2])}</span>
-      </div>
-      <div style="font-size:11px;color:var(--muted);margin-top:4px">${escAttr(s.type)}${s.port ? ' · :' + s.port : ''}${s.ssl ? ' · HTTPS' : ''}</div>
-    </div>`);
-  });
-  (r.apps || []).forEach(a => {
-    const on = a.status === 'running';
-    items.push(`<div style="padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:var(--bg)">
-      <div style="display:flex;justify-content:space-between;gap:8px;align-items:center">
-        <span style="font-weight:700;font-size:13px">⚙️ ${escAttr(a.name)}</span>
-        <span style="color:${on ? '#4ade80' : '#f87171'};font-size:12px;font-weight:700">${on ? t('health_healthy', '🟢 Running') : t('health_down', '⚫ Stopped')}</span>
-      </div>
-      <div style="font-size:11px;color:var(--muted);margin-top:4px">${escAttr(a.language)}${a.port ? ' · :' + a.port : ''}</div>
-    </div>`);
-  });
-  box.innerHTML = items.join('') || `<div style="font-size:13px;color:var(--muted)">${t('dash_sites_empty', '등록된 사이트가 없습니다.')}</div>`;
-}
 async function refreshAll() {
-  loadDashSites(false);
   const s = await api('/api/system/stats');
   if (s.success) {
     const cpuPct = Number(s.cpu_percent || 0).toFixed(1);
@@ -1129,7 +383,7 @@ async function refreshAll() {
     setUsageBar('bar-cpu', cpuPct);
     setUsageBar('bar-ram', ramPct);
     setUsageBar('bar-disk', diskPct);
-    document.getElementById('m-disk-warn').innerHTML = s.disk_warning ? `<span class="badge badge-warn">Disk &gt; 80%</span> <button class="btn btn-sm" style="padding:1px 8px" onclick="openDiskTop()">${t('dt_open', '용량 큰 폴더 보기')}</button>` : '<span class="badge badge-ok">Healthy</span>';
+    document.getElementById('m-disk-warn').innerHTML = s.disk_warning ? '<span class="badge badge-warn">Disk &gt; 80%</span>' : '<span class="badge badge-ok">Healthy</span>';
     document.getElementById('m-uptime').textContent = `${Math.floor(s.uptime_secs / 3600)}h`;
   }
   const pv = document.getElementById('php-versions-list');
@@ -1143,223 +397,73 @@ async function refreshAll() {
   }
 }
 const LANG_RUNTIMES = {
-  php: [ ['8.4','PHP 8.4'], ['8.3','PHP 8.3 (최신 권장)'], ['8.2','PHP 8.2'], ['8.1','PHP 8.1'], ['7.4','PHP 7.4 (구형 그누보드용)'] ],
+  php: [ ['8.3','PHP 8.3 (최신 권장)'], ['8.2','PHP 8.2'], ['7.4','PHP 7.4 (구형 그누보드용)'] ],
   python: [ ['3.12','Python 3.12 (최신 권장)'], ['3.11','Python 3.11'], ['3.10','Python 3.10'] ],
   node: [ ['22','Node.js 22 LTS (최신 권장)'], ['20','Node.js 20 LTS'], ['18','Node.js 18'] ],
   rust: [ ['stable','Rust Stable (최신 권장)'], ['nightly','Rust Nightly'] ],
   java: [ ['21','JDK 21 LTS (최신 권장)'], ['17','JDK 17 LTS'] ],
   static: []
 };
-function updateSubPreview() {
-  const mode = document.getElementById('site-mode').value;
-  const el = document.getElementById('sub-preview');
-  if (!el) return;
-  if (mode !== 'subdomain') {
-    el.classList.add('hidden');
-    el.textContent = '';
-    return;
-  }
-  const pfx = document.getElementById('sub-prefix').value.trim();
-  const par = document.getElementById('sub-parent').value.trim();
-  if (!pfx && !par) {
-    el.classList.add('hidden');
-    el.textContent = '';
-    return;
-  }
-  el.classList.remove('hidden');
-  el.textContent = (pfx ? pfx + '.' : '') + par;
-}
 function onSiteModeChange() {
   const mode = document.getElementById('site-mode').value;
   document.getElementById('site-domain').classList.toggle('hidden', mode !== 'domain');
-  document.getElementById('sub-pair').classList.toggle('hidden', mode !== 'subdomain');
-  updateSubPreview();
+  document.getElementById('sub-prefix').classList.toggle('hidden', mode !== 'subdomain');
+  document.getElementById('sub-parent').classList.toggle('hidden', mode !== 'subdomain');
 }
 function onSiteTypeChange() {}
-function getDomainPrefixSlug() {
-  const mode = document.getElementById('site-mode').value;
-  const raw = mode === 'domain'
-    ? document.getElementById('site-domain').value
-    : document.getElementById('sub-prefix').value;
-  const first = (raw || '').trim().split('.')[0] || '';
-  const slug = first.toLowerCase().replace(/-/g, '_').replace(/[^a-z0-9_]/g, '').slice(0, 20);
-  return slug || 'site';
-}
-function genRandomPw(len = 14) {
-  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';
-  const arr = new Uint32Array(len);
-  if (window.crypto && window.crypto.getRandomValues) window.crypto.getRandomValues(arr);
-  else for (let i = 0; i < len; i++) arr[i] = Math.floor(Math.random() * chars.length);
-  return Array.from(arr, v => chars[v % chars.length]).join('');
-}
-function syncAutoProvisionIds() {
-  const slug = getDomainPrefixSlug();
-  if (document.getElementById('sub-ssh').checked) {
-    const u = document.getElementById('sub-ftp-user');
-    if (!u.value.trim() || u.dataset.auto === '1') { u.value = `${slug}_ftp`; u.dataset.auto = '1'; }
-  }
-  if (document.getElementById('sub-db').checked) {
-    const n = document.getElementById('sub-db-name');
-    const u = document.getElementById('sub-db-user');
-    if (!n.value.trim() || n.dataset.auto === '1') { n.value = `${slug}_db`; n.dataset.auto = '1'; }
-    if (!u.value.trim() || u.dataset.auto === '1') { u.value = `${slug}_db`; u.dataset.auto = '1'; }
-  }
-}
 function toggleProvisionInputs() {
-  const sshOn = document.getElementById('sub-ssh').checked;
-  const dbOn = document.getElementById('sub-db').checked;
-  document.getElementById('ftp-custom-row').classList.toggle('hidden', !sshOn);
-  document.getElementById('db-custom-row').classList.toggle('hidden', !dbOn);
-  const slug = getDomainPrefixSlug();
-  if (sshOn) {
-    const fu = document.getElementById('sub-ftp-user');
-    const fp = document.getElementById('sub-ftp-pass');
-    if (!fu.value.trim() || fu.dataset.auto === '1') { fu.value = `${slug}_ftp`; fu.dataset.auto = '1'; }
-    if (!fp.value.trim()) fp.value = genRandomPw(14);
-  }
-  if (dbOn) {
-    const dn = document.getElementById('sub-db-name');
-    const du = document.getElementById('sub-db-user');
-    const dp = document.getElementById('sub-db-pass');
-    if (!dn.value.trim() || dn.dataset.auto === '1') { dn.value = `${slug}_db`; dn.dataset.auto = '1'; }
-    if (!du.value.trim() || du.dataset.auto === '1') { du.value = `${slug}_db`; du.dataset.auto = '1'; }
-    if (!dp.value.trim()) dp.value = genRandomPw(14);
-  }
+  document.getElementById('ftp-custom-row').classList.toggle('hidden', !document.getElementById('sub-ssh').checked);
+  document.getElementById('db-custom-row').classList.toggle('hidden', !document.getElementById('sub-db').checked);
 }
 async function createUnifiedSite() {
-  const btn = document.getElementById('btn-create-site');
-  const origHtml = btn ? btn.innerHTML : '';
-  if (btn) {
-    btn.disabled = true;
-    btn.innerHTML = `<i class="bi bi-hourglass-split"></i> ${t('btn_creating_site', '사이트 생성 중... (잠시만 기다려주세요)')}`;
-  }
-  try {
-    const mode = document.getElementById('site-mode').value;
-    const language = document.getElementById('sub-lang').value;
-    const framework = document.getElementById('sub-fw').value;
-    const php_version = document.getElementById('sub-php').value;
-    const proxy_port = parseInt(document.getElementById('sub-port').value || '8080', 10);
-    const issue_ssl = document.getElementById('sub-ssl').checked;
-    const create_ssh = document.getElementById('sub-ssh').checked;
-    const create_db = document.getElementById('sub-db').checked;
-    const ftp_user = document.getElementById('sub-ftp-user').value.trim();
-    const ftp_pass = document.getElementById('sub-ftp-pass').value.trim();
-    const db_name = document.getElementById('sub-db-name').value.trim();
-    const db_user = document.getElementById('sub-db-user').value.trim();
-    const db_pass = document.getElementById('sub-db-pass').value.trim();
-    const git_url = (document.getElementById('site-git').value || '').trim();
-    const site_type = language === 'php' ? 'php' : (['rust','python','node','java'].includes(language) ? 'proxy' : 'static');
+  const mode = document.getElementById('site-mode').value;
+  const language = document.getElementById('sub-lang').value;
+  const framework = document.getElementById('sub-fw').value;
+  const php_version = document.getElementById('sub-php').value;
+  const proxy_port = parseInt(document.getElementById('sub-port').value || '8080', 10);
+  const issue_ssl = document.getElementById('sub-ssl').checked;
+  const create_ssh = document.getElementById('sub-ssh').checked;
+  const create_db = document.getElementById('sub-db').checked;
+  const ftp_user = document.getElementById('sub-ftp-user').value.trim();
+  const ftp_pass = document.getElementById('sub-ftp-pass').value.trim();
+  const db_name = document.getElementById('sub-db-name').value.trim();
+  const db_user = document.getElementById('sub-db-user').value.trim();
+  const db_pass = document.getElementById('sub-db-pass').value.trim();
+  const site_type = language === 'php' ? 'php' : (['rust','python','node','java'].includes(language) ? 'proxy' : 'static');
 
-    let r;
-    if (mode === 'domain') {
-      const domain = document.getElementById('site-domain').value.trim();
-      r = await api('/api/sites', {
-        method: 'POST',
-        body: JSON.stringify({ domain, site_type, git_url, proxy_port, php_version, framework, issue_ssl, create_ssh, create_db, ftp_user, ftp_pass, db_name, db_user, db_pass })
-      });
-    } else {
-      const prefix = document.getElementById('sub-prefix').value.trim();
-      const parent_domain = document.getElementById('sub-parent').value.trim();
-      r = await api('/api/sites/subdomain', {
-        method: 'POST',
-        body: JSON.stringify({ prefix, parent_domain, language, framework, git_url, php_version, proxy_port, issue_ssl, create_ssh, create_db, ftp_user, ftp_pass, db_name, db_user, db_pass })
-      });
-    }
-    const box = document.getElementById('site-provision-result');
-    box.classList.remove('hidden');
-    box.textContent = JSON.stringify(r, null, 2);
-    await loadSites();
-  } finally {
-    if (btn) {
-      btn.disabled = false;
-      btn.innerHTML = origHtml;
-    }
+  let r;
+  if (mode === 'domain') {
+    const domain = document.getElementById('site-domain').value.trim();
+    r = await api('/api/sites', {
+      method: 'POST',
+      body: JSON.stringify({ domain, site_type, proxy_port, php_version, framework, issue_ssl, create_ssh, create_db, ftp_user, ftp_pass, db_name, db_user, db_pass })
+    });
+  } else {
+    const prefix = document.getElementById('sub-prefix').value.trim();
+    const parent_domain = document.getElementById('sub-parent').value.trim();
+    r = await api('/api/sites/subdomain', {
+      method: 'POST',
+      body: JSON.stringify({ prefix, parent_domain, language, framework, php_version, proxy_port, issue_ssl, create_ssh, create_db, ftp_user, ftp_pass, db_name, db_user, db_pass })
+    });
   }
-}
-function escHtml(s) {
-  return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-}
-function escHtmlDetect(x) {
-  return String(x == null ? '' : x).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-}
-function applyDetected(d) {
-  const langEl = document.getElementById('sub-lang');
-  if ([...langEl.options].some(o => o.value === d.language)) langEl.value = d.language;
-  onSubLangChange();
-  const fwEl = document.getElementById('sub-fw');
-  fwEl.value = [...fwEl.options].some(o => o.value === d.framework) ? d.framework : 'blank';
-  if (d.port_hint) document.getElementById('sub-port').value = String(getNextFreeProxyPort(d.port_hint));
-  const rt = document.getElementById('sub-php');
-  if (d.php_version && !rt.classList.contains('hidden') && [...rt.options].some(o => o.value === d.php_version)) rt.value = d.php_version;
-}
-async function detectGit() {
-  const url = (document.getElementById('site-git').value || '').trim();
-  const box = document.getElementById('detect-result');
-  const btn = document.getElementById('btn-detect');
-  if (!url) { box.classList.add('hidden'); return; }
+  const box = document.getElementById('site-provision-result');
   box.classList.remove('hidden');
-  box.textContent = t('detect_running', '🔍 소스를 분석하는 중입니다... (몇 초 걸려요)');
-  if (btn) btn.disabled = true;
-  try {
-    const r = await api('/api/detect', { method: 'POST', body: JSON.stringify({ git_url: url }) });
-    if (!r || !r.success) {
-      box.textContent = '⚠️ ' + ((r && r.error) || t('detect_fail', '감지에 실패했습니다.'));
-      return;
-    }
-    const d = r.detected;
-    applyDetected(d);
-    const note = d.supported ? (d.shared_vendor ? t('detect_shared', ' · 공용 vendor로 초경량 설치') : '')
-                             : ' · ' + t('detect_unsupported', '아직 자동 실행 미지원');
-    const port = d.port_hint ? ' · ' + t('detect_port', '추천 포트') + ': ' + escHtmlDetect(document.getElementById('sub-port').value) : '';
-    box.innerHTML = '💡 ' + t('detect_found', '감지됨') + ': <strong>' + escHtmlDetect(d.label) + '</strong>' + port + escHtmlDetect(note);
-  } finally {
-    if (btn) btn.disabled = false;
-  }
-}
-function getNextFreeProxyPort(basePort = 8080) {
-  const used = new Set((window.SITES_CACHE || []).filter(s => s.site_type === 'proxy' && s.proxy_port > 0).map(s => Number(s.proxy_port)));
-  used.add(8800);
-  let p = Number(basePort) || 8080;
-  while (used.has(p) && p < 65535) p++;
-  return p;
-}
-function rtLabel(raw) {
-  return raw.replace('(최신 권장)', '(' + t('lbl_recommended', '최신 권장') + ')').replace('(구형 그누보드용)', '(' + t('lbl_legacy_gnuboard', '구형 그누보드용') + ')');
-}
-function applyRtLabels() {
-  const sel = document.getElementById('sub-php');
-  if (!sel) return;
-  [...sel.options].forEach(o => {
-    if (!o.dataset.raw) o.dataset.raw = o.textContent;
-    o.textContent = rtLabel(o.dataset.raw);
-  });
+  box.textContent = JSON.stringify(r, null, 2);
+  loadSites();
 }
 function onSubLangChange() {
   const lang = document.getElementById('sub-lang').value;
-  const fwSel = document.getElementById('sub-fw');
-  [...fwSel.options].forEach(o => { const ok = !o.dataset.lang || o.dataset.lang === lang; o.hidden = !ok; o.disabled = !ok; });
-  if (fwSel.selectedOptions[0] && fwSel.selectedOptions[0].disabled) fwSel.value = 'blank';
   const rtEl = document.getElementById('sub-php');
   const portEl = document.getElementById('sub-port');
   const opts = LANG_RUNTIMES[lang] || [];
   if (opts.length === 0) {
     rtEl.classList.add('hidden');
   } else {
-    rtEl.innerHTML = opts.map(([v, label]) => `<option value="${v}" data-raw="${label}">${rtLabel(label)}</option>`).join('');
+    rtEl.innerHTML = opts.map(([v, label]) => `<option value="${v}">${label}</option>`).join('');
     rtEl.classList.remove('hidden');
   }
   const needPort = ['rust', 'python', 'node', 'java'].includes(lang);
   portEl.classList.toggle('hidden', !needPort);
-  if (needPort) {
-    const defPort = lang === 'node' ? 3000 : (lang === 'python' ? 8000 : 8080);
-    const cur = parseInt(portEl.value || '0', 10);
-    const used = new Set((window.SITES_CACHE || []).filter(s => s.site_type === 'proxy' && s.proxy_port > 0).map(s => Number(s.proxy_port)));
-    if (!cur || used.has(cur) || cur === 8800) {
-      portEl.value = String(getNextFreeProxyPort(defPort));
-    }
-  }
-  const helpEl = document.getElementById('sub-port-help');
-  if (helpEl) helpEl.classList.toggle('hidden', !needPort);
 }
 function onSubFwChange() {
   const fw = document.getElementById('sub-fw').value;
@@ -1369,12 +473,8 @@ function onSubFwChange() {
     cmake_board: { lang: 'php', rt: '8.3', port: '' },
     gnuboard5: { lang: 'php', rt: '7.4', port: '' },
     wordpress: { lang: 'php', rt: '8.3', port: '' },
-    laravel: { lang: 'php', rt: '8.3', port: '' },
-    gnuboard7: { lang: 'php', rt: '8.3', port: '' },
     crust: { lang: 'rust', rt: 'stable', port: '8080' },
     django: { lang: 'python', rt: '3.12', port: '8000' },
-    express: { lang: 'node', rt: '22', port: '3000' },
-    nextjs: { lang: 'node', rt: '22', port: '3000' },
     springboot: { lang: 'java', rt: '21', port: '8080' }
   }[fw];
   if (preset) {
@@ -1382,10 +482,7 @@ function onSubFwChange() {
     onSubLangChange();
     const rtEl = document.getElementById('sub-php');
     if (preset.rt && !rtEl.classList.contains('hidden')) rtEl.value = preset.rt;
-    if (preset.port) portEl.value = String(getNextFreeProxyPort(parseInt(preset.port, 10)));
-  } else if (fw === 'blank') {
-    langEl.value = 'static';
-    onSubLangChange();
+    if (preset.port) portEl.value = preset.port;
   }
 }
 function openPwModal() {
@@ -1403,377 +500,29 @@ async function submitChangePw() {
   const new_password = document.getElementById('pw-new').value;
   const new_password2 = document.getElementById('pw-new2').value;
   const errEl = document.getElementById('pw-err');
-  if (new_password.length < 4) { errEl.textContent = t('pw_min4', '새 비밀번호는 4자 이상 입력해 주세요.'); return; }
-  if (new_password !== new_password2) { errEl.textContent = t('pw_mismatch', '새 비밀번호가 서로 일치하지 않습니다.'); return; }
+  if (new_password.length < 4) { errEl.textContent = '새 비밀번호는 4자 이상 입력해 주세요.'; return; }
+  if (new_password !== new_password2) { errEl.textContent = '새 비밀번호가 서로 일치하지 않습니다.'; return; }
   const r = await api('/api/auth/change-password', {
     method: 'POST',
     body: JSON.stringify({ current_password, new_password })
   });
   if (r.success) {
     closePwModal();
-    alert(t('pw_changed_alert', '관리자 비밀번호가 변경되었습니다.'));
+    alert('관리자 비밀번호가 변경되었습니다.');
   } else {
-    errEl.textContent = r.error || t('pw_change_fail', '변경 실패');
+    errEl.textContent = r.error || '변경 실패';
   }
-}
-async function submitSecurityPw() {
-  const current_password = document.getElementById('sec-pw-cur').value;
-  const new_password = document.getElementById('sec-pw-new').value;
-  const new_password2 = document.getElementById('sec-pw-new2').value;
-  const msgEl = document.getElementById('sec-pw-msg');
-  if (new_password.length < 4) { msgEl.style.color = '#fca5a5'; msgEl.textContent = t('pw_min4', '새 비밀번호는 4자 이상 입력해 주세요.'); return; }
-  if (new_password !== new_password2) { msgEl.style.color = '#fca5a5'; msgEl.textContent = t('pw_mismatch', '새 비밀번호가 서로 일치하지 않습니다.'); return; }
-  const r = await api('/api/auth/change-password', {
-    method: 'POST',
-    body: JSON.stringify({ current_password, new_password })
-  });
-  if (r.success) {
-    document.getElementById('sec-pw-cur').value = '';
-    document.getElementById('sec-pw-new').value = '';
-    document.getElementById('sec-pw-new2').value = '';
-    msgEl.style.color = '#6ee7b7';
-    msgEl.textContent = t('pw_changed_ok', '✅ 관리자 비밀번호가 성공적으로 변경되었습니다!');
-  } else {
-    msgEl.style.color = '#fca5a5';
-    msgEl.textContent = r.error || t('pw_change_fail', '변경 실패');
-  }
-}
-function initPanelResetQuiz() {
-  const a = Math.floor(Math.random() * 9) + 1;
-  const b = Math.floor(Math.random() * 9) + 1;
-  window.PANEL_RESET_ANS = a + b;
-  const qEl = document.getElementById('sec-reset-q');
-  const aEl = document.getElementById('sec-reset-ans');
-  const mEl = document.getElementById('sec-reset-msg');
-  if (qEl) qEl.textContent = `${a} + ${b} = ?`;
-  if (aEl) aEl.value = '';
-  if (mEl) mEl.textContent = '';
-}
-window.PANEL_VER_INFO = null;
-async function checkPanelVersion() {
-  try {
-    const r = await api('/api/panel/version');
-    if (!r.success) return;
-    window.PANEL_VER_INFO = r;
-    const badge = document.getElementById('panel-ver-badge');
-    const txt = document.getElementById('topbar-ver-txt');
-    const btn = document.getElementById('btn-panel-update');
-    if (badge) badge.textContent = 'v' + r.current;
-    if (r.update_available) {
-      if (txt) txt.textContent = t('ver_update_btn', '🆕 v{latest} 업데이트').replace('{latest}', r.latest);
-      if (btn) {
-        btn.classList.add('btn-primary');
-        btn.title = t('ver_tip', '현재 v{cur} → 최신 v{latest} 원클릭 업데이트').replace('{cur}', r.current).replace('{latest}', r.latest);
-      }
-    } else {
-      if (txt) txt.textContent = t('ver_latest', 'v{cur} (최신)').replace('{cur}', r.current);
-      if (btn) btn.classList.remove('btn-primary');
-    }
-  } catch (e) {}
-}
-async function checkOrRunUpdate() {
-  await checkPanelVersion();
-  const info = window.PANEL_VER_INFO;
-  if (!info) return;
-  if (!info.update_available) {
-    alert(t('ver_uptodate_alert', '✅ 현재 최신 버전(v{cur})을 사용 중입니다!').replace('{cur}', info.current));
-    return;
-  }
-  if (!confirm(t('ver_confirm', '새 버전(v{latest})이 있습니다!\n지금 바로 자동 업데이트하고 CHost를 재시작할까요?').replace('{latest}', info.latest))) return;
-  const btn = document.getElementById('btn-panel-update');
-  if (btn) { btn.disabled = true; btn.textContent = t('ver_updating', '업데이트 중...'); }
-  const r = await api('/api/panel/update', { method: 'POST' });
-  if (r.success) {
-    setTimeout(() => { location.reload(); }, 4500);
-  } else {
-    alert(t('ver_update_fail', '업데이트 실패: ') + (r.error || 'Unknown error'));
-    if (btn) btn.disabled = false;
-  }
-}
-async function confirmPanelReset() {
-  const ans = parseInt(document.getElementById('sec-reset-ans').value.trim(), 10);
-  const msgEl = document.getElementById('sec-reset-msg');
-  if (ans !== window.PANEL_RESET_ANS) {
-    msgEl.style.color = '#fca5a5';
-    msgEl.textContent = t('msg_quiz_wrong', '❌ 계산 정답이 올바르지 않습니다.');
-    return;
-  }
-  const modeEl = document.querySelector('input[name="reset-mode"]:checked');
-  const mode = modeEl ? modeEl.value : 'soft';
-  msgEl.style.color = 'var(--muted)';
-  msgEl.textContent = t('reset_running', '초기화 진행 중...');
-  const r = await api('/api/panel/reset', {
-    method: 'POST',
-    body: JSON.stringify({ mode })
-  });
-  if (r.success) {
-    alert(mode === 'full' ? t('reset_done_full', '✅ 완전 초기화가 완료되었습니다! 초기 설정 마법사를 다시 시작합니다.') : t('reset_done_soft', '✅ 패널 초기화가 완료되었습니다!'));
-    initPanelResetQuiz();
-    loadSites();
-    loadApps();
-    loadAudits();
-    loadRuntimes(true);
-  } else {
-    msgEl.style.color = '#fca5a5';
-    msgEl.textContent = r.error || 'Reset failed';
-  }
-}
-function escAttr(s) {
-  return String(s || '').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-}
-function renderCredCell(user, pass) {
-  if (!user && !pass) return '<span style="color:var(--muted)">-</span>';
-  const uHtml = user ? `<div style="font-size:12px;font-weight:600">${escAttr(user)}</div>` : '';
-  const pHtml = pass
-    ? `<div class="pw-cell" data-pw="${escAttr(pass)}" data-shown="0" style="display:inline-flex;align-items:center;gap:6px;margin-top:2px">
-        <code class="pw-txt" style="font-size:12px;color:#cbd5e1">••••••••••</code>
-        <button type="button" onclick="toggleInlinePw(this)" style="background:none;border:none;color:var(--muted);cursor:pointer;padding:0 2px;font-size:13px" title="Show/Hide"><i class="bi bi-eye"></i></button>
-        <button type="button" onclick="copyInlinePw(this)" style="background:none;border:none;color:var(--muted);cursor:pointer;padding:0 2px;font-size:13px" title="Copy"><i class="bi bi-clipboard"></i></button>
-      </div>`
-    : '<div style="font-size:11px;color:var(--muted)">-</div>';
-  return uHtml + pHtml;
-}
-function toggleInlinePw(btn) {
-  const wrap = btn.closest('.pw-cell');
-  const code = wrap.querySelector('.pw-txt');
-  const show = wrap.dataset.shown !== '1';
-  wrap.dataset.shown = show ? '1' : '0';
-  code.textContent = show ? wrap.dataset.pw : '••••••••••';
-  btn.innerHTML = show ? '<i class="bi bi-eye-slash"></i>' : '<i class="bi bi-eye"></i>';
-}
-function copyTextToClipboard(text) {
-  if (navigator.clipboard && window.isSecureContext) {
-    return navigator.clipboard.writeText(text).catch(() => fallbackCopyText(text));
-  }
-  return fallbackCopyText(text);
-}
-function fallbackCopyText(text) {
-  try {
-    const ta = document.createElement('textarea');
-    ta.value = text;
-    ta.style.position = 'fixed';
-    ta.style.left = '-9999px';
-    ta.style.top = '0';
-    ta.style.opacity = '0';
-    document.body.appendChild(ta);
-    ta.focus();
-    ta.select();
-    document.execCommand('copy');
-    document.body.removeChild(ta);
-    return Promise.resolve();
-  } catch (err) {
-    return Promise.reject(err);
-  }
-}
-async function copyInlinePw(btn) {
-  const wrap = btn.closest('.pw-cell');
-  if (!wrap || !wrap.dataset.pw) return;
-  try {
-    await copyTextToClipboard(wrap.dataset.pw);
-    btn.innerHTML = '<i class="bi bi-check2" style="color:#6ee7b7"></i>';
-  } catch (e) {
-    console.error('Clipboard copy failed:', e);
-  }
-  setTimeout(() => { btn.innerHTML = '<i class="bi bi-clipboard"></i>'; }, 1200);
 }
 async function loadSites() {
   const r = await api('/api/sites');
   if (!r.success) return;
-  window.SITES_CACHE = r.sites || [];
   document.getElementById('sites-tbody').innerHTML = r.sites.map(s => `
     <tr>
-      <td><a href="${s.ssl_enabled ? 'https' : 'http'}://${escAttr(s.domain)}" target="_blank" rel="noopener noreferrer" style="color:#93c5fd;text-decoration:none;font-weight:600">${escAttr(s.domain)} <i class="bi bi-box-arrow-up-right" style="font-size:11px"></i></a></td>
-      <td>${escAttr(s.site_type)}${s.site_type === 'proxy' ? ` <span class="hbadge" data-sid="${s.id}"></span>` : ''}</td>
-      <td>${s.site_type === 'proxy' ? ':' + s.proxy_port : escAttr(s.root_path)}</td>
-      <td>${escAttr(s.php_version || '-')}</td>
-      <td>${s.ftp_user ? renderCredCell(s.ftp_user, s.ftp_pass) : `<button class="btn btn-sm" onclick="quickProvisionCred(${s.id}, 'ftp', this)"><i class="bi bi-folder-plus"></i> ${t('btn_create_ftp', 'FTP 생성')}</button>`}</td>
-      <td>${(s.db_name || s.db_user) ? renderCredCell(s.db_name ? (s.db_name + (s.db_user && s.db_user !== s.db_name ? ' / ' + s.db_user : '')) : s.db_user, s.db_pass) : `<button class="btn btn-sm" onclick="quickProvisionCred(${s.id}, 'db', this)"><i class="bi bi-database-add"></i> ${t('btn_create_db', 'DB 생성')}</button>`}</td>
-      <td>${s.ssl_enabled ? '<span class="badge badge-ok">HTTPS</span>' : `<button class="btn btn-sm" onclick="issueSsl(${s.id}, this)">${t('btn_issue_ssl', 'Issue SSL')}</button>`}</td>
-      <td>
-        <div style="display:flex;gap:5px;flex-wrap:nowrap;align-items:center">
-          <button class="btn btn-sm" onclick="openSiteConfModal(${s.id}, 'domains')"><i class="bi bi-sliders"></i> <span data-i18n="btn_conf">Conf</span></button>
-          <button class="btn btn-sm" onclick="openSiteConfModal(${s.id}, 'logs')"><i class="bi bi-journal-text"></i> <span data-i18n="btn_log">Log</span></button>
-          <button class="btn btn-sm" onclick="openSiteInfoModal(${s.id})"><i class="bi bi-key"></i> <span data-i18n="btn_site_info">${t('btn_site_info', '정보확인')}</span></button>
-          <button class="btn btn-sm btn-danger" onclick="openSiteDeleteModal(${s.id})">${t('btn_delete', 'Delete')}</button>
-        </div>
-      </td>
+      <td>${s.domain}</td><td>${s.site_type}</td><td>${s.site_type === 'proxy' ? ':' + s.proxy_port : s.root_path}</td>
+      <td>${s.php_version || '-'}</td>
+      <td>${s.ssl_enabled ? '<span class="badge badge-ok">HTTPS</span>' : `<button class="btn btn-sm" onclick="issueSsl(${s.id})">Issue SSL</button>`}</td>
+      <td><button class="btn btn-sm btn-danger" onclick="delSite(${s.id})">Delete</button></td>
     </tr>`).join('');
-  refreshSiteHealth(0);
-}
-let _healthTimer = null;
-async function refreshSiteHealth(round = 0) {
-  clearTimeout(_healthTimer);
-  const spans = [...document.querySelectorAll('.hbadge')];
-  if (!spans.length) return;
-  const MAP = {
-    healthy: ['#4ade80', 'health_healthy', '🟢 Running'],
-    starting: ['#fcd34d', 'health_starting', '🟡 Starting...'],
-    error: ['#f87171', 'health_error', '🔴 Error'],
-    down: ['#f87171', 'health_down', '⚫ Stopped']
-  };
-  let pending = false;
-  await Promise.all(spans.map(async sp => {
-    try {
-      const r = await api(`/api/sites/${sp.dataset.sid}/health`);
-      if (!r || !r.success || !r.applicable) { sp.textContent = ''; return; }
-      const m = MAP[r.status] || MAP.down;
-      sp.innerHTML = `<span style="color:${m[0]};font-size:12px;font-weight:700;white-space:nowrap">${t(m[1], m[2])}</span>`;
-      if (r.status === 'starting' || r.status === 'down') pending = true;
-    } catch (e) { sp.textContent = ''; }
-  }));
-  if (pending && round < 24) _healthTimer = setTimeout(() => refreshSiteHealth(round + 1), 5000);
-}
-async function quickProvisionCred(id, kind, btn) {
-  const origHtml = btn ? btn.innerHTML : '';
-  if (btn) {
-    btn.disabled = true;
-    btn.textContent = t('msg_creating', '생성 중...');
-  }
-  try {
-    const r = await api(`/api/sites/${id}/credentials`, {
-      method: 'POST',
-      body: JSON.stringify({ create_ftp: kind === 'ftp', create_db: kind === 'db' })
-    });
-    if (r.success) {
-      await loadSites();
-    } else {
-      alert((kind === 'ftp' ? 'FTP' : 'DB') + ' ' + t('msg_create_fail', '생성 실패: ') + (r.error || 'Unknown error'));
-      if (btn) { btn.disabled = false; btn.innerHTML = origHtml; }
-    }
-  } catch (e) {
-    alert((kind === 'ftp' ? 'FTP' : 'DB') + ' ' + t('msg_create_fail', '생성 실패: ') + (e.message || e));
-    if (btn) { btn.disabled = false; btn.innerHTML = origHtml; }
-  }
-}
-function openSiteInfoModal(id) {
-  const s = (window.SITES_CACHE || []).find(x => x.id === id);
-  if (!s) return;
-  document.getElementById('si-id').value = s.id;
-  document.getElementById('si-domain').textContent = s.domain;
-  document.getElementById('si-meta').textContent = `${s.site_type} · ${s.root_path}${s.php_version ? ' · PHP ' + s.php_version : ''}`;
-  const fu = document.getElementById('si-ftp-user');
-  const fp = document.getElementById('si-ftp-pass');
-  const dn = document.getElementById('si-db-name');
-  const du = document.getElementById('si-db-user');
-  const dp = document.getElementById('si-db-pass');
-  fu.value = s.ftp_user || '';
-  fu.placeholder = s.ftp_user ? '' : t('lbl_not_created', '미생성');
-  fp.value = s.ftp_pass || '';
-  fp.type = 'password';
-  dn.value = s.db_name || '';
-  dn.placeholder = s.db_name ? '' : t('lbl_not_created', '미생성');
-  du.value = s.db_user || '';
-  du.placeholder = s.db_user ? '' : t('lbl_not_created', '미생성');
-  dp.value = s.db_pass || '';
-  dp.type = 'password';
-  document.getElementById('si-ftp-del-btn').disabled = !s.ftp_user;
-  document.getElementById('si-db-del-btn').disabled = !(s.db_name || s.db_user);
-  closeCredDeleteQuiz('ftp');
-  closeCredDeleteQuiz('db');
-  document.querySelectorAll('#site-info-modal .pw-eye-btn').forEach(b => { b.innerHTML = '<i class="bi bi-eye"></i>'; });
-  document.getElementById('si-msg').textContent = '';
-  document.getElementById('site-info-modal').classList.remove('hidden');
-}
-function closeSiteInfoModal() {
-  document.getElementById('site-info-modal').classList.add('hidden');
-}
-window.CRED_QUIZ = { ftp: 0, db: 0 };
-function openCredDeleteQuiz(target) {
-  const a = Math.floor(Math.random() * 9) + 1;
-  const b = Math.floor(Math.random() * 9) + 1;
-  window.CRED_QUIZ[target] = a + b;
-  document.getElementById(`si-${target}-q`).textContent = `${a} + ${b} = ?`;
-  const ans = document.getElementById(`si-${target}-ans`);
-  ans.value = '';
-  document.getElementById(`si-${target}-del-box`).classList.remove('hidden');
-  ans.focus();
-}
-function closeCredDeleteQuiz(target) {
-  const box = document.getElementById(`si-${target}-del-box`);
-  if (box) box.classList.add('hidden');
-}
-async function confirmCredDelete(target) {
-  const id = parseInt(document.getElementById('si-id').value, 10);
-  const ansEl = document.getElementById(`si-${target}-ans`);
-  const msgEl = document.getElementById('si-msg');
-  if (parseInt(ansEl.value.trim(), 10) !== window.CRED_QUIZ[target]) {
-    msgEl.style.color = '#fca5a5';
-    msgEl.textContent = t('msg_quiz_wrong', '❌ 계산 정답이 올바르지 않습니다. 다시 확인해 주세요.');
-    ansEl.focus();
-    return;
-  }
-  msgEl.style.color = 'var(--muted)';
-  msgEl.textContent = t('msg_deleting', '삭제 중...');
-  try {
-    const r = await api(`/api/sites/${id}/credentials/delete`, {
-      method: 'POST',
-      body: JSON.stringify({ target })
-    });
-    if (r.success) {
-      await loadSites();
-      openSiteInfoModal(id);
-      msgEl.style.color = '#6ee7b7';
-      msgEl.textContent = target === 'ftp'
-        ? t('msg_ftp_deleted', '✅ FTP 계정이 안전하게 삭제되었습니다. (사이트 파일 보존)')
-        : t('msg_db_deleted', '✅ DB 및 DB 계정이 삭제되었습니다.');
-    } else {
-      msgEl.style.color = '#fca5a5';
-      msgEl.textContent = r.error || 'Delete failed';
-    }
-  } catch (e) {
-    msgEl.style.color = '#fca5a5';
-    msgEl.textContent = e.message || 'Delete failed';
-  }
-}
-function togglePwEye(elId, btn) {
-  const el = document.getElementById(elId);
-  if (!el) return;
-  const show = el.type === 'password';
-  el.type = show ? 'text' : 'password';
-  if (btn) btn.innerHTML = show ? '<i class="bi bi-eye-slash"></i>' : '<i class="bi bi-eye"></i>';
-}
-async function copyVal(elId, btn) {
-  const el = document.getElementById(elId);
-  if (!el || !el.value) return;
-  try {
-    await copyTextToClipboard(el.value);
-    if (btn) {
-      const span = btn.querySelector('span');
-      const orig = span ? span.textContent : '';
-      if (span) span.textContent = t('btn_copied', '복사됨!');
-      setTimeout(() => { if (span) span.textContent = orig; }, 1200);
-    }
-  } catch (e) {
-    console.error('Clipboard copy failed:', e);
-  }
-}
-async function saveSiteInfoCreds() {
-  const id = parseInt(document.getElementById('si-id').value, 10);
-  const ftp_user = document.getElementById('si-ftp-user').value.trim();
-  const ftp_pass = document.getElementById('si-ftp-pass').value.trim();
-  const db_name = document.getElementById('si-db-name').value.trim();
-  const db_user = document.getElementById('si-db-user').value.trim();
-  const db_pass = document.getElementById('si-db-pass').value.trim();
-  const msgEl = document.getElementById('si-msg');
-  msgEl.style.color = 'var(--muted)';
-  msgEl.textContent = '...';
-  const r = await api(`/api/sites/${id}/credentials`, {
-    method: 'POST',
-    body: JSON.stringify({
-      ftp_user, ftp_pass, db_name, db_user, db_pass,
-      create_ftp: !!(ftp_user || ftp_pass),
-      create_db: !!(db_name || db_user || db_pass)
-    })
-  });
-  if (r.success) {
-    await loadSites();
-    if (r.site) openSiteInfoModal(r.site.id);
-    msgEl.style.color = '#6ee7b7';
-    msgEl.textContent = t('msg_creds_saved', '✅ 계정 정보 및 비밀번호가 서버에 반영되었습니다!');
-  } else {
-    msgEl.style.color = '#fca5a5';
-    msgEl.textContent = r.error || 'Update failed';
-  }
 }
 async function createSite() {
   const domain = document.getElementById('site-domain').value;
@@ -1798,235 +547,8 @@ async function createSubdomain() {
   });
   loadSites();
 }
-async function issueSsl(id, btn) {
-  const origText = btn ? btn.textContent : '';
-  if (btn) {
-    btn.disabled = true;
-    btn.textContent = t('msg_issuing_ssl', '발급 중...');
-  }
-  try {
-    const r = await api(`/api/sites/${id}/ssl`, { method: 'POST' });
-    if (r.success) {
-      alert(t('msg_ssl_success', '✅ SSL(HTTPS) 인증서가 발급되었습니다!'));
-      await loadSites();
-    } else {
-      alert(t('msg_ssl_fail', '❌ SSL 발급 실패: ') + (r.error || 'Unknown error'));
-      if (btn) { btn.disabled = false; btn.textContent = origText; }
-    }
-  } catch (e) {
-    alert(t('msg_ssl_fail', '❌ SSL 발급 실패: ') + (e.message || e));
-    if (btn) { btn.disabled = false; btn.textContent = origText; }
-  }
-}
-async function delSite(id) { openSiteDeleteModal(id); }
-function openSiteDeleteModal(id) {
-  const s = (window.SITES_CACHE || []).find(x => x.id === id);
-  if (!s) return;
-  document.getElementById('sd-id').value = s.id;
-  document.getElementById('sd-domain').textContent = s.domain;
-  document.getElementById('sd-chk-ftp').checked = false;
-  document.getElementById('sd-chk-db').checked = false;
-  document.getElementById('sd-chk-files').checked = false;
-  document.getElementById('sd-chk-ftp').disabled = !s.ftp_user;
-  document.getElementById('sd-chk-db').disabled = !(s.db_name || s.db_user);
-  const a = Math.floor(Math.random() * 9) + 1;
-  const b = Math.floor(Math.random() * 9) + 1;
-  window.SITE_DEL_ANS = a + b;
-  document.getElementById('sd-q').textContent = `${a} + ${b} = ?`;
-  document.getElementById('sd-ans').value = '';
-  document.getElementById('sd-err').textContent = '';
-  toggleSiteDelQuiz();
-  document.getElementById('site-delete-modal').classList.remove('hidden');
-}
-function closeSiteDeleteModal() {
-  document.getElementById('site-delete-modal').classList.add('hidden');
-}
-function toggleSiteDelQuiz() {
-  const needQuiz = document.getElementById('sd-chk-db').checked || document.getElementById('sd-chk-files').checked;
-  document.getElementById('sd-quiz-box').classList.toggle('hidden', !needQuiz);
-}
-async function confirmSiteDelete() {
-  const id = parseInt(document.getElementById('sd-id').value, 10);
-  const del_ftp = document.getElementById('sd-chk-ftp').checked;
-  const del_db = document.getElementById('sd-chk-db').checked;
-  const del_files = document.getElementById('sd-chk-files').checked;
-  const errEl = document.getElementById('sd-err');
-  if (del_db || del_files) {
-    if (parseInt(document.getElementById('sd-ans').value.trim(), 10) !== window.SITE_DEL_ANS) {
-      errEl.textContent = t('msg_quiz_wrong', '❌ 계산 정답이 올바르지 않습니다.');
-      return;
-    }
-  }
-  const qs = `?del_ftp=${del_ftp}&del_db=${del_db}&del_files=${del_files}`;
-  const r = await api(`/api/sites/${id}${qs}`, { method: 'DELETE' });
-  if (r.success) {
-    closeSiteDeleteModal();
-    await loadSites();
-  } else {
-    errEl.textContent = r.error || 'Delete failed';
-  }
-}
-
-function fmtBytes(bytes) {
-  if (!bytes || bytes <= 0) return '0 B';
-  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
-  const i = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1);
-  return (bytes / Math.pow(1024, i)).toFixed(i === 0 ? 0 : 2) + ' ' + units[i];
-}
-async function openSiteConfModal(id, tab) {
-  document.getElementById('sc-id').value = id;
-  document.getElementById('sc-msg').textContent = '';
-  switchConfTab(tab || 'domains');
-  document.getElementById('site-conf-modal').classList.remove('hidden');
-  const r = await api(`/api/sites/${id}/conf`);
-  if (!r.success) {
-    document.getElementById('sc-msg').textContent = r.error || 'Load failed';
-    return;
-  }
-  const s = r.site;
-  document.getElementById('sc-domain').textContent = s.domain;
-  document.getElementById('sc-meta').textContent = `${(r.webserver || 'nginx').toUpperCase()} · ${r.conf_path} · ${s.root_path}`;
-  document.getElementById('sc-aliases').value = (r.aliases || []).join('\n');
-  document.getElementById('sc-conf-editor').value = r.content || '';
-  document.getElementById('sc-php-sel').value = s.php_version || '8.3';
-  document.getElementById('sc-php-wrap').classList.toggle('hidden', s.site_type !== 'php');
-  document.getElementById('sc-ini-box').classList.toggle('hidden', s.site_type !== 'php');
-  if (s.site_type === 'php') {
-    loadPhpIni(s.php_version || '8.3');
-    api('/api/php/versions').then(pv => {
-      if (!pv || !pv.success) return;
-      const sel = document.getElementById('sc-php-sel');
-      const cur = s.php_version || '8.3';
-      sel.innerHTML = pv.versions.map(v => {
-        const tag = v.installed ? t('rt_installed', '설치됨') : t('rt_not_installed', '미설치');
-        return `<option value="${escAttr(v.version)}" ${v.version === cur ? 'selected' : ''}>PHP ${escHtml(v.version)} (${escHtml(tag)})</option>`;
-      }).join('');
-    });
-  }
-  document.getElementById('sc-ssl-status').textContent = s.ssl_enabled
-    ? `${t('sc_ssl_on', 'HTTPS 활성')} (${r.ssl_expiry || 'Let\'s Encrypt'})`
-    : t('sc_ssl_off', '미발급 (HTTP)');
-  document.getElementById('sc-web-size').textContent = fmtBytes(r.web_size_bytes);
-  document.getElementById('sc-db-size').textContent = s.db_name ? fmtBytes(r.db_size_bytes) : '-';
-  if (tab === 'logs') loadSiteLogs('error');
-}
-function closeSiteConfModal() {
-  document.getElementById('site-conf-modal').classList.add('hidden');
-}
-function switchConfTab(tab) {
-  document.querySelectorAll('.conf-tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
-  document.querySelectorAll('.conf-pane').forEach(p => p.classList.toggle('hidden', p.id !== 'sc-pane-' + tab));
-  if (tab === 'logs') loadSiteLogs('error');
-  if (tab === 'git') loadGitPane();
-}
-async function loadGitPane() {
-  const id = parseInt(document.getElementById('sc-id').value, 10);
-  if (!id) return;
-  const r = await api(`/api/sites/${id}/git`);
-  const none = document.getElementById('sc-git-none');
-  const box = document.getElementById('sc-git-box');
-  if (!r || !r.success || !r.has_git) { none.classList.remove('hidden'); box.classList.add('hidden'); return; }
-  none.classList.add('hidden'); box.classList.remove('hidden');
-  document.getElementById('sc-git-commit').textContent = r.git.commit || '-';
-  document.getElementById('sc-git-branch').textContent = r.git.branch || '-';
-  document.getElementById('sc-git-remote').textContent = r.git.remote || '-';
-  document.getElementById('sc-git-log').textContent = r.git.log || '';
-  const listEl = document.getElementById('sc-git-commits');
-  const commits = r.git.commits || [];
-  listEl.innerHTML = commits.length ? commits.map(c => `
-    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 4px;border-bottom:1px solid rgba(255,255,255,.06);font-size:12px">
-      <div style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">
-        <code>${escHtml(c.short)}</code> <span style="color:var(--muted)">${escHtml(c.date)}</span> ${escHtml(c.msg)}
-      </div>
-      ${c.current
-        ? `<span class="badge badge-ok">HEAD</span>`
-        : `<button class="btn btn-sm" onclick="runGitRollback('${escAttr(c.hash)}','${escAttr(c.short)}')">${escHtml(t('sc_git_rb_btn', '↩️ 롤백'))}</button>`}
-    </div>
-  `).join('') : `<pre class="console">${escHtml(r.git.log || '')}</pre>`;
-}
-async function runGitRollback(hash, shortHash) {
-  if (!confirm(t('sc_git_rb_confirm', '정말 선택한 커밋으로 롤백할까요?') + ' (' + shortHash + ')')) return;
-  const id = parseInt(document.getElementById('sc-id').value, 10);
-  const msg = document.getElementById('sc-msg');
-  msg.style.color = 'var(--muted)';
-  msg.textContent = t('sc_git_rb_running', '⏳ 이전 커밋으로 롤백 중...');
-  const r = await api(`/api/sites/${id}/git/rollback`, { method: 'POST', body: JSON.stringify({ hash }) });
-  if (!r || !r.success) { msg.style.color = '#fca5a5'; msg.textContent = (r && r.error) || 'Failed'; return; }
-  msg.style.color = '#6ee7b7';
-  msg.textContent = t('sc_git_rb_done', '✅ 롤백 완료') + ' (' + shortHash + ')';
-  await loadGitPane();
-  if (typeof refreshSiteHealth === 'function') refreshSiteHealth(0);
-}
-async function runGitUpdate() {
-  const id = parseInt(document.getElementById('sc-id').value, 10);
-  const msg = document.getElementById('sc-msg');
-  const btn = document.getElementById('sc-git-btn');
-  btn.disabled = true;
-  msg.style.color = 'var(--muted)';
-  msg.textContent = t('sc_git_running', '⏳ 최신 소스를 받아오는 중...');
-  try {
-    const r = await api(`/api/sites/${id}/git/update`, { method: 'POST', body: '{}' });
-    if (!r.success) { msg.style.color = '#fca5a5'; msg.textContent = r.error || 'Failed'; return; }
-    msg.style.color = '#6ee7b7';
-    msg.textContent = r.update.changed
-      ? t('sc_git_done', '✅ 업데이트 완료') + ` (${String(r.update.old).slice(0, 7)} → ${String(r.update.new).slice(0, 7)})`
-      : t('sc_git_latest', '✅ 이미 최신 버전입니다.');
-    await loadGitPane();
-    if (typeof refreshSiteHealth === 'function') refreshSiteHealth(0);
-  } finally {
-    btn.disabled = false;
-  }
-}
-async function saveSiteDomains() {
-  const id = parseInt(document.getElementById('sc-id').value, 10);
-  const aliases = document.getElementById('sc-aliases').value;
-  const msg = document.getElementById('sc-msg');
-  const r = await api(`/api/sites/${id}/domains`, { method: 'POST', body: JSON.stringify({ aliases }) });
-  msg.style.color = r.success ? '#6ee7b7' : '#fca5a5';
-  msg.textContent = r.success ? t('sc_domains_ok', '✅ 추가 도메인이 반영되었습니다.') : (r.error || 'Failed');
-}
-async function saveSiteConf() {
-  const id = parseInt(document.getElementById('sc-id').value, 10);
-  const content = document.getElementById('sc-conf-editor').value;
-  const msg = document.getElementById('sc-msg');
-  msg.style.color = 'var(--muted)';
-  msg.textContent = t('sc_conf_running', '문법 검증 및 반영 중...');
-  const r = await api(`/api/sites/${id}/conf`, { method: 'POST', body: JSON.stringify({ content }) });
-  msg.style.color = r.success ? '#6ee7b7' : '#fca5a5';
-  msg.textContent = r.success ? t('sc_conf_ok', '✅ 문법 검증 통과 & 웹서버 재적용 완료!') : (r.error || 'Failed');
-}
-async function saveSitePhpSwitch() {
-  const id = parseInt(document.getElementById('sc-id').value, 10);
-  const php_version = document.getElementById('sc-php-sel').value;
-  const msg = document.getElementById('sc-msg');
-  const r = await api(`/api/sites/${id}/php`, { method: 'POST', body: JSON.stringify({ php_version }) });
-  msg.style.color = r.success ? '#6ee7b7' : '#fca5a5';
-  msg.textContent = r.success ? t('sc_php_ok', '✅ PHP {v} 으로 전환되었습니다.').replace('{v}', php_version) : (r.error || 'Failed');
-  if (r.success) loadSites();
-}
-async function issueSslFromConf() {
-  const id = parseInt(document.getElementById('sc-id').value, 10);
-  const msg = document.getElementById('sc-msg');
-  msg.style.color = 'var(--muted)';
-  msg.textContent = t('sc_ssl_running', 'SSL 인증서 발급 중...');
-  const r = await api(`/api/sites/${id}/ssl`, { method: 'POST' });
-  msg.style.color = r.success ? '#6ee7b7' : '#fca5a5';
-  msg.textContent = r.success ? t('sc_ssl_done', '✅ SSL 발급 완료!') : (r.error || 'Failed');
-  if (r.success) { openSiteConfModal(id, 'ssl'); loadSites(); }
-}
-async function loadSiteLogs(kind) {
-  const id = parseInt(document.getElementById('sc-id').value, 10);
-  window.CUR_LOG_KIND = kind || window.CUR_LOG_KIND || 'error';
-  const r = await api(`/api/sites/${id}/logs?kind=${window.CUR_LOG_KIND}&lines=150`);
-  const out = document.getElementById('sc-log-out');
-  out.textContent = r.success ? (r.content || t('sc_log_empty', '(로그가 비어 있습니다: {path})').replace('{path}', r.log_path)) : (r.error || 'Failed');
-}
-async function clearSiteLogs() {
-  const id = parseInt(document.getElementById('sc-id').value, 10);
-  const kind = window.CUR_LOG_KIND || 'error';
-  await api(`/api/sites/${id}/logs/clear`, { method: 'POST', body: JSON.stringify({ kind }) });
-  loadSiteLogs(kind);
-}
+async function issueSsl(id) { await api(`/api/sites/${id}/ssl`, { method: 'POST' }); loadSites(); }
+async function delSite(id) { await api(`/api/sites/${id}`, { method: 'DELETE' }); loadSites(); }
 async function loadApps() {
   const r = await api('/api/apps');
   if (!r.success) return;
@@ -2052,168 +574,10 @@ async function createApp() {
 }
 async function appAct(id, action) { await api(`/api/apps/${id}/action`, { method: 'POST', body: JSON.stringify({ action }) }); loadApps(); }
 async function delApp(id) { await api(`/api/apps/${id}`, { method: 'DELETE' }); loadApps(); }
-function switchDbMode(mode) {
-  document.getElementById('db-pane-mariadb').classList.toggle('hidden', mode !== 'mariadb');
-  document.getElementById('db-pane-sqlite').classList.toggle('hidden', mode !== 'sqlite');
-  document.getElementById('db-pane-pg').classList.toggle('hidden', mode !== 'pg');
-  document.getElementById('db-mode-maria').classList.toggle('btn-primary', mode === 'mariadb');
-  document.getElementById('db-mode-sqlite').classList.toggle('btn-primary', mode === 'sqlite');
-  document.getElementById('db-mode-pg').classList.toggle('btn-primary', mode === 'pg');
-  if (mode === 'pg') loadPgDatabases();
-  if (mode === 'mariadb') loadMariaUsers();
-}
-function fillSelect(id, items) {
-  const el = document.getElementById(id);
-  if (!el) return;
-  el.innerHTML = items.length ? items.map(v => `<option value="${escAttr(v)}">${escAttr(v)}</option>`).join('') : `<option value="">-</option>`;
-}
-function exportCsv(kind) {
-  let url = '';
-  if (kind === 'mariadb') {
-    const db = document.getElementById('maria-db-select').value, tb = document.getElementById('maria-table-select').value;
-    if (!db || !tb) return;
-    url = `/api/db/mariadb/csv?db=${encodeURIComponent(db)}&table=${encodeURIComponent(tb)}`;
-  } else if (kind === 'pg') {
-    const db = document.getElementById('pg-db-select').value, tb = document.getElementById('pg-table-select').value;
-    if (!db || !tb) return;
-    url = `/api/db/pg/csv?db=${encodeURIComponent(db)}&table=${encodeURIComponent(tb)}`;
-  } else {
-    const p = document.getElementById('db-path').value, tb = document.getElementById('sqlite-table-select').value;
-    if (!p || !tb) return;
-    url = `/api/db/sqlite/csv?path=${encodeURIComponent(p)}&table=${encodeURIComponent(tb)}`;
-  }
-  window.location.href = url;
-}
-async function loadMariaUsers() {
-  const r = await api('/api/db/mariadb/users');
-  const tb = document.getElementById('maria-users-tbody');
-  if (!tb) return;
-  const users = (r && r.success) ? (r.users || []) : [];
-  tb.innerHTML = users.map(u => `<tr><td>${escAttr(u.user)}</td><td>${escAttr(u.host)}</td><td>${escAttr((u.databases || []).join(', '))}</td></tr>`).join('') || `<tr><td colspan="3" style="color:var(--muted)">-</td></tr>`;
-  const sel = document.getElementById('mdb-pw-user');
-  sel.innerHTML = users.map(u => `<option value="${escAttr(u.user)}|${escAttr(u.host)}">${escAttr(u.user)}@${escAttr(u.host)}</option>`).join('');
-}
-async function dbCreate(kind) {
-  const p = kind === 'pg' ? 'pg' : 'mdb';
-  const body = { db_name: document.getElementById(p + '-new-db').value.trim(), db_user: document.getElementById(p + '-new-user').value.trim(), db_pass: document.getElementById(p + '-new-pass').value.trim() };
-  const r = await api(kind === 'pg' ? '/api/db/pg/create' : '/api/db/mariadb/create', { method: 'POST', body: JSON.stringify(body) });
-  opsMsg(p === 'pg' ? 'pg-acc-msg' : 'mdb-acc-msg', r.success, r.success ? t('dbacc_created', '✅ DB와 계정이 만들어졌습니다.') : (r.error || 'Failed'));
-  if (r.success) { if (kind === 'pg') loadPgDatabases(); else { loadMariaDatabases(); loadMariaUsers(); } }
-}
-async function dbChangePw(kind) {
-  let body;
-  if (kind === 'pg') body = { user: document.getElementById('pg-pw-user').value.trim(), password: document.getElementById('pg-pw-new').value.trim() };
-  else {
-    const [user, host] = (document.getElementById('mdb-pw-user').value || '|').split('|');
-    body = { user, host, password: document.getElementById('mdb-pw-new').value.trim() };
-  }
-  const r = await api(kind === 'pg' ? '/api/db/pg/password' : '/api/db/mariadb/password', { method: 'POST', body: JSON.stringify(body) });
-  opsMsg(kind === 'pg' ? 'pg-acc-msg' : 'mdb-acc-msg', r.success, r.success ? t('dbacc_pw_ok', '✅ 비밀번호가 변경되었습니다. (사이트 설정 파일의 DB 비밀번호도 함께 바꿔 주세요)') : (r.error || 'Failed'));
-}
-async function loadPgDatabases() {
-  const r = await api('/api/db/pg/databases');
-  const installed = r && r.success && r.installed;
-  document.getElementById('pg-not-installed').classList.toggle('hidden', !!installed);
-  document.getElementById('pg-main').classList.toggle('hidden', !installed);
-  if (!installed) return;
-  fillSelect('pg-db-select', r.databases || []);
-  loadPgTables();
-}
-async function loadPgTables() {
-  const db = document.getElementById('pg-db-select').value;
-  if (!db) { fillSelect('pg-table-select', []); return; }
-  const r = await api('/api/db/pg/tables?db=' + encodeURIComponent(db));
-  fillSelect('pg-table-select', r.success ? (r.tables || []) : []);
-}
-async function runPgQuery() {
-  const db = document.getElementById('pg-db-select').value;
-  const sql = document.getElementById('pg-sql').value;
-  const r = await api('/api/db/pg/query', { method: 'POST', body: JSON.stringify({ db, sql }) });
-  document.getElementById('pg-result').textContent = r.output || r.error || '';
-}
-function downloadPgBackup() {
-  const db = document.getElementById('pg-db-select').value;
-  if (db) window.location.href = '/api/db/pg/backup?db=' + encodeURIComponent(db);
-}
-function fmtSize(n) {
-  n = Number(n || 0);
-  if (n >= 1073741824) return (n / 1073741824).toFixed(2) + ' GB';
-  if (n >= 1048576) return (n / 1048576).toFixed(1) + ' MB';
-  if (n >= 1024) return (n / 1024).toFixed(1) + ' KB';
-  return n + ' B';
-}
-let _bkTimer = null;
-async function loadBackupPanel() {
-  const hs = document.getElementById('bk-hour');
-  if (hs && !hs.options.length) hs.innerHTML = Array.from({ length: 24 }, (_, h) => `<option value="${h}">${String(h).padStart(2, '0')}:00</option>`).join('');
-  const st = await api('/api/backup/settings');
-  if (st && st.success) {
-    document.getElementById('bk-enabled').checked = !!st.enabled;
-    hs.value = String(st.hour);
-    document.getElementById('bk-keep').value = st.keep;
-  }
-  const r = await api('/api/backup/list');
-  const box = document.getElementById('bk-list');
-  if (!r || !r.success) return;
-  const rows = (r.backups || []).map(b => `<div style="padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:var(--bg);margin-bottom:8px">
-      <div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><strong style="font-size:13px">📦 ${escAttr(b.name)}</strong>
-      <span style="font-size:12px;color:var(--muted)">${fmtSize(b.total)} <button class="btn btn-sm btn-danger" style="margin-left:6px" onclick="deleteBackup('${escAttr(b.name)}')">${t('btn_delete', '삭제')}</button></span></div>
-      <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px">${(b.files || []).map(f => `<a class="btn btn-sm" href="/api/backup/download?name=${encodeURIComponent(b.name)}&file=${encodeURIComponent(f.file)}">⬇️ ${escAttr(f.file)} (${fmtSize(f.size)})</a>`).join('')}</div>
-    </div>`);
-  box.innerHTML = (r.running ? `<div style="font-size:13px;color:#fcd34d;margin-bottom:8px">${t('bk_running', '⏳ 백업 진행 중...')}</div>` : '') + (rows.join('') || `<div style="font-size:13px;color:var(--muted)">${t('bk_empty', '아직 백업이 없습니다.')}</div>`);
-  clearTimeout(_bkTimer);
-  if (r.running) _bkTimer = setTimeout(loadBackupPanel, 4000);
-}
-async function saveBackupSettings() {
-  const body = { enabled: document.getElementById('bk-enabled').checked, hour: parseInt(document.getElementById('bk-hour').value, 10), keep: parseInt(document.getElementById('bk-keep').value || '7', 10) };
-  const r = await api('/api/backup/settings', { method: 'POST', body: JSON.stringify(body) });
-  opsMsg('bk-msg', r.success, r.success ? t('bk_saved', '✅ 백업 설정이 저장되었습니다.') : (r.error || 'Failed'));
-}
-async function runBackupNow() {
-  const r = await api('/api/backup/run', { method: 'POST', body: '{}' });
-  opsMsg('bk-msg', r.success, r.success ? t('bk_started', '⏳ 백업을 시작했습니다. 완료되면 아래 목록에 나타납니다.') : (r.error || 'Failed'));
-  setTimeout(loadBackupPanel, 1500);
-}
-async function deleteBackup(name) {
-  if (!confirm(t('bk_delete_confirm', '이 백업을 삭제할까요?') + '\n' + name)) return;
-  const r = await api('/api/backup/delete', { method: 'POST', body: JSON.stringify({ name }) });
-  opsMsg('bk-msg', r.success, r.success ? t('bk_deleted', '✅ 삭제되었습니다.') : (r.error || 'Failed'));
-  loadBackupPanel();
-}
-async function loadMariaDatabases() {
-  const r = await api('/api/db/mariadb/databases');
-  const sel = document.getElementById('maria-db-select');
-  if (!sel) return;
-  if (!r.success || !(r.databases || []).length) {
-    sel.innerHTML = '<option value="">' + t('db_none', '(생성된 MariaDB 없음)') + '</option>';
-    return;
-  }
-  sel.innerHTML = r.databases.map(d => `<option value="${escAttr(d)}">${escAttr(d)}</option>`).join('');
-  loadMariaTables();
-}
-async function loadMariaTables() {
-  const db = document.getElementById('maria-db-select').value;
-  if (!db) return;
-  const r = await api('/api/db/mariadb/tables?db=' + encodeURIComponent(db));
-  document.getElementById('maria-tables').textContent = r.success ? ('Tables: ' + (r.tables || []).join(', ')) : '';
-  fillSelect('maria-table-select', r.success ? (r.tables || []) : []);
-}
-async function runMariaQuery() {
-  const db = document.getElementById('maria-db-select').value;
-  const sql = document.getElementById('maria-sql').value;
-  const r = await api('/api/db/mariadb/query', { method: 'POST', body: JSON.stringify({ db, sql }) });
-  document.getElementById('maria-result').textContent = r.output || r.error || '';
-}
-function downloadMariaBackup() {
-  const db = document.getElementById('maria-db-select').value;
-  if (!db) return;
-  window.location.href = '/api/db/mariadb/backup?db=' + encodeURIComponent(db);
-}
 async function loadSqliteTables() {
   const p = document.getElementById('db-path').value;
   const r = await api('/api/db/sqlite/tables?path=' + encodeURIComponent(p));
   document.getElementById('db-tables').textContent = r.success ? 'Tables: ' + r.tables.join(', ') : r.error;
-  fillSelect('sqlite-table-select', r.success ? (r.tables || []) : []);
 }
 async function runSqliteQuery() {
   const db_path = document.getElementById('db-path').value;
@@ -2231,544 +595,6 @@ async function cleanStorage() {
   const r = await api('/api/storage/clean', { method: 'POST', body: JSON.stringify({ days, preview: false, compress: true }) });
   document.getElementById('storage-out').textContent = JSON.stringify(r, null, 2);
 }
-window.CUR_BROWSE_DIR = '/www/wwwroot';
-function uploadFiles(files) {
-  if (!files || !files.length) return;
-  const dir = window.CUR_BROWSE_DIR || '/www/wwwroot';
-  const fd = new FormData();
-  [...files].forEach(f => fd.append('file', f, f.name));
-  const xhr = new XMLHttpRequest();
-  xhr.open('POST', '/api/files/upload?dir=' + encodeURIComponent(dir));
-  xhr.withCredentials = true;
-  xhr.upload.onprogress = e => { if (e.lengthComputable) opsMsg('upload-msg', true, t('upload_progress', '⏳ 업로드 중...') + ' ' + Math.round(e.loaded / e.total * 100) + '%'); };
-  xhr.onload = () => {
-    let r = {};
-    try { r = JSON.parse(xhr.responseText); } catch (e) { r = { error: xhr.responseText || ('HTTP ' + xhr.status) }; }
-    opsMsg('upload-msg', !!r.success, r.success ? t('upload_done', '✅ 업로드 완료') + ': ' + (r.files || []).map(f => f.name).join(', ') : (r.error || 'Failed'));
-    document.getElementById('upload-input').value = '';
-    browseDir(dir);
-  };
-  xhr.onerror = () => opsMsg('upload-msg', false, 'Upload failed');
-  xhr.send(fd);
-}
-async function extractArchive(path) {
-  if (!confirm(t('extract_confirm', '같은 폴더에 압축을 풀까요? (같은 이름의 파일은 덮어씁니다)') + '\n' + path)) return;
-  opsMsg('upload-msg', true, t('extract_running', '⏳ 압축을 푸는 중...'));
-  const r = await api('/api/files/extract', { method: 'POST', body: JSON.stringify({ path }) });
-  opsMsg('upload-msg', r.success, r.success ? t('extract_done', '✅ 압축을 풀었습니다.') : (r.error || 'Failed'));
-  if (r.success) browseDir(r.dir);
-}
-let _term = null, _termWs = null, _termFit = null;
-function loadScriptOnce(src) {
-  return new Promise((res, rej) => {
-    if (document.querySelector(`script[src="${src}"]`)) return res();
-    const s = document.createElement('script');
-    s.src = src; s.onload = res; s.onerror = rej;
-    document.head.appendChild(s);
-  });
-}
-async function ensureXterm() {
-  if (window.Terminal && window.FitAddon) return;
-  if (!document.querySelector('link[data-xterm]')) {
-    const l = document.createElement('link');
-    l.rel = 'stylesheet'; l.href = 'https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/css/xterm.css'; l.dataset.xterm = '1';
-    document.head.appendChild(l);
-  }
-  await loadScriptOnce('https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/lib/xterm.js');
-  await loadScriptOnce('https://cdn.jsdelivr.net/npm/@xterm/addon-fit@0.10.0/lib/addon-fit.js');
-}
-function termStatus(txt, ok) {
-  const el = document.getElementById('term-status');
-  el.textContent = txt;
-  el.style.color = ok ? '#4ade80' : 'var(--muted)';
-}
-function termFit() {
-  if (!_termFit || !_term) return;
-  try { _termFit.fit(); } catch (e) {}
-  if (_termWs && _termWs.readyState === 1) _termWs.send(JSON.stringify({ t: 'r', c: _term.cols, r: _term.rows }));
-}
-async function termConnect() {
-  if (_termWs) return;
-  try { await ensureXterm(); } catch (e) { termStatus(t('term_cdn_fail', '터미널 화면 라이브러리를 불러오지 못했습니다. (인터넷 연결 확인) 아래 단발 명령 실행기를 이용하세요.'), false); return; }
-  if (!_term) {
-    _term = new window.Terminal({ cursorBlink: true, fontSize: 13, fontFamily: 'Menlo, Consolas, monospace', theme: { background: '#0b1220' } });
-    _termFit = new window.FitAddon.FitAddon();
-    _term.loadAddon(_termFit);
-    _term.open(document.getElementById('xterm-box'));
-    _term.onData(d => { if (_termWs && _termWs.readyState === 1) _termWs.send(JSON.stringify({ t: 'i', d })); });
-    window.addEventListener('resize', termFit);
-  }
-  termFit();
-  termStatus(t('term_connecting', '연결 중...'), false);
-  const ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/api/terminal/ws');
-  ws.binaryType = 'arraybuffer';
-  ws.onopen = () => { termStatus(t('term_connected', '🟢 연결됨'), true); termFit(); _term.focus(); };
-  ws.onmessage = e => { _term.write(typeof e.data === 'string' ? e.data : new Uint8Array(e.data)); };
-  ws.onclose = () => { _termWs = null; termStatus(t('term_closed', '⚫ 연결 끊김'), false); };
-  _termWs = ws;
-}
-function termDisconnect() { if (_termWs) _termWs.close(); }
-async function loadLogPolicy() {
-  const r = await api('/api/storage/policy');
-  if (!r || !r.success) return;
-  document.getElementById('lp-enabled').checked = !!r.enabled;
-  document.getElementById('lp-days').value = String(r.days);
-}
-async function saveLogPolicy(runNow) {
-  const body = { enabled: document.getElementById('lp-enabled').checked, days: parseInt(document.getElementById('lp-days').value, 10), run_now: !!runNow };
-  opsMsg('lp-msg', true, t('fw_working', '⏳ 적용 중...'));
-  const r = await api('/api/storage/policy', { method: 'POST', body: JSON.stringify(body) });
-  opsMsg('lp-msg', r.success, r.success ? (t('lp_saved', '✅ 로그 보관 정책이 저장되었습니다.') + (r.result ? ' (' + r.result + ')' : '')) : (r.error || 'Failed'));
-}
-async function diskTop(path) {
-  const el = document.getElementById('dt-path');
-  if (path) el.value = path;
-  const p = el.value.trim() || '/';
-  opsMsg('dt-msg', true, t('dt_running', '⏳ 분석 중... (큰 디스크는 시간이 걸려요)'));
-  document.getElementById('dt-list').innerHTML = '';
-  const r = await api('/api/storage/top?path=' + encodeURIComponent(p));
-  if (!r || !r.success) { opsMsg('dt-msg', false, (r && r.error) || 'Failed'); return; }
-  opsMsg('dt-msg', true, `${escAttr(r.path)} · ${t('dt_total', '합계')} ${fmtSize(r.total)}`);
-  const max = Math.max(1, ...(r.items || []).map(i => i.size));
-  document.getElementById('dt-list').innerHTML = (r.items || []).map(i => `<div style="display:grid;grid-template-columns:minmax(0,1fr) 90px;gap:8px;align-items:center;padding:5px 0;border-bottom:1px solid var(--border)">
-      <div style="min-width:0"><a href="#" onclick="diskTop('${escAttr(i.path)}');return false" style="color:#93c5fd;text-decoration:none;font-size:13px;word-break:break-all">📁 ${escAttr(i.path)}</a>
-      <div style="height:6px;background:var(--bg);border-radius:4px;margin-top:4px"><div style="height:6px;border-radius:4px;background:#38bdf8;width:${Math.round(i.size / max * 100)}%"></div></div></div>
-      <div style="text-align:right;font-size:12px;color:var(--muted)">${fmtSize(i.size)}</div></div>`).join('') || `<div style="font-size:13px;color:var(--muted)">${t('dir_empty', '(비어 있음)')}</div>`;
-}
-function diskTopUp() {
-  const el = document.getElementById('dt-path');
-  const parts = (el.value || '/').split('/').filter(Boolean);
-  parts.pop();
-  diskTop('/' + parts.join('/'));
-}
-function openDiskTop() {
-  const btn = [...document.querySelectorAll('.nav-btn')].find(b => (b.getAttribute('onclick') || '').includes("'storage'"));
-  showTab('storage', btn);
-  diskTop('/');
-  setTimeout(() => document.getElementById('disk-top-card').scrollIntoView({ behavior: 'smooth' }), 100);
-}
-
-async function diagnoseSiteError() {
-  const id = parseInt(document.getElementById('sc-id').value, 10);
-  const box = document.getElementById('sc-ai-box');
-  if (!id || !box) return;
-  box.classList.remove('hidden');
-  box.innerHTML = escHtml(t('sc_ai_running', '🤖 로그를 분석하고 있습니다...'));
-  const r = await api(`/api/sites/${id}/diagnose`, { method: 'POST', body: '{}' });
-  if (!r || !r.success) { box.textContent = (r && r.error) || 'Failed'; return; }
-  const d = r.diagnosis || {};
-  const findings = (d.findings || []).map(f => `
-    <div style="margin-bottom:6px">
-      <strong>• ${escHtml(f.title)}</strong><br/>
-      <span style="color:var(--muted)">${escHtml(f.cause)}</span><br/>
-      <span style="color:#7dd3fc">→ ${escHtml(f.fix)}</span>
-    </div>
-  `).join('');
-  const aiBlock = d.ai_analysis ? `<div style="margin-top:8px;padding-top:8px;border-top:1px solid rgba(56,189,248,.25);white-space:pre-wrap"><strong>🤖 AI (${escHtml(d.mode)})</strong>
-${escHtml(d.ai_analysis)}</div>` : '';
-  const aiErr = d.ai_error ? `<div style="margin-top:6px;color:#fca5a5">AI API: ${escHtml(d.ai_error)}</div>` : '';
-  box.innerHTML = findings + aiBlock + aiErr;
-}
-
-async function loadAiSettings() {
-  const r = await api('/api/pro/ai/settings');
-  if (!r || !r.success) return;
-  document.getElementById('ai-provider').value = r.provider || 'builtin';
-  document.getElementById('ai-model').value = r.model || '';
-  document.getElementById('ai-key').value = '';
-  document.getElementById('ai-key').placeholder = r.has_key ? '•••••••• (saved)' : t('ph_ai_key', 'API Key (변경 시만 입력)');
-}
-
-async function saveAiSettings() {
-  const r = await api('/api/pro/ai/settings', {
-    method: 'POST',
-    body: JSON.stringify({
-      provider: document.getElementById('ai-provider').value,
-      model: document.getElementById('ai-model').value,
-      api_key: document.getElementById('ai-key').value,
-    }),
-  });
-  opsMsg('ai-set-msg', r && r.success, (r && r.success) ? t('msg_saved', '저장되었습니다.') : (r && r.error) || 'Failed');
-  if (r && r.success) loadAiSettings();
-}
-
-function toggleRbkFields() {
-  const p = document.getElementById('rbk-proto').value;
-  document.querySelectorAll('.rbk-s3-only').forEach(el => el.classList.toggle('hidden', p !== 's3'));
-}
-
-async function loadRemoteBackup() {
-  const r = await api('/api/pro/remote-backup');
-  if (!r || !r.success) return;
-  document.getElementById('rbk-enabled').checked = !!r.enabled;
-  document.getElementById('rbk-auto').checked = !!r.auto_upload;
-  document.getElementById('rbk-proto').value = r.protocol || 'webdav';
-  document.getElementById('rbk-endpoint').value = r.endpoint || '';
-  document.getElementById('rbk-bucket').value = r.bucket || '';
-  document.getElementById('rbk-region').value = r.region || 'us-east-1';
-  document.getElementById('rbk-user').value = r.username || '';
-  document.getElementById('rbk-pass').value = '';
-  document.getElementById('rbk-prefix').value = r.prefix || 'chost';
-  toggleRbkFields();
-}
-
-async function saveRemoteBackup() {
-  const r = await api('/api/pro/remote-backup', {
-    method: 'POST',
-    body: JSON.stringify({
-      enabled: document.getElementById('rbk-enabled').checked,
-      auto_upload: document.getElementById('rbk-auto').checked,
-      protocol: document.getElementById('rbk-proto').value,
-      endpoint: document.getElementById('rbk-endpoint').value,
-      bucket: document.getElementById('rbk-bucket').value,
-      region: document.getElementById('rbk-region').value,
-      username: document.getElementById('rbk-user').value,
-      password: document.getElementById('rbk-pass').value,
-      prefix: document.getElementById('rbk-prefix').value,
-    }),
-  });
-  opsMsg('rbk-msg', r && r.success, (r && r.success) ? t('msg_saved', '저장되었습니다.') : (r && r.error) || 'Failed');
-}
-
-async function testRemoteBackup() {
-  opsMsg('rbk-msg', true, '...');
-  const r = await api('/api/pro/remote-backup/test', { method: 'POST', body: '{}' });
-  opsMsg('rbk-msg', r && r.success, (r && r.success) ? (r.message || 'OK') : (r && r.error) || 'Failed');
-}
-
-async function syncRemoteBackup() {
-  opsMsg('rbk-msg', true, t('rbk_syncing', '⏳ 업로드 중...'));
-  const r = await api('/api/pro/remote-backup/sync', { method: 'POST', body: '{}' });
-  const rep = r && r.report ? ` (${(r.report.uploaded || []).length} files)` : '';
-  opsMsg('rbk-msg', r && r.success, (r && r.success) ? (t('rbk_sync_ok', '✅ 원격 업로드 완료') + rep) : (r && r.error) || 'Failed');
-}
-
-
-let _currentProTab = 'nodes';
-function switchProTab(tab) {
-  _currentProTab = tab;
-  document.querySelectorAll('#tab-pro .conf-tab-btn').forEach(b => b.classList.toggle('active', b.dataset.ptab === tab));
-  document.querySelectorAll('.pro-pane').forEach(p => p.classList.toggle('hidden', p.id !== 'pro-pane-' + tab));
-  if (tab === 'nodes') loadNodes();
-  if (tab === 'backup') loadRemoteBackup();
-  if (tab === 'ai') { loadAiSettings(); loadProDiagSiteOptions(); }
-  if (tab === 'git') loadProGitCenter();
-  if (tab === 'diet') loadProDietSiteOptions();
-}
-
-function loadProTab() {
-  switchProTab(_currentProTab || 'nodes');
-}
-
-async function loadProDiagSiteOptions() {
-  const r = await api('/api/sites');
-  const sel = document.getElementById('pro-diag-site-sel');
-  if (!r || !r.success || !sel) return;
-  const sites = r.sites || [];
-  if (!sites.length) {
-    sel.innerHTML = `<option value="">(${escHtml(t('no_sites', '등록된 사이트 없음'))})</option>`;
-    return;
-  }
-  const ph = `<option value="" disabled selected>${escHtml(t('pro_ai_select_ph', '-- 진단할 사이트 선택 --'))}</option>`;
-  sel.innerHTML = ph + sites.map(s => `<option value="${s.id}">${escHtml(s.domain)} (${s.site_type})</option>`).join('');
-}
-
-async function loadProDietSiteOptions() {
-  const r = await api('/api/sites');
-  const sel = document.getElementById('pro-diet-site-sel');
-  if (!r || !r.success || !sel) return;
-  const sites = r.sites || [];
-  if (!sites.length) {
-    sel.innerHTML = `<option value="">(${escHtml(t('no_sites', '등록된 사이트 없음'))})</option>`;
-    return;
-  }
-  const ph = `<option value="" disabled selected>${escHtml(t('pro_diet_select_ph', '-- 다이어트할 사이트 선택 --'))}</option>`;
-  sel.innerHTML = ph + sites.map(s => `<option value="${s.id}">${escHtml(s.domain)} (${s.site_type})</option>`).join('');
-}
-
-async function runProDietAnalyze() {
-  const sel = document.getElementById('pro-diet-site-sel');
-  const out = document.getElementById('pro-diet-results');
-  const id = parseInt(sel && sel.value, 10);
-  if (!id || !out) return;
-  out.classList.remove('hidden');
-  out.innerHTML = `<div style="color:var(--muted);font-size:13px">${escHtml(t('pro_diet_scanning', '🔍 사이트 파일 및 폴더 용량을 정밀 진단하고 있습니다...'))}</div>`;
-  const r = await api(`/api/sites/${id}/diet/analyze`, { method: 'POST', body: '{}' });
-  if (!r || !r.success) { out.textContent = (r && r.error) || 'Failed'; return; }
-  const a = r.analysis || {};
-  const items = a.items || [];
-  if (!items.length) {
-    out.innerHTML = `<div class="guide-sky" style="margin:0">${escHtml(t('pro_diet_clean_already', '✨ 불필요한 빌드 캐시나 중복 아카이브가 없습니다. 이미 최적화된 상태입니다!'))} (${escHtml(t('pro_diet_total', '현재 총 용량'))}: <strong>${escHtml(a.total_human || '0 B')}</strong>)</div>`;
-    return;
-  }
-  const rows = items.map((it, idx) => {
-    const badge = it.safety === 'safe'
-      ? `<span class="badge badge-ok" style="font-size:11px">${escHtml(t('pro_diet_safe', '안전'))}</span>`
-      : `<span class="badge" style="font-size:11px;background:rgba(251,191,36,.18);color:#fde68a;border:1px solid rgba(251,191,36,.35)">${escHtml(t('pro_diet_optional', '선택'))}</span>`;
-    return `
-      <label style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border:1px solid var(--border);border-radius:8px;background:rgba(255,255,255,.02);cursor:pointer">
-        <div style="display:flex;align-items:center;gap:10px;min-width:0">
-          <input type="checkbox" class="diet-item-chk" value="${escAttr(it.rel_path)}" ${it.checked ? 'checked' : ''} style="width:16px;height:16px;flex:0 0 auto" />
-          <div style="min-width:0">
-            <div style="font-size:13px;font-weight:600;display:flex;align-items:center;gap:6px;flex-wrap:wrap">${escHtml(it.label)} ${badge}</div>
-            <div style="font-size:11px;color:var(--muted);margin-top:2px"><code>${escHtml(it.rel_path)}</code></div>
-          </div>
-        </div>
-        <div style="font-weight:700;color:#7dd3fc;white-space:nowrap;font-size:13px">${escHtml(it.human)}</div>
-      </label>
-    `;
-  }).join('');
-  out.innerHTML = `
-    <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;padding:12px 14px;border-radius:8px;background:rgba(14,165,233,.08);border:1px solid rgba(56,189,248,.25);margin-bottom:12px">
-      <div style="font-size:13px">
-        ${escHtml(t('pro_diet_total', '현재 총 용량'))}: <strong>${escHtml(a.total_human)}</strong>
-        <span style="margin:0 8px;color:var(--muted)">|</span>
-        ${escHtml(t('pro_diet_cleanable', '권장 절감 가능'))}: <strong style="color:#6ee7b7">${escHtml(a.cleanable_human)}</strong>
-      </div>
-      <button class="btn btn-primary btn-sm" onclick="runProDietClean(${id})" data-i18n="pro_btn_diet_run">🚀 1클릭 용량 다이어트 실행</button>
-    </div>
-    <div style="display:flex;flex-direction:column;gap:8px">${rows}</div>
-  `;
-}
-
-async function runProDietClean(siteId) {
-  const chks = Array.from(document.querySelectorAll('.diet-item-chk:checked'));
-  const items = chks.map(c => c.value);
-  if (!items.length) {
-    alert(t('pro_diet_none_selected', '삭제할 항목을 하나 이상 선택해 주세요.'));
-    return;
-  }
-  const out = document.getElementById('pro-diet-results');
-  if (!confirm(t('pro_diet_confirm', '선택한 불필요 파일·폴더를 안전하게 삭제하시겠습니까?'))) return;
-  const r = await api(`/api/sites/${siteId}/diet/clean`, { method: 'POST', body: JSON.stringify({ items }) });
-  if (!r || !r.success) {
-    alert((r && r.error) || 'Failed');
-    return;
-  }
-  const res = r.result || {};
-  out.innerHTML = `
-    <div class="guide-sky" style="margin:0;border-color:rgba(16,185,129,.4);background:rgba(16,185,129,.1);color:#a7f3d0">
-      🎉 <strong>${escHtml(t('pro_diet_done', '용량 다이어트 완료!'))}</strong><br/>
-      ${escHtml(t('pro_diet_freed', '확보된 디스크 용량'))}: <strong>${escHtml(res.freed_human)}</strong> (${res.cleaned_count}개 항목 정리) · ${escHtml(t('pro_diet_after', '정리 후 사이트 용량'))}: <strong>${escHtml(res.new_total_human)}</strong>
-    </div>
-  `;
-}
-
-async function runProSiteDiagnose() {
-  const sel = document.getElementById('pro-diag-site-sel');
-  const out = document.getElementById('pro-diag-out');
-  const id = parseInt(sel && sel.value, 10);
-  if (!id || !out) return;
-  out.classList.remove('hidden');
-  out.innerHTML = escHtml(t('sc_ai_running', '🤖 로그를 분석하고 있습니다...'));
-  const r = await api(`/api/sites/${id}/diagnose`, { method: 'POST', body: '{}' });
-  if (!r || !r.success) { out.textContent = (r && r.error) || 'Failed'; return; }
-  const d = r.diagnosis || {};
-  const findings = (d.findings || []).map(f => `
-    <div style="margin-bottom:6px">
-      <strong>• ${escHtml(f.title)}</strong><br/>
-      <span style="color:var(--muted)">${escHtml(f.cause)}</span><br/>
-      <span style="color:#7dd3fc">→ ${escHtml(f.fix)}</span>
-    </div>
-  `).join('');
-  const aiBlock = d.ai_analysis ? `<div style="margin-top:8px;padding-top:8px;border-top:1px solid rgba(56,189,248,.25);white-space:pre-wrap"><strong>🤖 AI (${escHtml(d.mode)})</strong>
-${escHtml(d.ai_analysis)}</div>` : '';
-  const aiErr = d.ai_error ? `<div style="margin-top:6px;color:#fca5a5">AI API: ${escHtml(d.ai_error)}</div>` : '';
-  out.innerHTML = findings + aiBlock + aiErr;
-}
-
-async function loadProGitCenter() {
-  const listEl = document.getElementById('pro-git-sites-list');
-  if (!listEl) return;
-  listEl.innerHTML = `<div style="color:var(--muted);font-size:13px">${escHtml(t('loading', 'Loading...'))}</div>`;
-  const r = await api('/api/sites');
-  if (!r || !r.success) return;
-  const sites = r.sites || [];
-  const gitSites = [];
-  for (const s of sites) {
-    const g = await api(`/api/sites/${s.id}/git`);
-    if (g && g.success && g.has_git) {
-      gitSites.push({ site: s, git: g.git });
-    }
-  }
-  if (!gitSites.length) {
-    listEl.innerHTML = `<div style="color:var(--muted);font-size:13px">${escHtml(t('pro_git_empty', 'Git 주소로 설치된 사이트가 없습니다.'))}</div>`;
-    return;
-  }
-  listEl.innerHTML = gitSites.map(item => {
-    const s = item.site;
-    const g = item.git;
-    const commits = g.commits || [];
-    const commitsHtml = commits.length ? commits.map(c => `
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 6px;border-bottom:1px solid rgba(255,255,255,.05);font-size:12px">
-        <div style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">
-          <code>${escHtml(c.short)}</code> <span style="color:var(--muted)">${escHtml(c.date)}</span> ${escHtml(c.msg)}
-        </div>
-        ${c.current
-          ? `<span class="badge badge-ok">HEAD</span>`
-          : `<button class="btn btn-sm" onclick="runProRollback(${s.id}, '${escAttr(c.hash)}', '${escAttr(c.short)}')">${escHtml(t('sc_git_rb_btn', '↩️ 롤백'))}</button>`}
-      </div>
-    `).join('') : `<pre class="console" style="margin:0">${escHtml(g.log || '')}</pre>`;
-
-    return `
-      <div class="card" style="margin:0;padding:12px;background:var(--bg)">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;flex-wrap:wrap;gap:8px">
-          <div>
-            <strong style="font-size:14px">${escHtml(s.domain)}</strong>
-            <span style="font-size:12px;color:var(--muted);margin-left:6px">${escHtml(g.branch || 'main')} · <code>${escHtml(g.commit || '')}</code></span>
-          </div>
-          <button class="btn btn-sm btn-primary" onclick="runProGitUpdate(${s.id})">${escHtml(t('sc_git_btn', '⬇️ 최신 소스로 업데이트'))}</button>
-        </div>
-        <div style="font-size:11.5px;color:var(--muted);word-break:break-all;margin-bottom:8px">origin: ${escHtml(g.remote || '-')}</div>
-        <div style="max-height:160px;overflow-y:auto;border:1px solid var(--border);border-radius:6px;padding:4px;background:rgba(0,0,0,.2)">
-          ${commitsHtml}
-        </div>
-        <div id="pro-git-msg-${s.id}" style="font-size:12px;margin-top:6px;min-height:16px"></div>
-      </div>
-    `;
-  }).join('');
-}
-
-async function runProGitUpdate(siteId) {
-  const msg = document.getElementById('pro-git-msg-' + siteId);
-  if (msg) {
-    msg.style.color = 'var(--muted)';
-    msg.textContent = t('sc_git_running', '⏳ 최신 소스를 받아오는 중...');
-  }
-  const r = await api(`/api/sites/${siteId}/git/update`, { method: 'POST', body: '{}' });
-  if (msg) {
-    if (!r.success) { msg.style.color = '#fca5a5'; msg.textContent = r.error || 'Failed'; return; }
-    msg.style.color = '#6ee7b7';
-    msg.textContent = r.update.changed
-      ? t('sc_git_done', '✅ 업데이트 완료') + ` (${String(r.update.old).slice(0, 7)} → ${String(r.update.new).slice(0, 7)})`
-      : t('sc_git_latest', '✅ 이미 최신 버전입니다.');
-  }
-  loadProGitCenter();
-}
-
-async function runProRollback(siteId, hash, shortHash) {
-  if (!confirm(t('sc_git_rb_confirm', '정말 선택한 커밋으로 롤백할까요?') + ' (' + shortHash + ')')) return;
-  const msg = document.getElementById('pro-git-msg-' + siteId);
-  if (msg) {
-    msg.style.color = 'var(--muted)';
-    msg.textContent = t('sc_git_rb_running', '⏳ 이전 커밋으로 롤백 중...');
-  }
-  const r = await api(`/api/sites/${siteId}/git/rollback`, { method: 'POST', body: JSON.stringify({ hash }) });
-  if (msg) {
-    if (!r || !r.success) { msg.style.color = '#fca5a5'; msg.textContent = (r && r.error) || 'Failed'; return; }
-    msg.style.color = '#6ee7b7';
-    msg.textContent = t('sc_git_rb_done', '✅ 롤백 완료') + ' (' + shortHash + ')';
-  }
-  loadProGitCenter();
-}
-
-async function loadNodes() {
-  const r = await api('/api/pro/nodes');
-  const grid = document.getElementById('nodes-grid');
-  if (!r || !r.success || !grid) return;
-  const nodes = r.nodes || [];
-  if (!nodes.length) {
-    grid.innerHTML = `<div style="color:var(--muted);font-size:13px">${escHtml(t('nodes_empty', '등록된 서버가 없습니다.'))}</div>`;
-    return;
-  }
-  grid.innerHTML = nodes.map(n => `
-    <div class="card" style="margin:0;padding:14px">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
-        <strong>${escHtml(n.name)}</strong>
-        <span id="node-st-${escAttr(n.id)}" class="badge">-</span>
-      </div>
-      <div style="font-size:12px;color:var(--muted);word-break:break-all;margin-bottom:8px">${escHtml(n.url)}</div>
-      <div id="node-info-${escAttr(n.id)}" style="font-size:12px;min-height:36px;margin-bottom:10px;color:var(--muted)">-</div>
-      <div style="display:flex;gap:6px;flex-wrap:wrap">
-        <button class="btn btn-sm" onclick="checkNodeStatus('${escAttr(n.id)}')">${escHtml(t('node_refresh', '🔄 상태 조회'))}</button>
-        <a class="btn btn-sm" href="${escAttr(n.url)}" target="_blank" rel="noopener noreferrer">${escHtml(t('node_open', '🔗 열기'))}</a>
-        <button class="btn btn-sm btn-danger" onclick="deleteNode('${escAttr(n.id)}')">${escHtml(t('btn_delete', '삭제'))}</button>
-      </div>
-    </div>
-  `).join('');
-  nodes.forEach(n => checkNodeStatus(n.id));
-}
-
-async function checkNodeStatus(id) {
-  const stEl = document.getElementById('node-st-' + id);
-  const infoEl = document.getElementById('node-info-' + id);
-  if (!stEl || !infoEl) return;
-  stEl.textContent = '...';
-  const r = await api(`/api/pro/nodes/${encodeURIComponent(id)}/status`);
-  const s = (r && r.status) || {};
-  if (!s.online) {
-    stEl.className = 'badge badge-err';
-    stEl.textContent = 'Offline';
-    infoEl.textContent = s.error || 'Unreachable';
-    return;
-  }
-  stEl.className = 'badge badge-ok';
-  stEl.textContent = s.version ? `v${s.version}` : 'Online';
-  const ramPct = s.ram_total ? Math.round((s.ram_used / s.ram_total) * 100) : 0;
-  const diskPct = s.disk_total ? Math.round((s.disk_used / s.disk_total) * 100) : 0;
-  infoEl.innerHTML = `CPU: <strong>${Math.round(s.cpu || 0)}%</strong> · RAM: <strong>${ramPct}%</strong> · Disk: <strong>${diskPct}%</strong> · Sites: <strong>${s.sites || 0}</strong>`;
-}
-
-async function addNode() {
-  const r = await api('/api/pro/nodes', {
-    method: 'POST',
-    body: JSON.stringify({
-      name: document.getElementById('node-name').value,
-      url: document.getElementById('node-url').value,
-      entry_path: document.getElementById('node-entry').value,
-      password: document.getElementById('node-pw').value,
-    }),
-  });
-  opsMsg('nodes-msg', r && r.success, (r && r.success) ? t('msg_saved', '저장되었습니다.') : (r && r.error) || 'Failed');
-  if (r && r.success) {
-    document.getElementById('node-name').value = '';
-    document.getElementById('node-url').value = '';
-    document.getElementById('node-entry').value = '';
-    document.getElementById('node-pw').value = '';
-    loadNodes();
-  }
-}
-
-async function deleteNode(id) {
-  const r = await api(`/api/pro/nodes/${encodeURIComponent(id)}`, { method: 'DELETE' });
-  if (r && r.success) loadNodes();
-}
-
-async function browseDir(dir) {
-  window.CUR_BROWSE_DIR = dir || '/www/wwwroot';
-  const r = await api('/api/files/list?path=' + encodeURIComponent(window.CUR_BROWSE_DIR));
-  const box = document.getElementById('file-browser-list');
-  if (!box) return;
-  if (!r.success) {
-    box.innerHTML = `<div class="file-item" style="color:#fca5a5">${escAttr(r.error || 'Error')}</div>`;
-    return;
-  }
-  window.CUR_BROWSE_DIR = r.path;
-  box.innerHTML = (r.items || []).map(it => {
-    const full = (r.path === '/' ? '' : r.path) + '/' + it.name;
-    const click = it.is_dir ? `browseDir('${escAttr(full)}')` : `openFileFromBrowser('${escAttr(full)}')`;
-    const ico = it.is_dir ? '📁' : '📄';
-    const meta = it.is_dir ? 'DIR' : fmtBytes(it.size);
-    const isArc = !it.is_dir && /\.(zip|tar\.gz|tgz|tar)$/i.test(it.name);
-    const acts = it.is_dir ? '' : `<a class="btn btn-sm" style="padding:1px 6px" title="${t('btn_download', '다운로드')}" href="/api/files/download?path=${encodeURIComponent(full)}" onclick="event.stopPropagation()">⬇️</a>` + (isArc ? `<button class="btn btn-sm" style="padding:1px 6px" onclick="event.stopPropagation();extractArchive('${escAttr(full)}')">${t('btn_extract', '📦 풀기')}</button>` : '');
-    return `<div class="file-item" onclick="${click}"><span>${ico} ${escAttr(it.name)}</span><span style="display:flex;gap:6px;align-items:center"><span style="color:var(--muted);font-size:11px">${meta}</span>${acts}</span></div>`;
-  }).join('') || '<div class="file-item" style="color:var(--muted)">' + t('dir_empty', '(비어 있음)') + '</div>';
-}
-function browseUpDir() {
-  const cur = window.CUR_BROWSE_DIR || '/www/wwwroot';
-  if (cur === '/' || cur === '') return;
-  const parts = cur.split('/').filter(Boolean);
-  parts.pop();
-  browseDir('/' + parts.join('/'));
-}
-async function openFileFromBrowser(fullPath) {
-  document.getElementById('file-path').value = fullPath;
-  await readFile();
-}
-function runQuickCmd(cmd) {
-  document.getElementById('term-cmd').value = cmd;
-  execTerm();
-}
 async function readFile() {
   const p = document.getElementById('file-path').value;
   const r = await api('/api/files?path=' + encodeURIComponent(p));
@@ -2784,81 +610,33 @@ async function execTerm() {
   const r = await api('/api/terminal', { method: 'POST', body: JSON.stringify({ cmd }) });
   document.getElementById('term-out').textContent = r.output || '';
 }
-let _auditCurPage = 1;
-async function loadAudits(page = 1) {
-  _auditCurPage = page;
-  const r = await api(`/api/audits?page=${page}&per_page=30`);
+async function loadAudits() {
+  const r = await api('/api/audits');
   if (!r.success) return;
-  const tbody = document.getElementById('audits-tbody');
-  if (!r.logs.length) {
-    tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:18px">${escHtml(t('audit_empty', '기록된 감사 로그가 없습니다.'))}</td></tr>`;
-  } else {
-    tbody.innerHTML = r.logs.map(l =>
-      `<tr><td>${escHtml(l.created_at.slice(0,19))}</td><td><span class="badge">${escHtml(l.actor)}</span></td><td><strong>${escHtml(l.action)}</strong></td><td><code>${escHtml(l.target)}</code></td><td style="color:var(--muted);word-break:break-all">${escHtml(l.detail)}</td></tr>`
-    ).join('');
-  }
-  const meta = document.getElementById('audits-meta');
-  if (meta) {
-    meta.textContent = `${t('audit_page_info', '최근 최대 500개 중')} ${r.total}개 (${r.page} / ${r.total_pages} ${t('audit_page_unit', '페이지')})`;
-  }
-  renderAuditPagination(r.page, r.total_pages);
-}
-function renderAuditPagination(cur, total) {
-  const el = document.getElementById('audits-pagination');
-  if (!el) return;
-  if (total <= 1) { el.innerHTML = ''; return; }
-  let html = '';
-  html += `<button class="btn btn-sm" ${cur <= 1 ? 'disabled' : ''} onclick="loadAudits(${cur - 1})">◀ ${escHtml(t('page_prev', '이전'))}</button>`;
-  const start = Math.max(1, cur - 2);
-  const end = Math.min(total, cur + 2);
-  if (start > 1) {
-    html += `<button class="btn btn-sm ${cur === 1 ? 'btn-primary' : ''}" onclick="loadAudits(1)">1</button>`;
-    if (start > 2) html += `<span style="color:var(--muted);padding:0 2px">…</span>`;
-  }
-  for (let p = start; p <= end; p++) {
-    html += `<button class="btn btn-sm ${p === cur ? 'btn-primary' : ''}" onclick="loadAudits(${p})">${p}</button>`;
-  }
-  if (end < total) {
-    if (end < total - 1) html += `<span style="color:var(--muted);padding:0 2px">…</span>`;
-    html += `<button class="btn btn-sm ${cur === total ? 'btn-primary' : ''}" onclick="loadAudits(${total})">${total}</button>`;
-  }
-  html += `<button class="btn btn-sm" ${cur >= total ? 'disabled' : ''} onclick="loadAudits(${cur + 1})">${escHtml(t('page_next', '다음'))} ▶</button>`;
-  el.innerHTML = html;
+  document.getElementById('audits-tbody').innerHTML = r.logs.map(l =>
+    `<tr><td>${l.created_at.slice(0,19)}</td><td>${l.actor}</td><td>${l.action}</td><td>${l.target}</td><td>${l.detail}</td></tr>`
+  ).join('');
 }
 let _installPollTimer = null;
 const RECOMMENDED_STACK = ['nginx', 'mariadb', 'certbot', 'php8.3'];
 async function loadRuntimes(checkFirstSetup) {
   const r = await api('/api/runtimes/status');
   if (!r.success) return;
-  const catMap = {
-    web: t('cat_web', '웹서버/SSL'),
-    db: t('cat_db', '데이터베이스'),
-    lang: t('cat_lang', '언어 런타임')
-  };
-  const lblInstalled = t('badge_installed', '설치됨');
-  const lblNotInstalled = t('badge_not_installed', '미설치');
-  const lblActive = t('badge_active', '실행 중');
-  const lblInactive = t('badge_inactive', '비활성');
+  const catMap = { web: '웹서버/SSL', db: '데이터베이스', lang: '언어 런타임' };
   const tbody = document.getElementById('runtimes-tbody');
   if (tbody) {
     tbody.innerHTML = r.items.map(it => {
       const isWebServer = (it.id === 'nginx' || it.id === 'apache2');
-      const badgeHtml = isWebServer
-        ? (it.active ? `<span class="badge badge-ok">${lblActive}</span>` : `<span class="badge badge-warn">${lblInactive}</span>`)
-        : (it.installed ? `<span class="badge badge-ok">${lblInstalled}</span>` : `<span class="badge badge-warn">${lblNotInstalled}</span>`);
       const ctrl = isWebServer
-        ? `<input type="radio" name="rt-web" class="rt-chk" value="${it.id}" data-installed="${it.active ? '1' : '0'}" style="width:auto" ${it.active ? 'checked' : ''}>`
+        ? `<input type="radio" name="rt-web" class="rt-chk" value="${it.id}" data-installed="${it.installed ? '1' : '0'}" style="width:auto" ${it.installed ? 'checked' : ''}>`
         : `<input type="checkbox" class="rt-chk" value="${it.id}" data-installed="${it.installed ? '1' : '0'}" style="width:auto" ${it.installed ? 'disabled' : ''}>`;
-      const uninstallBtn = it.installed
-        ? `<button class="btn btn-sm btn-danger" onclick="uninstallRuntime('${it.id}', '${escAttr(it.name)}')" style="padding:2px 8px;font-size:11px;margin-left:6px" data-i18n="btn_uninstall">🗑️ ${escHtml(t('btn_uninstall', '삭제'))}</button>`
-        : '';
       return `
       <tr>
         <td>${ctrl}</td>
         <td><strong>${it.name}</strong></td>
         <td>${catMap[it.category] || it.category}</td>
         <td style="color:var(--muted)">${it.desc}</td>
-        <td><div style="display:inline-flex;align-items:center;gap:4px">${badgeHtml}${uninstallBtn}</div></td>
+        <td>${it.installed ? '<span class="badge badge-ok">설치됨</span>' : '<span class="badge badge-warn">미설치</span>'}</td>
       </tr>`;
     }).join('');
   }
@@ -2870,13 +648,13 @@ async function loadRuntimes(checkFirstSetup) {
           <div style="font-size:13px;font-weight:700">${it.name}</div>
           <div style="font-size:11px;color:var(--muted);margin-top:2px">${catMap[it.category] || it.category}</div>
         </div>
-        ${it.installed ? `<span class="badge badge-ok">${lblInstalled}</span>` : `<span class="badge badge-warn">${lblNotInstalled}</span>`}
+        ${it.installed ? '<span class="badge badge-ok">설치됨</span>' : '<span class="badge badge-warn">미설치</span>'}
       </div>`).join('');
   }
   const hasDb = r.items.some(it => it.id === 'mariadb' && it.installed);
   const dbBadge = document.getElementById('db-guard-badge');
   if (dbBadge) {
-    dbBadge.innerHTML = hasDb ? '' : `<span class="badge badge-warn" style="margin-left:4px">${t('badge_db_missing', 'MariaDB 미설치')}</span>`;
+    dbBadge.innerHTML = hasDb ? '' : '<span class="badge badge-warn" style="margin-left:4px">MariaDB 미설치</span>';
   }
   if (checkFirstSetup && !r.setup_completed) {
     const setupList = document.getElementById('setup-items-list');
@@ -2891,7 +669,7 @@ async function loadRuntimes(checkFirstSetup) {
           ${ctrl}
           <strong>${it.name}</strong> <span style="color:var(--muted);font-size:12px">- ${it.desc}</span>
         </span>
-        ${it.installed ? `<span class="badge badge-ok">${lblInstalled}</span>` : `<span class="badge badge-warn">${lblNotInstalled}</span>`}
+        ${it.installed ? '<span class="badge badge-ok">설치됨</span>' : '<span class="badge badge-warn">미설치</span>'}
       </label>`;
     }).join('');
     document.getElementById('setup-modal').classList.remove('hidden');
@@ -2907,47 +685,23 @@ function setInstallLocked(mode, locked) {
     if (skipBtn) skipBtn.disabled = locked;
     if (startBtn) {
       startBtn.disabled = locked;
-      startBtn.textContent = locked ? t('rt_installing', '설치 진행 중...') : t('rt_start_btn', '선택 패키지 설치 시작');
+      startBtn.textContent = locked ? '설치 진행 중...' : '선택 패키지 설치 시작';
     }
     document.querySelectorAll('.setup-chk').forEach(el => { el.disabled = locked || el.dataset.installed === '1'; });
   } else {
     const rtBtn = document.getElementById('btn-rt-install');
     if (rtBtn) {
       rtBtn.disabled = locked;
-      rtBtn.textContent = locked ? t('rt_installing', '설치 진행 중...') : t('rt_install_btn', '선택 패키지 설치');
+      rtBtn.textContent = locked ? '설치 진행 중...' : '선택 패키지 설치';
     }
     document.querySelectorAll('.rt-chk').forEach(el => { el.disabled = locked || el.dataset.installed === '1'; });
   }
 }
-async function uninstallRuntime(id, name) {
-  const confirmMsg = t('uninstall_confirm', `정말로 [${name}] 패키지를 서버에서 삭제하시겠습니까?`) + '\n' + t('uninstall_confirm_sub', '패키지 삭제 중에는 일시적으로 서비스가 중단될 수 있습니다.');
-  if (!confirm(confirmMsg)) return;
-
-  const logEl = document.getElementById('rt-install-log');
-  if (logEl) {
-    logEl.classList.remove('hidden');
-    logEl.textContent = t('uninstall_started', `>>> [${name}] 패키지 삭제 작업을 시작합니다...\n`);
-  }
-
-  const r = await api('/api/runtimes/uninstall', {
-    method: 'POST',
-    body: JSON.stringify({ id: id })
-  });
-
-  if (!r.success) {
-    if (logEl) logEl.textContent += `\n[오류] ${r.error || t('uninstall_fail', '삭제 요청에 실패했습니다.')}\n`;
-    alert(r.error || t('uninstall_fail', '삭제 요청에 실패했습니다.'));
-    return;
-  }
-
-  pollInstallLog('store');
-}
-
 async function startRuntimeInstall(mode) {
   const cls = mode === 'setup' ? '.setup-chk:checked' : '.rt-chk:checked';
   const items = Array.from(document.querySelectorAll(cls)).map(el => el.value);
   if (items.length === 0) {
-    alert(t('rt_select_one', '설치할 패키지를 하나 이상 선택해 주세요.'));
+    alert('설치할 패키지를 하나 이상 선택해 주세요.');
     return;
   }
   setInstallLocked(mode, true);
@@ -2957,7 +711,7 @@ async function startRuntimeInstall(mode) {
   });
   if (!r.success) {
     setInstallLocked(mode, false);
-    alert(r.error || t('rt_start_fail', '설치 시작 실패'));
+    alert(r.error || '설치 시작 실패');
     return;
   }
   pollInstallLog(mode);
@@ -2967,13 +721,13 @@ function pollInstallLog(mode) {
   const logEl = document.getElementById(mode === 'setup' ? 'setup-install-log' : 'rt-install-log');
   if (logEl) {
     logEl.classList.remove('hidden');
-    logEl.textContent = t('rt_preparing', '설치를 준비하고 있습니다...');
+    logEl.textContent = '설치를 준비하고 있습니다...';
   }
   if (_installPollTimer) clearInterval(_installPollTimer);
   const tick = async () => {
     const r = await api('/api/runtimes/log');
     if (r.success && logEl) {
-      logEl.textContent = r.log || t('rt_in_progress', '진행 중...');
+      logEl.textContent = r.log || '진행 중...';
       logEl.scrollTop = logEl.scrollHeight;
     }
     if (r.success && !r.running) {
@@ -2983,7 +737,7 @@ function pollInstallLog(mode) {
       await refreshAll();
       await loadRuntimes(false);
       if (mode === 'setup') {
-        alert(t('rt_all_done', '모든 선택 패키지 설치 작업이 종료되었습니다.'));
+        alert('모든 선택 패키지 설치 작업이 종료되었습니다.');
         document.getElementById('setup-modal').classList.add('hidden');
       }
     }
@@ -3002,198 +756,19 @@ checkAuth();
 </script>
 <div id="setup-modal" class="modal-backdrop hidden">
   <div class="modal-box" style="max-width:620px;max-height:88vh;overflow:auto">
-    <h3 style="margin-bottom:6px;font-size:18px" data-i18n="setup_modal_title">🚀 CHost 초기 서버 환경 세팅</h3>
-    <p style="font-size:13px;color:var(--muted);margin-bottom:14px" data-i18n="setup_modal_desc">도메인을 생성하기 전에 이 서버에서 사용할 웹서버, 데이터베이스, 언어 런타임을 선택해 원클릭으로 설치하세요. (나중에 '런타임 스토어' 메뉴에서 언제든 추가 설치할 수 있습니다.)</p>
+    <h3 style="margin-bottom:6px;font-size:18px">🚀 CHost 초기 서버 환경 세팅</h3>
+    <p style="font-size:13px;color:var(--muted);margin-bottom:14px">도메인을 생성하기 전에 이 서버에서 사용할 웹서버, 데이터베이스, 언어 런타임을 선택해 원클릭으로 설치하세요. (나중에 '런타임 스토어' 메뉴에서 언제든 추가 설치할 수 있습니다.)</p>
     <div id="setup-items-list" style="display:flex;flex-direction:column;gap:8px;margin-bottom:14px"></div>
     <pre id="setup-install-log" class="console hidden" style="max-height:180px"></pre>
     <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px">
-      <button class="btn btn-sm" id="btn-setup-skip" onclick="skipFirstSetup()" data-i18n="btn_setup_skip">나중에 설치 (닫기)</button>
-      <button class="btn btn-sm btn-primary" id="btn-setup-start" onclick="startRuntimeInstall('setup')" data-i18n="btn_setup_start">선택 패키지 설치 시작</button>
-    </div>
-  </div>
-</div>
-<div id="site-conf-modal" class="modal-backdrop hidden">
-  <div class="modal-box" style="max-width:760px">
-    <input type="hidden" id="sc-id" />
-    <h3 style="margin-bottom:4px;font-size:17px">⚙️ <span id="sc-domain"></span> <span data-i18n="sc_title_suffix">사이트 설정 (Conf / Log)</span></h3>
-    <p id="sc-meta" style="font-size:12px;color:var(--muted);margin-bottom:14px"></p>
-    <div style="display:flex;gap:14px;min-height:320px">
-      <div class="conf-tabs">
-        <button class="conf-tab-btn active" data-tab="domains" onclick="switchConfTab('domains')" data-i18n="sc_tab_domains">🌐 도메인 관리</button>
-        <button class="conf-tab-btn" data-tab="conf" onclick="switchConfTab('conf')" data-i18n="sc_tab_conf">📝 웹서버 Conf</button>
-        <button class="conf-tab-btn" data-tab="php" onclick="switchConfTab('php')" data-i18n="sc_tab_php">🐘 PHP 버전</button>
-        <button class="conf-tab-btn" data-tab="ssl" onclick="switchConfTab('ssl')" data-i18n="sc_tab_ssl">🔒 SSL 관리</button>
-        <button class="conf-tab-btn" data-tab="git" onclick="switchConfTab('git')" data-i18n="sc_tab_git">🔄 Git 업데이트</button>
-        <button class="conf-tab-btn" data-tab="logs" onclick="switchConfTab('logs')" data-i18n="sc_tab_logs">📜 로그 &amp; 용량</button>
-      </div>
-      <div style="flex:1;min-width:0">
-        <div id="sc-pane-domains" class="conf-pane">
-          <div class="guide-sky" data-i18n="guide_sc_domains">💡 기본 도메인 외에 연결할 <strong>추가 도메인(예: www.example.com)</strong>을 한 줄에 하나씩 입력해 저장하세요.</div>
-          <textarea id="sc-aliases" rows="5" placeholder="www.example.com"></textarea>
-          <div style="margin-top:10px"><button class="btn btn-primary btn-sm" onclick="saveSiteDomains()" data-i18n="sc_btn_domains">도메인 반영</button></div>
-        </div>
-        <div id="sc-pane-conf" class="conf-pane hidden">
-          <div class="guide-sky" data-i18n="guide_sc_conf">💡 웹서버 설정(<code>server</code> / <code>VirtualHost</code>)을 직접 수정합니다. 저장 시 <strong>문법 검사 통과 후에만 적용</strong>되므로 오타가 나도 서버가 죽지 않습니다.</div>
-          <textarea id="sc-conf-editor" rows="12" style="font-family:monospace;font-size:12px"></textarea>
-          <div style="margin-top:10px"><button class="btn btn-primary btn-sm" onclick="saveSiteConf()" data-i18n="sc_btn_conf">문법 검사 및 저장</button></div>
-        </div>
-        <div id="sc-pane-php" class="conf-pane hidden">
-          <div class="guide-sky" data-i18n="sc_php_help">💡 PHP 사이트의 버전을 즉시 전환합니다. (구형 그누보드는 7.4, 최신 사이트는 8.3 권장)</div>
-          <div id="sc-php-wrap" class="row">
-            <select id="sc-php-sel" class="compact" onchange="loadPhpIni(this.value)">
-              <option value="8.4">PHP 8.4</option>
-              <option value="8.3">PHP 8.3</option>
-              <option value="8.2">PHP 8.2</option>
-              <option value="8.1">PHP 8.1</option>
-              <option value="7.4">PHP 7.4</option>
-            </select>
-            <button class="btn btn-primary btn-sm" onclick="saveSitePhpSwitch()" data-i18n="sc_btn_php">PHP 버전 전환</button>
-          </div>
-          <div id="sc-ini-box" style="margin-top:14px">
-            <div class="guide-sky" data-i18n="guide_php_ini">💡 선택한 PHP 버전의 <strong>핵심 옵션</strong>을 바로 수정합니다. (같은 버전을 쓰는 모든 사이트에 적용 · 업로드 용량 등)</div>
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
-              <label style="font-size:12px"><span data-i18n="ini_upload">업로드 최대 크기 (upload_max_filesize)</span><input id="ini-upload" placeholder="64M" /></label>
-              <label style="font-size:12px"><span data-i18n="ini_post">POST 최대 크기 (post_max_size)</span><input id="ini-post" placeholder="64M" /></label>
-              <label style="font-size:12px"><span data-i18n="ini_mem">메모리 제한 (memory_limit)</span><input id="ini-mem" placeholder="256M" /></label>
-              <label style="font-size:12px"><span data-i18n="ini_time">최대 실행 시간(초) (max_execution_time)</span><input id="ini-time" placeholder="300" /></label>
-            </div>
-            <div style="margin-top:10px"><button class="btn btn-primary btn-sm" onclick="savePhpIni()" data-i18n="ini_save">php.ini 적용</button></div>
-          </div>
-        </div>
-        <div id="sc-pane-ssl" class="conf-pane hidden">
-          <div class="guide-sky" data-i18n="sc_ssl_help">💡 Let's Encrypt 무료 HTTPS 인증서 상태를 확인하고 발급·갱신할 수 있습니다.</div>
-          <div style="padding:12px;border:1px solid var(--border);border-radius:8px;background:var(--bg);margin-bottom:10px">
-            <div style="font-size:12px;color:var(--muted)" data-i18n="sc_ssl_state">현재 SSL 상태</div>
-            <div id="sc-ssl-status" style="font-size:14px;font-weight:700;margin-top:4px">-</div>
-          </div>
-          <button class="btn btn-primary btn-sm" onclick="issueSslFromConf()" data-i18n="sc_btn_ssl">SSL 발급 / 갱신</button>
-        </div>
-        <div id="sc-pane-git" class="conf-pane hidden">
-          <div class="guide-sky" data-i18n="sc_git_help">💡 Git 주소로 설치한 사이트는 여기서 최신 소스로 업데이트할 수 있어요. 업데이트 후 앱은 자동으로 다시 빌드·재시작되며, 그동안 방문자에게는 '준비 중' 안내 페이지가 보입니다.</div>
-          <div id="sc-git-none" class="hidden" style="font-size:13px;color:var(--muted)" data-i18n="sc_git_none">이 사이트는 Git으로 설치되지 않았습니다. (새 사이트 생성 시 Git 주소를 넣으면 사용할 수 있어요)</div>
-          <div id="sc-git-box" class="hidden">
-            <div style="padding:10px;border:1px solid var(--border);border-radius:8px;background:var(--bg);margin-bottom:10px;font-size:12px">
-              <div><span style="color:var(--muted)" data-i18n="sc_git_commit">현재 커밋</span>: <strong id="sc-git-commit">-</strong> · <span id="sc-git-branch">-</span></div>
-              <div style="margin-top:4px;word-break:break-all"><span style="color:var(--muted)">origin</span>: <span id="sc-git-remote">-</span></div>
-            </div>
-            <div id="sc-git-commits" style="max-height:170px;overflow-y:auto;border:1px solid var(--border);border-radius:8px;padding:6px;background:var(--bg);margin-bottom:10px"></div>
-            <pre id="sc-git-log" class="console hidden" style="max-height:140px"></pre>
-            <div style="margin-top:10px"><button class="btn btn-primary btn-sm" id="sc-git-btn" onclick="runGitUpdate()" data-i18n="sc_git_btn">⬇️ 최신 소스로 업데이트</button></div>
-          </div>
-        </div>
-        <div id="sc-pane-logs" class="conf-pane hidden">
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px">
-            <div style="padding:10px;border:1px solid var(--border);border-radius:8px;background:var(--bg)">
-              <div style="font-size:11px;color:var(--muted)" data-i18n="sc_web_size">웹 루트 사용 용량</div>
-              <div id="sc-web-size" style="font-size:15px;font-weight:700;margin-top:2px">-</div>
-            </div>
-            <div style="padding:10px;border:1px solid var(--border);border-radius:8px;background:var(--bg)">
-              <div style="font-size:11px;color:var(--muted)" data-i18n="sc_db_size">MariaDB 용량</div>
-              <div id="sc-db-size" style="font-size:15px;font-weight:700;margin-top:2px">-</div>
-            </div>
-          </div>
-          <div style="display:flex;gap:6px;margin-bottom:6px">
-            <button class="btn btn-sm" onclick="loadSiteLogs('error')" data-i18n="sc_log_error">에러 로그 (Error)</button>
-            <button class="btn btn-sm" onclick="loadSiteLogs('access')" data-i18n="sc_log_access">접속 로그 (Access)</button>
-            <button class="btn btn-sm btn-danger" onclick="clearSiteLogs()" data-i18n="sc_log_clear">로그 비우기</button>
-            <button class="btn btn-primary btn-sm" onclick="diagnoseSiteError()" data-i18n="sc_ai_btn">🤖 AI 원인 진단</button>
-          </div>
-          <div id="sc-ai-box" class="hidden" style="margin-bottom:10px;padding:10px;border:1px solid rgba(56,189,248,.35);border-radius:8px;background:rgba(14,165,233,.08);font-size:12px;line-height:1.55"></div>
-          <pre id="sc-log-out" class="console" style="max-height:200px"></pre>
-        </div>
-      </div>
-    </div>
-    <div id="sc-msg" style="font-size:12px;margin-top:10px;min-height:16px"></div>
-    <div style="display:flex;justify-content:flex-end;margin-top:10px">
-      <button class="btn btn-sm" onclick="closeSiteConfModal()" data-i18n="btn_close">닫기</button>
-    </div>
-  </div>
-</div>
-
-<div id="site-delete-modal" class="modal-backdrop hidden">
-  <div class="modal-box" style="max-width:460px">
-    <input type="hidden" id="sd-id" />
-    <h3 style="margin-bottom:6px;font-size:17px;color:#fca5a5">🗑️ <span id="sd-domain"></span> <span data-i18n="sd_title_suffix">사이트 삭제</span></h3>
-    <div class="guide-sky" data-i18n="guide_sd_help">💡 기본적으로 웹서버 설정만 내립니다. 아래에서 <strong>추가로 함께 삭제할 항목</strong>만 선택해 주세요.</div>
-    <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:12px;font-size:13px">
-      <label style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="sd-chk-ftp" style="width:auto" onchange="toggleSiteDelQuiz()" /> <span data-i18n="sd_chk_ftp">FTP / SFTP 계정도 함께 삭제</span></label>
-      <label style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="sd-chk-db" style="width:auto" onchange="toggleSiteDelQuiz()" /> <span data-i18n="sd_chk_db">데이터베이스(MariaDB) 및 DB 계정도 삭제</span></label>
-      <label style="display:flex;align-items:center;gap:8px;color:#fca5a5"><input type="checkbox" id="sd-chk-files" style="width:auto" onchange="toggleSiteDelQuiz()" /> <span data-i18n="sd_chk_files">웹 루트 폴더(/www/wwwroot/...) 파일까지 영구 삭제</span></label>
-    </div>
-    <div id="sd-quiz-box" class="hidden" style="padding:8px 10px;border-radius:8px;border:1px solid rgba(239,68,68,.45);background:rgba(239,68,68,.08);display:flex;align-items:center;gap:8px;margin-bottom:10px">
-      <span style="font-size:12px;color:#fca5a5;white-space:nowrap"><span data-i18n="sd_quiz">⚠️ 영구 삭제 확인:</span> <strong id="sd-q"></strong></span>
-      <input id="sd-ans" type="number" style="width:72px;min-width:0;padding:4px 8px;font-size:12px" data-i18n-ph="ph_answer" placeholder="정답" />
-    </div>
-    <div id="sd-err" style="font-size:12px;color:#fca5a5;min-height:16px"></div>
-    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px">
-      <button class="btn btn-sm" onclick="closeSiteDeleteModal()" data-i18n="btn_cancel">취소</button>
-      <button class="btn btn-sm btn-danger" onclick="confirmSiteDelete()" data-i18n="sd_btn_run">삭제 실행</button>
-    </div>
-  </div>
-</div>
-
-<div id="site-info-modal" class="modal-backdrop hidden">
-  <div class="modal-box" style="max-width:540px">
-    <input type="hidden" id="si-id" />
-    <h3 style="margin-bottom:4px;font-size:17px">🔑 <span id="si-domain"></span> <span data-i18n="si_title_suffix">계정 정보 확인</span></h3>
-    <p id="si-meta" style="font-size:12px;color:var(--muted);margin-bottom:14px"></p>
-    <div style="display:flex;flex-direction:column;gap:12px">
-      <div style="padding:12px;border:1px solid var(--border);border-radius:10px;background:var(--bg)">
-        <div style="font-size:12px;font-weight:700;color:#93c5fd;margin-bottom:8px" data-i18n="si_ftp_section">📁 FTP / SFTP 접속 정보 (Port 22)</div>
-        <div style="font-size:11px;color:var(--muted);margin-bottom:4px" data-i18n="si_lbl_ftp_user">FTP 아이디</div>
-        <div class="row" style="margin-bottom:8px">
-          <input id="si-ftp-user" readonly style="opacity:.85;cursor:text" data-i18n-ph="si_ph_ftp_user" placeholder="FTP 아이디" />
-        </div>
-        <div style="font-size:11px;color:var(--muted);margin-bottom:4px" data-i18n="si_lbl_ftp_pass">FTP 비밀번호</div>
-        <div class="row" style="display:flex;gap:6px;align-items:center;flex-wrap:nowrap">
-          <input id="si-ftp-pass" type="password" readonly style="flex:1 1 auto;min-width:0;opacity:.85;cursor:text" data-i18n-ph="lbl_not_created" placeholder="미생성" />
-          <button class="btn btn-sm pw-eye-btn" type="button" style="flex:0 0 auto;width:auto;min-width:0;white-space:nowrap;padding:7px 9px" onclick="togglePwEye('si-ftp-pass', this)" data-i18n-title="btn_show" title="보기"><i class="bi bi-eye"></i></button>
-          <button class="btn btn-sm" type="button" style="flex:0 0 auto;width:auto;min-width:0;white-space:nowrap;padding:7px 10px" onclick="copyVal('si-ftp-pass', this)"><i class="bi bi-clipboard"></i> <span data-i18n="btn_copy">복사</span></button>
-          <button id="si-ftp-del-btn" class="btn btn-sm btn-danger" type="button" style="flex:0 0 auto;width:auto;min-width:0;white-space:nowrap;padding:7px 10px" onclick="openCredDeleteQuiz('ftp')"><i class="bi bi-trash"></i> <span data-i18n="btn_delete">삭제</span></button>
-        </div>
-        <div id="si-ftp-del-box" class="hidden" style="margin-top:8px;padding:8px 10px;border-radius:8px;border:1px solid rgba(239,68,68,.45);background:rgba(239,68,68,.08);display:flex;align-items:center;gap:8px;flex-wrap:nowrap">
-          <span style="font-size:12px;color:#fca5a5;white-space:nowrap"><span data-i18n="si_ftp_quiz">⚠️ FTP 삭제:</span> <strong id="si-ftp-q"></strong></span>
-          <input id="si-ftp-ans" type="number" style="width:68px;min-width:0;padding:4px 8px;font-size:12px" data-i18n-ph="ph_answer" placeholder="정답" />
-          <button class="btn btn-sm btn-danger" type="button" style="flex:0 0 auto;width:auto;min-width:0;white-space:nowrap;padding:5px 10px" onclick="confirmCredDelete('ftp')" data-i18n="btn_confirm_delete">삭제 확정</button>
-          <button class="btn btn-sm" type="button" style="flex:0 0 auto;width:auto;min-width:0;white-space:nowrap;padding:5px 8px" onclick="closeCredDeleteQuiz('ftp')" data-i18n="btn_cancel">취소</button>
-        </div>
-      </div>
-      <div style="padding:12px;border:1px solid var(--border);border-radius:10px;background:var(--bg)">
-        <div style="font-size:12px;font-weight:700;color:#6ee7b7;margin-bottom:8px" data-i18n="si_db_section">🗄️ MariaDB / MySQL 접속 정보 (Host: localhost)</div>
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px">
-          <div>
-            <div style="font-size:11px;color:var(--muted);margin-bottom:4px" data-i18n="si_lbl_db_name">DB 이름</div>
-            <input id="si-db-name" readonly style="opacity:.85;cursor:text" data-i18n-ph="si_ph_db_name" placeholder="DB 이름" />
-          </div>
-          <div>
-            <div style="font-size:11px;color:var(--muted);margin-bottom:4px" data-i18n="si_lbl_db_user">DB 유저 아이디</div>
-            <input id="si-db-user" readonly style="opacity:.85;cursor:text" data-i18n-ph="si_ph_db_user" placeholder="DB 유저 아이디" />
-          </div>
-        </div>
-        <div style="font-size:11px;color:var(--muted);margin-bottom:4px" data-i18n="si_lbl_db_pass">DB 비밀번호</div>
-        <div class="row" style="display:flex;gap:6px;align-items:center;flex-wrap:nowrap">
-          <input id="si-db-pass" type="password" readonly style="flex:1 1 auto;min-width:0;opacity:.85;cursor:text" data-i18n-ph="lbl_not_created" placeholder="미생성" />
-          <button class="btn btn-sm pw-eye-btn" type="button" style="flex:0 0 auto;width:auto;min-width:0;white-space:nowrap;padding:7px 9px" onclick="togglePwEye('si-db-pass', this)" data-i18n-title="btn_show" title="보기"><i class="bi bi-eye"></i></button>
-          <button class="btn btn-sm" type="button" style="flex:0 0 auto;width:auto;min-width:0;white-space:nowrap;padding:7px 10px" onclick="copyVal('si-db-pass', this)"><i class="bi bi-clipboard"></i> <span data-i18n="btn_copy">복사</span></button>
-          <button id="si-db-del-btn" class="btn btn-sm btn-danger" type="button" style="flex:0 0 auto;width:auto;min-width:0;white-space:nowrap;padding:7px 10px" onclick="openCredDeleteQuiz('db')"><i class="bi bi-trash"></i> <span data-i18n="btn_delete">삭제</span></button>
-        </div>
-        <div id="si-db-del-box" class="hidden" style="margin-top:8px;padding:8px 10px;border-radius:8px;border:1px solid rgba(239,68,68,.45);background:rgba(239,68,68,.08);display:flex;align-items:center;gap:8px;flex-wrap:nowrap">
-          <span style="font-size:12px;color:#fca5a5;white-space:nowrap"><span data-i18n="si_db_quiz">⚠️ DB 삭제:</span> <strong id="si-db-q"></strong></span>
-          <input id="si-db-ans" type="number" style="width:68px;min-width:0;padding:4px 8px;font-size:12px" data-i18n-ph="ph_answer" placeholder="정답" />
-          <button class="btn btn-sm btn-danger" type="button" style="flex:0 0 auto;width:auto;min-width:0;white-space:nowrap;padding:5px 10px" onclick="confirmCredDelete('db')" data-i18n="btn_confirm_delete">삭제 확정</button>
-          <button class="btn btn-sm" type="button" style="flex:0 0 auto;width:auto;min-width:0;white-space:nowrap;padding:5px 8px" onclick="closeCredDeleteQuiz('db')" data-i18n="btn_cancel">취소</button>
-        </div>
-      </div>
-    </div>
-    <div id="si-msg" style="font-size:12px;margin-top:10px;min-height:16px"></div>
-    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px">
-      <button class="btn btn-sm" onclick="closeSiteInfoModal()" data-i18n="btn_close">닫기</button>
+      <button class="btn btn-sm" id="btn-setup-skip" onclick="skipFirstSetup()">나중에 설치 (닫기)</button>
+      <button class="btn btn-sm btn-primary" id="btn-setup-start" onclick="startRuntimeInstall('setup')">선택 패키지 설치 시작</button>
     </div>
   </div>
 </div>
 <div id="pw-modal" class="modal-backdrop hidden">
   <div class="modal-box">
-    <h3 style="margin-bottom:14px;font-size:16px" data-i18n="pw_modal_title">관리자 비밀번호 변경</h3>
+    <h3 style="margin-bottom:14px;font-size:16px">관리자 비밀번호 변경</h3>
     <div style="display:flex;flex-direction:column;gap:10px">
       <input type="password" id="pw-cur" data-i18n-ph="ph_pw_cur" placeholder="현재 비밀번호" />
       <input type="password" id="pw-new" data-i18n-ph="ph_pw_new" placeholder="새 비밀번호 (4자 이상)" />
@@ -3201,8 +776,8 @@ checkAuth();
     </div>
     <div id="pw-err" style="color:#fca5a5;font-size:12px;margin-top:8px;min-height:16px"></div>
     <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px">
-      <button class="btn btn-sm" onclick="closePwModal()" data-i18n="btn_cancel">취소</button>
-      <button class="btn btn-sm btn-primary" onclick="submitChangePw()" data-i18n="btn_save_pw">변경 저장</button>
+      <button class="btn btn-sm" onclick="closePwModal()">취소</button>
+      <button class="btn btn-sm btn-primary" onclick="submitChangePw()">변경 저장</button>
     </div>
   </div>
 </div>
