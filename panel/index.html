@@ -1440,6 +1440,11 @@ function onSubLangChange() {
   }
   const helpEl = document.getElementById('sub-port-help');
   if (helpEl) helpEl.classList.toggle('hidden', !needPort);
+  const dbChk = document.getElementById('sub-db');
+  if (dbChk) {
+    dbChk.checked = !['rust', 'static'].includes(lang);
+    syncAutoProvisionIds();
+  }
 }
 function onSubFwChange() {
   const fw = document.getElementById('sub-fw').value;
@@ -2275,7 +2280,12 @@ async function loadMariaDatabases() {
     sel.innerHTML = '<option value="">' + t('db_none', '(생성된 MariaDB 없음)') + '</option>';
     return;
   }
-  sel.innerHTML = r.databases.map(d => `<option value="${escAttr(d)}">${escAttr(d)}</option>`).join('');
+  const counts = r.table_counts || {};
+  sel.innerHTML = r.databases.map(d => {
+    const cnt = Number(counts[d] || 0);
+    const suffix = cnt > 0 ? ` (${cnt} ${t('db_tables_unit', 'tables')})` : ` (${t('db_empty_badge', '빈 DB')})`;
+    return `<option value="${escAttr(d)}">${escAttr(d)}${escHtml(suffix)}</option>`;
+  }).join('');
   loadMariaTables();
 }
 async function loadMariaTables() {

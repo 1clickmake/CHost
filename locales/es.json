@@ -497,5 +497,7 @@
   "msg_file_save_fail": "❌ Error al guardar: ",
   "db_no_tables": "(Sin tablas - BD vacía)",
   "btn_scan_sqlite": "Escanear archivos DB",
-  "db_no_sqlite_files": "(No se encontraron archivos SQLite)"
+  "db_no_sqlite_files": "(No se encontraron archivos SQLite)",
+  "db_tables_unit": "tablas",
+  "db_empty_badge": "BD vacía"
 }

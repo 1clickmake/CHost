@@ -5180,7 +5180,23 @@ async fn handle_mariadb_databases(
             .collect(),
         _ => Vec::new(),
     };
-    Json(json!({ "success": true, "databases": dbs })).into_response()
+    let cnt_out = Command::new("mysql")
+        .args(["-N", "-B", "-e", "SELECT table_schema, COUNT(*) FROM information_schema.tables GROUP BY table_schema;"])
+        .output();
+    let mut table_counts = serde_json::Map::new();
+    if let Ok(co) = cnt_out {
+        if co.status.success() {
+            for line in String::from_utf8_lossy(&co.stdout).lines() {
+                let mut parts = line.split('\t');
+                if let (Some(name), Some(cnt_s)) = (parts.next(), parts.next()) {
+                    if let Ok(cnt) = cnt_s.trim().parse::<u64>() {
+                        table_counts.insert(name.trim().to_string(), json!(cnt));
+                    }
+                }
+            }
+        }
+    }
+    Json(json!({ "success": true, "databases": dbs, "table_counts": table_counts })).into_response()
 }
 
 #[derive(Deserialize)]

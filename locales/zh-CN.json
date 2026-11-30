@@ -497,5 +497,7 @@
   "msg_file_save_fail": "❌ 保存失败: ",
   "db_no_tables": "(无数据表 - 空数据库)",
   "btn_scan_sqlite": "自动扫描 DB 文件",
-  "db_no_sqlite_files": "(未检测到 SQLite 文件)"
+  "db_no_sqlite_files": "(未检测到 SQLite 文件)",
+  "db_tables_unit": "张表",
+  "db_empty_badge": "空库"
 }

@@ -497,5 +497,7 @@
   "msg_file_save_fail": "❌ Save failed: ",
   "db_no_tables": "(No tables - empty DB)",
   "btn_scan_sqlite": "Scan DB Files",
-  "db_no_sqlite_files": "(No SQLite files found)"
+  "db_no_sqlite_files": "(No SQLite files found)",
+  "db_tables_unit": "tables",
+  "db_empty_badge": "empty DB"
 }

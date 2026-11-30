@@ -497,5 +497,7 @@
   "msg_file_save_fail": "❌ 保存失敗: ",
   "db_no_tables": "(テーブルなし - 空のDB)",
   "btn_scan_sqlite": "DBファイル自動スキャン",
-  "db_no_sqlite_files": "(SQLiteファイルが見つかりません)"
+  "db_no_sqlite_files": "(SQLiteファイルが見つかりません)",
+  "db_tables_unit": "テーブル",
+  "db_empty_badge": "空DB"
 }
