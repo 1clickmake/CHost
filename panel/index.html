@@ -496,7 +496,7 @@
                 </div>
                 <div class="row">
                   <select id="mdb-pw-user" class="compact"></select>
-                  <input id="mdb-pw-new" data-i18n-ph="ph_pw_new" placeholder="새 비밀번호" />
+                  <input id="mdb-pw-new" data-i18n-ph="ph_db_pw_new" placeholder="새 비밀번호 (8자 이상)" />
                   <button class="btn btn-sm" onclick="dbChangePw('mariadb')" data-i18n="dbacc_change_pw">비밀번호 변경</button>
                 </div>
                 <div id="mdb-acc-msg" style="font-size:12px;min-height:16px;margin-top:8px"></div>
@@ -531,7 +531,7 @@
                   </div>
                   <div class="row">
                     <input id="pg-pw-user" data-i18n-ph="ph_db_user" placeholder="DB 유저 아이디" />
-                    <input id="pg-pw-new" data-i18n-ph="ph_pw_new" placeholder="새 비밀번호" />
+                    <input id="pg-pw-new" data-i18n-ph="ph_db_pw_new" placeholder="새 비밀번호 (8자 이상)" />
                     <button class="btn btn-sm" onclick="dbChangePw('pg')" data-i18n="dbacc_change_pw">비밀번호 변경</button>
                   </div>
                   <div id="pg-acc-msg" style="font-size:12px;min-height:16px;margin-top:8px"></div>
@@ -818,6 +818,72 @@
             </div>
             <div id="file-save-msg" style="font-size:12px;min-height:16px;margin-bottom:6px"></div>
             <textarea id="file-content" rows="8"></textarea>
+            <div id="file-cron-box" style="margin-top:16px;padding-top:14px;border-top:1px solid var(--border)">
+              <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px">
+                <h4 style="margin:0;font-size:14px" data-i18n="cron_title">⏰ 선택한 파일 크론(Cron) 예약</h4>
+                <label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer">
+                  <input type="checkbox" id="cron-enabled" checked style="width:auto" />
+                  <span data-i18n="cron_enable">크론 활성화</span>
+                </label>
+              </div>
+              <div class="guide-sky" data-i18n="guide_file_cron">💡 위에서 파일을 클릭하면 실행 명령어가 자동 입력됩니다. 주기만 고르고 저장하면 서버 <code>crontab</code>에 바로 등록됩니다.</div>
+              <input type="hidden" id="cron-id" />
+              <input type="hidden" id="cron-file-path" />
+              <div class="row" style="margin-bottom:8px">
+                <input id="cron-title" data-i18n-ph="ph_cron_title" placeholder="작업 이름 (선택, 예: 일일 정산)" style="max-width:220px" />
+                <input id="cron-cmd" data-i18n-ph="ph_cron_cmd" placeholder="실행 명령어 (예: php /www/wwwroot/site/cron.php)" />
+              </div>
+              <div style="background:rgba(15,23,42,0.45);border:1px solid var(--border);border-radius:10px;padding:12px;margin-bottom:10px">
+                <div style="display:flex;flex-direction:column;gap:8px;font-size:13px">
+                  <label style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                    <input type="radio" name="cron-mode" value="interval" checked onchange="updateCronExprPreview()" style="width:auto" />
+                    <span style="min-width:68px;font-weight:600" data-i18n="cron_mode_interval">주기마다</span>
+                    <select id="cron-interval" class="compact" onchange="document.querySelector('input[name=cron-mode][value=interval]').checked=true;updateCronExprPreview()" style="width:auto">
+                      <option value="* * * * *">매 1분</option>
+                      <option value="*/5 * * * *">매 5분</option>
+                      <option value="*/10 * * * *">매 10분</option>
+                      <option value="*/15 * * * *" selected>매 15분</option>
+                      <option value="*/30 * * * *">매 30분</option>
+                      <option value="0 * * * *">매 1시간</option>
+                      <option value="0 */6 * * *">매 6시간</option>
+                      <option value="0 */12 * * *">매 12시간</option>
+                    </select>
+                  </label>
+                  <label style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                    <input type="radio" name="cron-mode" value="daily" onchange="updateCronExprPreview()" style="width:auto" />
+                    <span style="min-width:68px;font-weight:600" data-i18n="cron_mode_daily">매일</span>
+                    <select id="cron-daily-h" class="compact" onchange="document.querySelector('input[name=cron-mode][value=daily]').checked=true;updateCronExprPreview()" style="width:auto"></select>
+                    <span>:</span>
+                    <select id="cron-daily-m" class="compact" onchange="document.querySelector('input[name=cron-mode][value=daily]').checked=true;updateCronExprPreview()" style="width:auto"></select>
+                  </label>
+                  <label style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                    <input type="radio" name="cron-mode" value="monthly" onchange="updateCronExprPreview()" style="width:auto" />
+                    <span style="min-width:68px;font-weight:600" data-i18n="cron_mode_monthly">매월</span>
+                    <select id="cron-month-d" class="compact" onchange="document.querySelector('input[name=cron-mode][value=monthly]').checked=true;updateCronExprPreview()" style="width:auto"></select>
+                    <span>일</span>
+                    <select id="cron-month-h" class="compact" onchange="document.querySelector('input[name=cron-mode][value=monthly]').checked=true;updateCronExprPreview()" style="width:auto"></select>
+                    <span>:</span>
+                    <select id="cron-month-m" class="compact" onchange="document.querySelector('input[name=cron-mode][value=monthly]').checked=true;updateCronExprPreview()" style="width:auto"></select>
+                  </label>
+                  <label style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                    <input type="radio" name="cron-mode" value="custom" onchange="updateCronExprPreview()" style="width:auto" />
+                    <span style="min-width:68px;font-weight:600" data-i18n="cron_mode_custom">직접 입력</span>
+                    <input id="cron-expr" value="*/15 * * * *" oninput="document.querySelector('input[name=cron-mode][value=custom]').checked=true" style="max-width:190px;font-family:monospace" />
+                  </label>
+                </div>
+              </div>
+              <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px">
+                <button class="btn btn-primary btn-sm" onclick="saveCron()" data-i18n="cron_btn_save">⏰ 크론 저장/등록</button>
+                <button class="btn btn-sm" onclick="resetCronForm()" data-i18n="cron_btn_reset">초기화</button>
+                <button class="btn btn-sm" onclick="loadCrons()" data-i18n="cron_btn_refresh">🔄 목록 새로고침</button>
+                <span id="cron-msg" style="font-size:12px"></span>
+              </div>
+              <table>
+                <thead><tr><th data-i18n="cron_col_state">상태</th><th data-i18n="cron_col_sched">주기</th><th data-i18n="cron_col_cmd">작업 / 명령어</th><th data-i18n="cron_col_act">관리</th></tr></thead>
+                <tbody id="cron-list-tbody"></tbody>
+              </table>
+              <pre id="cron-run-out" class="console hidden" style="margin-top:8px"></pre>
+            </div>
           </div>
           <div class="card">
             <h3 style="margin-bottom:10px;font-size:15px" data-i18n="live_term_title">🖥️ 실시간 터미널 (SSH 대체)</h3>
@@ -954,7 +1020,7 @@ function showTab(name, btn) {
   if (name === 'sites') { loadSites(); loadRuntimes(false); }
   if (name === 'apps') loadApps();
   if (name === 'db') loadMariaDatabases();
-  if (name === 'terminal') browseDir('/www/wwwroot');
+  if (name === 'terminal') { browseDir('/www/wwwroot'); loadCrons(); }
   if (name === 'security') { loadAudits(); }
 }
 function setUsageBar(id, pct) {
@@ -2234,6 +2300,8 @@ async function createApp() {
 async function appAct(id, action) { await api(`/api/apps/${id}/action`, { method: 'POST', body: JSON.stringify({ action }) }); loadApps(); }
 async function delApp(id) { await api(`/api/apps/${id}`, { method: 'DELETE' }); loadApps(); }
 function switchDbMode(mode) {
+  const dbBox = document.getElementById('db-browser-box');
+  if (dbBox) dbBox.classList.add('hidden');
   document.getElementById('db-pane-mariadb').classList.toggle('hidden', mode !== 'mariadb');
   document.getElementById('db-pane-sqlite').classList.toggle('hidden', mode !== 'sqlite');
   document.getElementById('db-pane-pg').classList.toggle('hidden', mode !== 'pg');
@@ -3335,6 +3403,7 @@ function browseUpDir() {
 async function openFileFromBrowser(fullPath) {
   document.getElementById('file-path').value = fullPath;
   await readFile();
+  syncCronFromFilePath(fullPath);
 }
 function runQuickCmd(cmd) {
   document.getElementById('term-cmd').value = cmd;
@@ -3344,6 +3413,148 @@ async function readFile() {
   const p = document.getElementById('file-path').value;
   const r = await api('/api/files?path=' + encodeURIComponent(p));
   document.getElementById('file-content').value = r.success ? r.content : (r.error || '');
+  if (p) syncCronFromFilePath(p);
+}
+
+let _cronList = [];
+function initCronSelects() {
+  const fillNum = (id, max, start = 0) => {
+    const el = document.getElementById(id);
+    if (!el || el.options.length > 0) return;
+    let html = '';
+    for (let i = start; i <= max; i++) {
+      const label = start === 1 ? String(i) : String(i).padStart(2, '0');
+      html += `<option value="${i}">${label}</option>`;
+    }
+    el.innerHTML = html;
+  };
+  fillNum('cron-daily-h', 23, 0);
+  fillNum('cron-daily-m', 59, 0);
+  fillNum('cron-month-d', 28, 1);
+  fillNum('cron-month-h', 23, 0);
+  fillNum('cron-month-m', 59, 0);
+}
+function updateCronExprPreview() {
+  initCronSelects();
+  const mode = document.querySelector('input[name="cron-mode"]:checked')?.value || 'interval';
+  const exprEl = document.getElementById('cron-expr');
+  if (!exprEl) return;
+  if (mode === 'interval') {
+    exprEl.value = document.getElementById('cron-interval').value;
+  } else if (mode === 'daily') {
+    const h = document.getElementById('cron-daily-h').value || '0';
+    const m = document.getElementById('cron-daily-m').value || '0';
+    exprEl.value = `${m} ${h} * * *`;
+  } else if (mode === 'monthly') {
+    const d = document.getElementById('cron-month-d').value || '1';
+    const h = document.getElementById('cron-month-h').value || '0';
+    const m = document.getElementById('cron-month-m').value || '0';
+    exprEl.value = `${m} ${h} ${d} * *`;
+  }
+}
+function suggestCronCmd(fullPath) {
+  const lower = fullPath.toLowerCase();
+  if (lower.endsWith('.php')) return `php "${fullPath}"`;
+  if (lower.endsWith('.sh')) return `bash "${fullPath}"`;
+  if (lower.endsWith('.py')) return `python3 "${fullPath}"`;
+  return `"${fullPath}"`;
+}
+function syncCronFromFilePath(fullPath) {
+  initCronSelects();
+  const fpEl = document.getElementById('cron-file-path');
+  if (!fpEl) return;
+  fpEl.value = fullPath;
+  const existing = _cronList.find(c => c.file_path === fullPath);
+  if (existing) {
+    editCron(existing.id);
+    return;
+  }
+  document.getElementById('cron-id').value = '';
+  const base = fullPath.split('/').pop() || '';
+  document.getElementById('cron-title').value = base;
+  document.getElementById('cron-cmd').value = suggestCronCmd(fullPath);
+  document.getElementById('cron-enabled').checked = true;
+}
+function resetCronForm() {
+  initCronSelects();
+  document.getElementById('cron-id').value = '';
+  document.getElementById('cron-file-path').value = '';
+  document.getElementById('cron-title').value = '';
+  document.getElementById('cron-cmd').value = '';
+  document.getElementById('cron-enabled').checked = true;
+  document.querySelector('input[name="cron-mode"][value="interval"]').checked = true;
+  document.getElementById('cron-interval').value = '*/15 * * * *';
+  updateCronExprPreview();
+  const msg = document.getElementById('cron-msg');
+  if (msg) msg.textContent = '';
+}
+async function loadCrons() {
+  initCronSelects();
+  const r = await api('/api/crons');
+  _cronList = (r && r.success) ? (r.crons || []) : [];
+  const tb = document.getElementById('cron-list-tbody');
+  if (!tb) return;
+  tb.innerHTML = _cronList.map(c => {
+    const badge = c.enabled
+      ? `<span class="badge badge-ok" style="cursor:pointer" onclick="toggleCron('${escAttr(c.id)}', false)">ON</span>`
+      : `<span class="badge" style="background:rgba(148,163,184,0.2);color:var(--muted);cursor:pointer" onclick="toggleCron('${escAttr(c.id)}', true)">OFF</span>`;
+    const titleHtml = c.title ? `<div style="font-weight:700;font-size:12.5px">${escAttr(c.title)}</div>` : '';
+    return `<tr>
+      <td>${badge}</td>
+      <td style="font-family:monospace;white-space:nowrap">${escAttr(c.schedule)}</td>
+      <td style="word-break:break-all">${titleHtml}<code style="font-size:11.5px">${escAttr(c.command)}</code></td>
+      <td style="white-space:nowrap">
+        <button class="btn btn-sm" onclick="editCron('${escAttr(c.id)}')">수정</button>
+        <button class="btn btn-sm" onclick="runCronNow('${escAttr(c.id)}')">▶ 실행</button>
+        <button class="btn btn-sm btn-danger" onclick="deleteCron('${escAttr(c.id)}')">삭제</button>
+      </td>
+    </tr>`;
+  }).join('') || `<tr><td colspan="4" style="color:var(--muted);text-align:center">${t('cron_empty', '등록된 크론 작업이 없습니다.')}</td></tr>`;
+}
+function editCron(id) {
+  initCronSelects();
+  const c = _cronList.find(x => x.id === id);
+  if (!c) return;
+  document.getElementById('cron-id').value = c.id;
+  document.getElementById('cron-file-path').value = c.file_path || '';
+  document.getElementById('cron-title').value = c.title || '';
+  document.getElementById('cron-cmd').value = c.command || '';
+  document.getElementById('cron-enabled').checked = !!c.enabled;
+  document.querySelector('input[name="cron-mode"][value="custom"]').checked = true;
+  document.getElementById('cron-expr').value = c.schedule || '*/15 * * * *';
+}
+async function saveCron() {
+  const mode = document.querySelector('input[name="cron-mode"]:checked')?.value || 'interval';
+  if (mode !== 'custom') updateCronExprPreview();
+  const body = {
+    id: document.getElementById('cron-id').value.trim() || null,
+    title: document.getElementById('cron-title').value.trim(),
+    file_path: document.getElementById('cron-file-path').value.trim(),
+    schedule: document.getElementById('cron-expr').value.trim(),
+    command: document.getElementById('cron-cmd').value.trim(),
+    enabled: document.getElementById('cron-enabled').checked
+  };
+  const r = await api('/api/crons', { method: 'POST', body: JSON.stringify(body) });
+  opsMsg('cron-msg', r && r.success, r && r.success ? '✅ 크론이 저장되었습니다.' : (r?.error || 'Failed'));
+  if (r && r.success) {
+    if (r.id) document.getElementById('cron-id').value = r.id;
+    loadCrons();
+  }
+}
+async function toggleCron(id, enabled) {
+  const r = await api('/api/crons/toggle', { method: 'POST', body: JSON.stringify({ id, enabled }) });
+  if (r && r.success) loadCrons();
+}
+async function runCronNow(id) {
+  const out = document.getElementById('cron-run-out');
+  if (out) { out.classList.remove('hidden'); out.textContent = '⏳ 실행 중...'; }
+  const r = await api('/api/crons/run', { method: 'POST', body: JSON.stringify({ id }) });
+  if (out) out.textContent = (r && r.output) ? r.output : (r && r.success ? '(출력 없음 - 성공)' : '실행 실패');
+}
+async function deleteCron(id) {
+  if (!confirm('이 크론 작업을 삭제할까요?')) return;
+  const r = await api('/api/crons/' + encodeURIComponent(id), { method: 'DELETE' });
+  if (r && r.success) loadCrons();
 }
 async function saveFile() {
   const path = document.getElementById('file-path').value.trim();
@@ -3658,7 +3869,7 @@ checkAuth();
 <div id="site-conf-modal" class="modal-backdrop hidden">
   <div class="modal-box" style="max-width:760px">
     <input type="hidden" id="sc-id" />
-    <h3 style="margin-bottom:4px;font-size:17px">⚙️ <span id="sc-domain"></span> <span data-i18n="sc_title_suffix">사이트 설정 (Conf / Log)</span></h3>
+    <h3 style="margin-bottom:4px;font-size:17px">⚙️ <span id="sc-domain"></span> <span data-i18n="sc_title_suffix" style="margin-left:5px">사이트 설정 (Conf / Log)</span></h3>
     <p id="sc-meta" style="font-size:12px;color:var(--muted);margin-bottom:14px"></p>
     <div style="display:flex;gap:14px;min-height:320px">
       <div class="conf-tabs">

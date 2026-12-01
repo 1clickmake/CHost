@@ -182,6 +182,37 @@ struct TerminalReq {
 }
 
 #[derive(Debug, Deserialize)]
+struct CronSaveReq {
+    id: Option<String>,
+    title: Option<String>,
+    file_path: Option<String>,
+    schedule: String,
+    command: String,
+    enabled: bool,
+}
+
+#[derive(Debug, Deserialize)]
+struct CronToggleReq {
+    id: String,
+    enabled: bool,
+}
+
+#[derive(Debug, Deserialize)]
+struct CronRunReq {
+    id: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+struct CronEntry {
+    id: String,
+    title: String,
+    file_path: String,
+    schedule: String,
+    command: String,
+    enabled: bool,
+}
+
+#[derive(Debug, Deserialize)]
 struct QueryPath {
     path: Option<String>,
     days: Option<u64>,
@@ -5515,6 +5546,259 @@ async fn handle_terminal_exec(
     }
 }
 
+fn is_valid_cron_schedule(s: &str) -> bool {
+    let parts: Vec<&str> = s.split_whitespace().collect();
+    if parts.len() != 5 {
+        return false;
+    }
+    parts.iter().all(|p| {
+        !p.is_empty()
+            && p.len() <= 32
+            && p.chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '*' | ',' | '-' | '/'))
+    })
+}
+
+fn read_raw_crontab() -> String {
+    if cfg!(windows) {
+        return String::new();
+    }
+    match Command::new("crontab").arg("-l").output() {
+        Ok(o) if o.status.success() => String::from_utf8_lossy(&o.stdout).to_string(),
+        _ => String::new(),
+    }
+}
+
+fn write_raw_crontab(content: &str) -> Result<(), String> {
+    if cfg!(windows) {
+        return Err("Crontab is only supported on Linux".to_string());
+    }
+    use std::io::Write;
+    let mut child = Command::new("crontab")
+        .arg("-")
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .map_err(|e| e.to_string())?;
+    if let Some(mut stdin) = child.stdin.take() {
+        let mut normalized = content.trim_end().to_string();
+        if !normalized.is_empty() {
+            normalized.push('\n');
+        }
+        stdin.write_all(normalized.as_bytes()).map_err(|e| e.to_string())?;
+    }
+    let out = child.wait_with_output().map_err(|e| e.to_string())?;
+    if out.status.success() {
+        Ok(())
+    } else {
+        Err(String::from_utf8_lossy(&out.stderr).trim().to_string())
+    }
+}
+
+fn parse_chost_crons(raw: &str) -> (Vec<String>, Vec<CronEntry>) {
+    let mut other_lines = Vec::new();
+    let mut entries = Vec::new();
+    let lines: Vec<&str> = raw.lines().collect();
+    let mut i = 0;
+    while i < lines.len() {
+        let line = lines[i].trim_end();
+        if let Some(meta) = line.strip_prefix("# CHOST_CRON:") {
+            let parts: Vec<&str> = meta.splitn(3, '|').collect();
+            if parts.len() == 3 && i + 1 < lines.len() {
+                let job_line = lines[i + 1].trim();
+                let (enabled, active_line) = if let Some(rest) = job_line.strip_prefix("#DISABLED#") {
+                    (false, rest.trim())
+                } else {
+                    (true, job_line)
+                };
+                let tokens: Vec<&str> = active_line.splitn(6, char::is_whitespace).collect();
+                if tokens.len() == 6 {
+                    let schedule = tokens[0..5].join(" ");
+                    let command = tokens[5].trim().to_string();
+                    entries.push(CronEntry {
+                        id: parts[0].trim().to_string(),
+                        title: parts[1].trim().to_string(),
+                        file_path: parts[2].trim().to_string(),
+                        schedule,
+                        command,
+                        enabled,
+                    });
+                    i += 2;
+                    continue;
+                }
+            }
+        }
+        other_lines.push(line.to_string());
+        i += 1;
+    }
+    (other_lines, entries)
+}
+
+fn build_crontab_text(other_lines: &[String], entries: &[CronEntry]) -> String {
+    let mut out: Vec<String> = other_lines.to_vec();
+    for e in entries {
+        let safe_title = e.title.replace(['\r', '\n', '|'], " ");
+        let safe_path = e.file_path.replace(['\r', '\n', '|'], "");
+        out.push(format!("# CHOST_CRON:{}|{}|{}", e.id, safe_title, safe_path));
+        if e.enabled {
+            out.push(format!("{} {}", e.schedule, e.command));
+        } else {
+            out.push(format!("#DISABLED# {} {}", e.schedule, e.command));
+        }
+    }
+    out.join("\n")
+}
+
+async fn handle_crons_list(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+) -> Response {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    let raw = read_raw_crontab();
+    let (_, entries) = parse_chost_crons(&raw);
+    Json(json!({ "success": true, "crons": entries })).into_response()
+}
+
+async fn handle_crons_save(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Json(req): Json<CronSaveReq>,
+) -> Response {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    let schedule = req.schedule.split_whitespace().collect::<Vec<_>>().join(" ");
+    if !is_valid_cron_schedule(&schedule) {
+        return Json(json!({ "success": false, "error": "Invalid cron schedule expression (5 fields required)" })).into_response();
+    }
+    let command = req.command.replace(['\r', '\n'], " ").trim().to_string();
+    if command.is_empty() {
+        return Json(json!({ "success": false, "error": "Command cannot be empty" })).into_response();
+    }
+    let file_path = req.file_path.unwrap_or_default().trim().to_string();
+    let title = req.title.unwrap_or_default().trim().to_string();
+
+    let raw = read_raw_crontab();
+    let (other_lines, mut entries) = parse_chost_crons(&raw);
+
+    let target_id = req.id.unwrap_or_default().trim().to_string();
+    let final_id = if !target_id.is_empty() {
+        target_id.clone()
+    } else {
+        format!("c_{}", chrono::Utc::now().timestamp_millis())
+    };
+
+    if let Some(existing) = entries.iter_mut().find(|e| e.id == final_id || (!file_path.is_empty() && e.file_path == file_path)) {
+        existing.title = title;
+        existing.file_path = file_path;
+        existing.schedule = schedule.clone();
+        existing.command = command.clone();
+        existing.enabled = req.enabled;
+    } else {
+        entries.push(CronEntry {
+            id: final_id.clone(),
+            title,
+            file_path,
+            schedule: schedule.clone(),
+            command: command.clone(),
+            enabled: req.enabled,
+        });
+    }
+
+    let next_raw = build_crontab_text(&other_lines, &entries);
+    match write_raw_crontab(&next_raw) {
+        Ok(_) => {
+            state.db.log_audit("admin", "CRON_SAVE", &final_id, &format!("{} {}", schedule, command));
+            Json(json!({ "success": true, "id": final_id, "crons": entries })).into_response()
+        }
+        Err(e) => Json(json!({ "success": false, "error": e })).into_response(),
+    }
+}
+
+async fn handle_crons_toggle(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Json(req): Json<CronToggleReq>,
+) -> Response {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    let raw = read_raw_crontab();
+    let (other_lines, mut entries) = parse_chost_crons(&raw);
+    let Some(item) = entries.iter_mut().find(|e| e.id == req.id) else {
+        return Json(json!({ "success": false, "error": "Cron job not found" })).into_response();
+    };
+    item.enabled = req.enabled;
+    let next_raw = build_crontab_text(&other_lines, &entries);
+    match write_raw_crontab(&next_raw) {
+        Ok(_) => {
+            state.db.log_audit("admin", "CRON_TOGGLE", &req.id, if req.enabled { "enabled" } else { "disabled" });
+            Json(json!({ "success": true, "crons": entries })).into_response()
+        }
+        Err(e) => Json(json!({ "success": false, "error": e })).into_response(),
+    }
+}
+
+async fn handle_crons_run(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Json(req): Json<CronRunReq>,
+) -> Response {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    let raw = read_raw_crontab();
+    let (_, entries) = parse_chost_crons(&raw);
+    let Some(item) = entries.iter().find(|e| e.id == req.id) else {
+        return Json(json!({ "success": false, "error": "Cron job not found" })).into_response();
+    };
+    let output = if cfg!(windows) {
+        Command::new("cmd").args(["/C", &item.command]).output()
+    } else {
+        Command::new("sh").args(["-c", &item.command]).output()
+    };
+    state.db.log_audit("admin", "CRON_RUN", &req.id, &item.command);
+    match output {
+        Ok(o) => {
+            let stdout = String::from_utf8_lossy(&o.stdout);
+            let stderr = String::from_utf8_lossy(&o.stderr);
+            Json(json!({
+                "success": o.status.success(),
+                "output": format!("{}{}", stdout, stderr)
+            })).into_response()
+        }
+        Err(e) => Json(json!({ "success": false, "output": e.to_string() })).into_response(),
+    }
+}
+
+async fn handle_crons_delete(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+) -> Response {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    let raw = read_raw_crontab();
+    let (other_lines, mut entries) = parse_chost_crons(&raw);
+    let before = entries.len();
+    entries.retain(|e| e.id != id);
+    if entries.len() == before {
+        return Json(json!({ "success": false, "error": "Cron job not found" })).into_response();
+    }
+    let next_raw = build_crontab_text(&other_lines, &entries);
+    match write_raw_crontab(&next_raw) {
+        Ok(_) => {
+            state.db.log_audit("admin", "CRON_DELETE", &id, "Deleted cron job");
+            Json(json!({ "success": true, "crons": entries })).into_response()
+        }
+        Err(e) => Json(json!({ "success": false, "error": e })).into_response(),
+    }
+}
+
 #[derive(Deserialize)]
 struct AuditsQuery {
     page: Option<i64>,
@@ -6504,6 +6788,10 @@ async fn main() {
         .route("/api/storage/clean", post(handle_storage_clean))
         .route("/api/files/list", get(handle_file_list))
         .route("/api/files", get(handle_file_read).post(handle_file_save))
+        .route("/api/crons", get(handle_crons_list).post(handle_crons_save))
+        .route("/api/crons/toggle", post(handle_crons_toggle))
+        .route("/api/crons/run", post(handle_crons_run))
+        .route("/api/crons/{id}", delete(handle_crons_delete))
         .route("/api/terminal", post(handle_terminal_exec))
         .route("/api/audits", get(handle_audits))
         .route("/api/panel/reset", post(handle_panel_reset))
