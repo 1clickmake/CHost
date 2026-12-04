@@ -124,7 +124,7 @@
   "logout": "退出登录",
   "change_pw": "修改密码",
   "ph_login_pw": "管理员密码",
-  "ph_site_domain": "域名 (例: chost.work)",
+  "ph_site_domain": "域名 (例: example.com)",
   "ph_site_port": "代理端口 (例: 3000)",
   "ph_sub_prefix": "子域名",
   "ph_sub_parent": "example.com",
@@ -488,8 +488,8 @@
   "err_db_missing_for_site": "⚠️ 尚未安装 MariaDB 数据库。\n请先在[运行环境商店]安装 MariaDB，或取消勾选自动创建数据库！",
   "empty_sites_list": "暂无已注册的站点数据。请在上方创建新站点或子域名。",
   "health_building": "⏳ 编译构建中...",
-  "err_invalid_domain": "⚠️ 域名格式不正确。\n（例如: example.com 或 sub.chost.work）",
-  "err_invalid_subdomain": "⚠️ 子域名前缀或主域名格式不正确。\n（例如: 前缀 g5 + 域名 chost.work）",
+  "err_invalid_domain": "⚠️ 域名格式不正确。\n（例如: example.com 或 sub.example.com）",
+  "err_invalid_subdomain": "⚠️ 子域名前缀或主域名格式不正确。\n（例如: 前缀 g5 + 域名 example.com）",
   "btn_reset_form_title": "重置输入表单",
   "msg_file_path_req": "⚠️ 请输入文件路径。",
   "msg_file_saving": "⏳ 保存中...",
@@ -551,5 +551,12 @@
   "cron_col_sched": "周期",
   "cron_col_cmd": "任务 / 命令",
   "cron_col_act": "操作",
-  "cron_empty": "暂无定时任务。"
+  "cron_empty": "暂无定时任务。",
+  "dl_title": "🌐 默认语言设置 (Default Language)",
+  "guide_default_lang": "💡 <strong>提示:</strong> 设置首次访问面板时使用的默认语言，仍可通过顶部语言选择器随时切换。",
+  "dl_saved": "✅ 已保存",
+  "fw_info_crust": "CRust — 基于 Rust(Axum) + SQLite FTS5 的超高速社区与插件 CMS",
+  "fw_info_cboard": "CBoard — 支持深浅模式与模块化插件的现代 PHP 社区论坛",
+  "fw_btn_github": "GitHub ↗",
+  "fw_btn_demo": "在线演示 ↗"
 }

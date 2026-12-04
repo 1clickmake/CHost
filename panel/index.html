@@ -170,6 +170,24 @@
         </section>
 
         <section id="tab-settings" class="hidden">
+          <div class="card" style="margin-bottom:16px;border-color:rgba(16,185,129,.35)">
+            <h3 style="margin-bottom:10px;font-size:15px" data-i18n="dl_title">🌐 기본 언어 설정 (Default Language)</h3>
+            <div class="guide-sky" data-i18n="guide_default_lang">
+              💡 <strong>안내:</strong> 패널에 처음 접속하거나 새 브라우저에서 열 때 사용할 기본 국가 언어를 고정합니다. 상단 언어 선택기를 통한 실시간 전환도 그대로 유지됩니다.
+            </div>
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+              <select id="panel-default-lang-select" style="max-width:260px">
+                <option value="en">🇺🇸 English (Default)</option>
+                <option value="ko">🇰🇷 한국어</option>
+                <option value="ja">🇯🇵 日本語</option>
+                <option value="zh-CN">🇨🇳 中文 (简体)</option>
+                <option value="es">🇪🇸 Español</option>
+              </select>
+              <button class="btn btn-primary btn-sm" onclick="saveDefaultLangSetting()" data-i18n="btn_save">저장</button>
+              <span id="panel-default-lang-msg" style="font-size:12px"></span>
+            </div>
+          </div>
+
           <div class="card" style="margin-bottom:16px;border-color:rgba(56,189,248,.35)">
             <h3 style="margin-bottom:10px;font-size:15px" data-i18n="tz_title">🕒 표시 시간대 설정 (Display Timezone)</h3>
             <div class="guide-sky" data-i18n="guide_tz">
@@ -401,6 +419,7 @@
               <label style="display:flex;align-items:center;gap:6px;font-size:13px;flex:0 0 auto" data-i18n-title="tip_ftp" title="파일 업로드를 위한 전용 FTP/SFTP 계정 자동 생성"><input type="checkbox" id="sub-ssh" style="width:auto" onchange="toggleProvisionInputs()" /> <span data-i18n="chk_ftp">Create FTP/SFTP (파일 접속 계정 생성)</span></label>
               <label style="display:flex;align-items:center;gap:6px;font-size:13px;flex:0 0 auto" data-i18n-title="tip_db" title="MariaDB/MySQL 데이터베이스 및 전용 계정 자동 생성"><input type="checkbox" id="sub-db" style="width:auto" onchange="toggleProvisionInputs()" /> <span data-i18n="chk_db">Auto Create DB (데이터베이스 자동 생성)</span> <span id="db-guard-badge"></span></label>
             </div>
+            <div id="sub-fw-info" class="hidden" style="margin-top:10px;padding:9px 12px;border-radius:8px;background:rgba(56,189,248,0.08);border:1px solid rgba(56,189,248,0.28);font-size:12.5px;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap"></div>
             <div id="ftp-custom-row" class="row hidden" style="margin-top:10px">
               <input id="sub-ftp-user" oninput="this.dataset.auto='0'" data-i18n-ph="ph_ftp_user" placeholder="FTP/SFTP 아이디 (비우면 도메인명_ftp 자동생성)" />
               <input id="sub-ftp-pass" type="text" data-i18n-ph="ph_ftp_pass" placeholder="FTP/SFTP 비밀번호 (비우면 난수 자동생성)" />
@@ -411,7 +430,7 @@
               <input id="sub-db-pass" type="text" data-i18n-ph="ph_db_pass" placeholder="DB 비밀번호 (비우면 난수 자동생성)" />
             </div>
             <div class="warn-box" data-i18n="site_uncheck_warn">⚠️ 위에서 체크하지 않은 항목(FTP/SFTP, DB)은 사이트 생성 시 세팅되지 않습니다. 게시판(CBoard, 그누보드, 워드프레스 등)을 설치하려면 'Auto Create DB'를 꼭 체크해 주세요! (아이디/비번 입력칸을 비워두면 '도메인명_ftp', '도메인명_db' 이름과 랜덤 비밀번호가 자동 생성됩니다.)</div>
-            <div class="field-hint" id="sub-wizard-hint" data-i18n="site_wizard_hint">💡 고객 도메인(aaa.com) 또는 서브도메인(sub.chost.work) 모두 동일하게 언어·프레임워크·SSL·FTP/SFTP·DB를 한 번에 생성할 수 있습니다.</div>
+            <div class="field-hint" id="sub-wizard-hint" data-i18n="site_wizard_hint">💡 Both custom domains (example.com) and subdomains (sub.example.com) can be provisioned with runtime, framework, SSL, FTP/SFTP, and DB in one step.</div>
             <div style="margin-top:14px">
               <button id="btn-create-site" class="btn btn-primary" style="min-width:200px" onclick="createUnifiedSite()" data-i18n="btn_create_site">🚀 Create Site (사이트 생성)</button>
             </div>
@@ -942,12 +961,14 @@ async function api(url, opts = {}) {
   return res.json();
 }
 async function checkAuth() {
-  const savedLang = localStorage.getItem('chost_lang') || 'ko';
+  const r = await api('/api/auth/me');
+  const savedLang = localStorage.getItem('chost_lang') || (r && r.default_lang) || 'en';
   const sel = document.getElementById('lang-select');
   if (sel) sel.value = savedLang;
+  const defSel = document.getElementById('panel-default-lang-select');
+  if (defSel && r && r.default_lang) defSel.value = r.default_lang;
   await loadLocale(savedLang);
-  const r = await api('/api/auth/me');
-  if (r.authenticated) {
+  if (r && r.authenticated) {
     document.getElementById('login-view').classList.add('hidden');
     document.getElementById('app-view').classList.remove('hidden');
     refreshAll();
@@ -1037,6 +1058,27 @@ function opsMsg(id, ok, text) {
   if (!el) return;
   el.style.color = ok ? '#6ee7b7' : '#fca5a5';
   el.textContent = text;
+}
+async function saveDefaultLangSetting() {
+  const sel = document.getElementById('panel-default-lang-select');
+  if (!sel) return;
+  const lang = sel.value;
+  try {
+    const r = await api('/api/settings/default-lang', {
+      method: 'POST',
+      body: JSON.stringify({ lang })
+    });
+    if (r && r.success) {
+      const topSel = document.getElementById('lang-select');
+      if (topSel) topSel.value = lang;
+      await loadLocale(lang);
+      opsMsg('panel-default-lang-msg', true, t('dl_saved', '✅ Saved'));
+    } else {
+      opsMsg('panel-default-lang-msg', false, '❌ ' + (r?.error || 'Failed'));
+    }
+  } catch (e) {
+    opsMsg('panel-default-lang-msg', false, '❌ ' + e);
+  }
 }
 async function loadPanelDomainSetting() {
   try {
@@ -1423,14 +1465,14 @@ async function createUnifiedSite() {
     if (mode === 'domain') {
       const domVal = document.getElementById('site-domain').value.trim();
       if (!domainRegex.test(domVal)) {
-        alert(t('err_invalid_domain', '⚠️ 올바른 도메인 형식이 아닙니다.\n(예: example.com 또는 sub.chost.work)'));
+        alert(t('err_invalid_domain', '⚠️ Invalid domain format.\n(e.g. example.com or sub.example.com)'));
         return;
       }
     } else {
       const pfxVal = document.getElementById('sub-prefix').value.trim();
       const parVal = document.getElementById('sub-parent').value.trim();
       if (!prefixRegex.test(pfxVal) || !domainRegex.test(parVal)) {
-        alert(t('err_invalid_subdomain', '⚠️ 서브도메인 또는 기본 도메인 형식이 올바르지 않습니다.\n(예: 접두사 g5 + 도메인 chost.work)'));
+        alert(t('err_invalid_subdomain', '⚠️ Invalid subdomain or parent domain format.\n(e.g. prefix app + domain example.com)'));
         return;
       }
     }
@@ -1614,6 +1656,34 @@ function onSubFwChange() {
     langEl.value = 'static';
     onSubLangChange();
   }
+  updateSubFwInfo(fw);
+}
+function updateSubFwInfo(fw) {
+  const box = document.getElementById('sub-fw-info');
+  if (!box) return;
+  const meta = {
+    crust: {
+      text: t('fw_info_crust', 'CRust — Ultra-fast Rust (Axum + SQLite FTS5) community & plugin CMS'),
+      gh: 'https://github.com/1clickmake/CRust',
+      demo: 'https://crust.cmake.work'
+    },
+    cmake_board: {
+      text: t('fw_info_cboard', 'CBoard — Modern PHP community board with dark/light mode & modular plugins'),
+      gh: 'https://github.com/1clickmake/CBoard',
+      demo: 'https://cboard.cmake.work'
+    }
+  }[fw];
+  if (!meta) {
+    box.classList.add('hidden');
+    box.style.display = 'none';
+    box.innerHTML = '';
+    return;
+  }
+  const ghLabel = escHtml(t('fw_btn_github', 'GitHub ↗'));
+  const demoLabel = escHtml(t('fw_btn_demo', 'Live Demo ↗'));
+  box.innerHTML = `<span style="color:#e2e8f0">💡 ${escHtml(meta.text)}</span><span style="display:inline-flex;gap:6px;flex-shrink:0"><a href="${meta.gh}" target="_blank" rel="noopener" class="btn btn-sm" style="padding:3px 10px;font-size:12px;text-decoration:none">${ghLabel}</a><a href="${meta.demo}" target="_blank" rel="noopener" class="btn btn-sm" style="padding:3px 10px;font-size:12px;text-decoration:none;border-color:rgba(56,189,248,.4);color:#38bdf8">${demoLabel}</a></span>`;
+  box.classList.remove('hidden');
+  box.style.display = 'flex';
 }
 function openPwModal() {
   document.getElementById('pw-cur').value = '';

@@ -257,9 +257,11 @@ async fn serve_panel() -> Response {
 }
 
 async fn handle_auth_me(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Response {
+    let default_lang = state.db.get_setting("default_lang", "en");
     Json(json!({
         "success": true,
-        "authenticated": is_authed(&state, &headers)
+        "authenticated": is_authed(&state, &headers),
+        "default_lang": default_lang
     }))
     .into_response()
 }
@@ -344,7 +346,7 @@ async fn handle_change_password(
     if !verify_password(&stored, req.current_password.trim()) {
         return (
             StatusCode::BAD_REQUEST,
-            Json(json!({ "success": false, "error": "현재 비밀번호가 일치하지 않습니다." })),
+            Json(json!({ "success": false, "error": "Current password is incorrect." })),
         )
             .into_response();
     }
@@ -352,7 +354,7 @@ async fn handle_change_password(
     if new_pw.len() < 4 {
         return (
             StatusCode::BAD_REQUEST,
-            Json(json!({ "success": false, "error": "새 비밀번호는 4자 이상 입력해 주세요." })),
+            Json(json!({ "success": false, "error": "New password must be at least 4 characters." })),
         )
             .into_response();
     }
@@ -857,7 +859,7 @@ fn provision_database(domain: &str, custom_db: Option<&str>, custom_user: Option
         }),
         _ => json!({
             "created": false,
-            "note": "MariaDB/MySQL이 설치되어 있지 않거나 root 소켓 접속이 필요합니다."
+            "note": "MariaDB/MySQL is not installed or root socket access is required."
         }),
     }
 }
@@ -1176,7 +1178,7 @@ async fn handle_create_site(
     if !is_valid_domain(&domain) {
         return (
             StatusCode::BAD_REQUEST,
-            Json(json!({ "success": false, "error": "올바른 도메인 형식이 아닙니다. (예: example.com)" })),
+            Json(json!({ "success": false, "error": "Invalid domain format. (e.g. example.com)" })),
         )
             .into_response();
     }
@@ -1817,6 +1819,49 @@ struct AlertSettingsReq {
 }
 
 #[derive(Debug, Deserialize)]
+struct DefaultLangReq {
+    lang: String,
+}
+
+async fn handle_default_lang_get(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Response {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    Json(json!({
+        "success": true,
+        "default_lang": state.db.get_setting("default_lang", "en")
+    }))
+    .into_response()
+}
+
+async fn handle_default_lang_save(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Json(req): Json<DefaultLangReq>,
+) -> Response {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    let lang = req.lang.trim();
+    if !["en", "ko", "ja", "zh-CN", "es"].contains(&lang) {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "success": false, "error": "Unsupported language code." })),
+        )
+            .into_response();
+    }
+    if let Err(e) = state.db.set_setting("default_lang", lang) {
+        return (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "success": false, "error": e.to_string() })),
+        )
+            .into_response();
+    }
+    state.db.log_audit("admin", "DEFAULT_LANG", lang, "Updated panel default language");
+    Json(json!({ "success": true, "default_lang": lang })).into_response()
+}
+
+#[derive(Debug, Deserialize)]
 struct PanelDomainReq {
     domain: String,
     ssl: Option<bool>,
@@ -1858,14 +1903,14 @@ async fn handle_panel_domain_save(
         return Json(json!({
             "success": true,
             "domain": "",
-            "message": "✅ 패널 접속 도메인 연결이 해제되었습니다."
+            "message": "✅ Panel domain binding has been removed."
         })).into_response();
     }
 
     if !domain.contains('.') || domain.contains(' ') || domain.contains('/') || domain.contains(';') {
         return (StatusCode::BAD_REQUEST, Json(json!({
             "success": false,
-            "error": "유효하지 않은 도메인 형식입니다. (예: panel.mydomain.com)"
+            "error": "Invalid domain format. (e.g. panel.example.com)"
         }))).into_response();
     }
 
@@ -1888,7 +1933,7 @@ async fn handle_panel_domain_save(
     if let Err(e) = std::fs::write(avail_path, &nginx_conf) {
         return (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({
             "success": false,
-            "error": format!("Nginx 설정 저장 실패: {}", e)
+            "error": format!("Failed to save Nginx config: {}", e)
         }))).into_response();
     }
     let _ = std::fs::remove_file(enabled_path);
@@ -1907,13 +1952,13 @@ async fn handle_panel_domain_save(
             let _ = std::fs::remove_file(enabled_path);
             return (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({
                 "success": false,
-                "error": format!("Nginx 문법 오류: {}", err_str)
+                "error": format!("Nginx syntax error: {}", err_str)
             }))).into_response();
         }
         Err(e) => {
             return (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({
                 "success": false,
-                "error": format!("Nginx 실행 오류: {}", e)
+                "error": format!("Nginx execution error: {}", e)
             }))).into_response();
         }
     }
@@ -1938,10 +1983,10 @@ async fn handle_panel_domain_save(
             }
             Ok(o) => {
                 let err_str = String::from_utf8_lossy(&o.stderr).to_string();
-                ssl_note = format!(" (SSL 발급 실패로 HTTP로 연결됨: {})", err_str.lines().last().unwrap_or("DNS 확인 필요"));
+                ssl_note = format!(" (Connected via HTTP due to SSL failure: {})", err_str.lines().last().unwrap_or("Check DNS"));
             }
             Err(e) => {
-                ssl_note = format!(" (certbot 실행 불가: {})", e);
+                ssl_note = format!(" (certbot unavailable: {})", e);
             }
         }
     }
@@ -1960,7 +2005,7 @@ async fn handle_panel_domain_save(
         "entry": entry,
         "ssl_active": ssl_ok,
         "url": access_url,
-        "message": format!("✅ 적용 완료! 이제 {} 로 패널에 접속할 수 있습니다.{}", access_url, ssl_note)
+        "message": format!("✅ Applied! You can now access the panel at {}.{}", access_url, ssl_note)
     })).into_response()
 }
 
@@ -4093,9 +4138,9 @@ async fn handle_switch_site_php(
             .unwrap_or(false);
         if !FsPath::new(&sock).exists() && !svc_active {
             let err_msg = if FsPath::new(&bin).exists() {
-                format!("PHP {} FPM 서비스가 실행 중이 아닙니다. [런타임 스토어]에서 상태를 확인해 주세요.", ver)
+                format!("PHP {} FPM service is not running. Please check [Runtime Store].", ver)
             } else {
-                format!("PHP {} 버전이 서버에 설치되어 있지 않습니다. [런타임 스토어]에서 먼저 설치해 주세요.", ver)
+                format!("PHP {} is not installed. Please install it from [Runtime Store] first.", ver)
             };
             return (StatusCode::BAD_REQUEST, Json(json!({ "success": false, "error": err_msg }))).into_response();
         }
@@ -4266,20 +4311,20 @@ async fn handle_runtimes_status(State(state): State<Arc<AppState>>, headers: Hea
     let nginx_active = service_is_active("nginx");
     let apache_active = service_is_active("apache2");
     let items = json!([
-        { "id": "nginx", "name": "Nginx", "category": "web", "desc": "고성능 웹서버 & 리버스 프록시", "installed": nginx_active, "binary_present": cmd_exists("nginx"), "active": nginx_active },
-        { "id": "apache2", "name": "Apache2", "category": "web", "desc": ".htaccess 호환 전통 웹서버", "installed": apache_active, "binary_present": cmd_exists("apache2"), "active": apache_active },
-        { "id": "mariadb", "name": "MariaDB (MySQL)", "category": "db", "desc": "MySQL 호환 관계형 데이터베이스", "installed": cmd_exists("mariadb") || cmd_exists("mysql") },
-        { "id": "certbot", "name": "Certbot (SSL)", "category": "web", "desc": "Let's Encrypt 무료 HTTPS 자동발급", "installed": cmd_exists("certbot") },
-        { "id": "postgresql", "name": "PostgreSQL", "category": "db", "desc": "고급 오픈소스 관계형 데이터베이스", "installed": FsPath::new("/usr/lib/postgresql").exists() },
-        { "id": "php8.4", "name": "PHP 8.4", "category": "lang", "desc": "최신 PHP / 신규 프레임워크", "installed": FsPath::new("/usr/sbin/php-fpm8.4").exists() || cmd_exists("php8.4") },
-        { "id": "php8.3", "name": "PHP 8.3", "category": "lang", "desc": "최신 PHP-FPM 런타임 (CBoard/WordPress 권장)", "installed": FsPath::new("/usr/sbin/php-fpm8.3").exists() || cmd_exists("php8.3") },
-        { "id": "php8.2", "name": "PHP 8.2", "category": "lang", "desc": "안정화 PHP-FPM 런타임", "installed": FsPath::new("/usr/sbin/php-fpm8.2").exists() || cmd_exists("php8.2") },
-        { "id": "php8.1", "name": "PHP 8.1", "category": "lang", "desc": "안정 PHP / 호환용", "installed": FsPath::new("/usr/sbin/php-fpm8.1").exists() || cmd_exists("php8.1") },
-        { "id": "php7.4", "name": "PHP 7.4", "category": "lang", "desc": "레거시 그누보드5 / 구형 PHP 호환", "installed": FsPath::new("/usr/sbin/php-fpm7.4").exists() || cmd_exists("php7.4") },
-        { "id": "python3", "name": "Python 3 (pip/venv)", "category": "lang", "desc": "FastAPI / Django / Flask 런타임", "installed": cmd_exists("python3") && cmd_exists("pip3") },
-        { "id": "node", "name": "Node.js 22 LTS", "category": "lang", "desc": "Next.js / Express / React 런타임", "installed": cmd_exists("node") },
-        { "id": "rust", "name": "Rust (cargo)", "category": "lang", "desc": "CRust / 초고속 시스템 웹 런타임", "installed": FsPath::new("/root/.cargo/bin/cargo").exists() || cmd_exists("cargo") },
-        { "id": "java", "name": "OpenJDK 21 LTS", "category": "lang", "desc": "Spring Boot / Java 런타임", "installed": cmd_exists("java") }
+        { "id": "nginx", "name": "Nginx", "category": "web", "desc": "High-performance web server & reverse proxy", "installed": nginx_active, "binary_present": cmd_exists("nginx"), "active": nginx_active },
+        { "id": "apache2", "name": "Apache2", "category": "web", "desc": "Classic web server with .htaccess support", "installed": apache_active, "binary_present": cmd_exists("apache2"), "active": apache_active },
+        { "id": "mariadb", "name": "MariaDB (MySQL)", "category": "db", "desc": "MySQL-compatible relational database", "installed": cmd_exists("mariadb") || cmd_exists("mysql") },
+        { "id": "certbot", "name": "Certbot (SSL)", "category": "web", "desc": "Automated free HTTPS via Let's Encrypt", "installed": cmd_exists("certbot") },
+        { "id": "postgresql", "name": "PostgreSQL", "category": "db", "desc": "Advanced open-source relational database", "installed": FsPath::new("/usr/lib/postgresql").exists() },
+        { "id": "php8.4", "name": "PHP 8.4", "category": "lang", "desc": "Latest PHP for modern frameworks", "installed": FsPath::new("/usr/sbin/php-fpm8.4").exists() || cmd_exists("php8.4") },
+        { "id": "php8.3", "name": "PHP 8.3", "category": "lang", "desc": "Modern PHP-FPM runtime (Recommended for CBoard/WordPress)", "installed": FsPath::new("/usr/sbin/php-fpm8.3").exists() || cmd_exists("php8.3") },
+        { "id": "php8.2", "name": "PHP 8.2", "category": "lang", "desc": "Stable PHP-FPM runtime", "installed": FsPath::new("/usr/sbin/php-fpm8.2").exists() || cmd_exists("php8.2") },
+        { "id": "php8.1", "name": "PHP 8.1", "category": "lang", "desc": "Legacy-compatible PHP runtime", "installed": FsPath::new("/usr/sbin/php-fpm8.1").exists() || cmd_exists("php8.1") },
+        { "id": "php7.4", "name": "PHP 7.4", "category": "lang", "desc": "Legacy Gnuboard5 / older PHP compatibility", "installed": FsPath::new("/usr/sbin/php-fpm7.4").exists() || cmd_exists("php7.4") },
+        { "id": "python3", "name": "Python 3 (pip/venv)", "category": "lang", "desc": "FastAPI / Django / Flask runtime", "installed": cmd_exists("python3") && cmd_exists("pip3") },
+        { "id": "node", "name": "Node.js 22 LTS", "category": "lang", "desc": "Next.js / Express / React runtime", "installed": cmd_exists("node") },
+        { "id": "rust", "name": "Rust (cargo)", "category": "lang", "desc": "CRust / high-speed systems web runtime", "installed": FsPath::new("/root/.cargo/bin/cargo").exists() || cmd_exists("cargo") },
+        { "id": "java", "name": "OpenJDK 21 LTS", "category": "lang", "desc": "Spring Boot / Java runtime", "installed": cmd_exists("java") }
     ]);
     Json(json!({
         "success": true,
@@ -4323,14 +4368,14 @@ async fn handle_runtimes_install(
     if req.items.is_empty() {
         return (
             StatusCode::BAD_REQUEST,
-            Json(json!({ "success": false, "error": "설치할 패키지를 하나 이상 선택해 주세요." })),
+            Json(json!({ "success": false, "error": "Please select at least one package to install." })),
         )
             .into_response();
     }
     if state.install_running.swap(true, Ordering::SeqCst) {
         return (
             StatusCode::CONFLICT,
-            Json(json!({ "success": false, "error": "이미 패키지 설치가 진행 중입니다." })),
+            Json(json!({ "success": false, "error": "Package installation is already in progress." })),
         )
             .into_response();
     }
@@ -4351,7 +4396,7 @@ async fn handle_runtimes_install(
 
         if cfg!(unix) {
             let run_step = |label: &str, cmd: &str| {
-                append(&format!("\n>>> [{}] 설치 중...", label));
+                append(&format!("\n>>> Installing [{}]...", label));
                 match Command::new("bash").args(["-c", cmd]).output() {
                     Ok(o) => {
                         let out = String::from_utf8_lossy(&o.stdout);
@@ -4365,12 +4410,12 @@ async fn handle_runtimes_install(
                             for l in tail_err.into_iter().rev() {
                                 append(&format!("[ERR] {}", l));
                             }
-                            append(&format!(">>> [{}] 실패 (code: {:?})", label, o.status.code()));
+                            append(&format!(">>> [{}] failed (code: {:?})", label, o.status.code()));
                         } else {
-                            append(&format!(">>> [{}] 완료!", label));
+                            append(&format!(">>> [{}] completed!", label));
                         }
                     }
-                    Err(e) => append(&format!(">>> [{}] 실행 오류: {}", label, e)),
+                    Err(e) => append(&format!(">>> [{}] execution error: {}", label, e)),
                 }
             };
 
@@ -4404,11 +4449,11 @@ async fn handle_runtimes_install(
                 }
             }
             if items.iter().any(|x| x == "nginx" || x == "apache2") {
-                append("\n>>> 기존 사이트 설정을 새 웹서버 형식으로 이전합니다...");
+                append("\n>>> Migrating existing site configs to the new web server...");
                 let rep = migrate_sites_to_active_webserver(&st.db);
-                append(&format!(">>> 이전 결과: {}", rep));
+                append(&format!(">>> Migration result: {}", rep));
             }
-            append("\n=== 모든 선택 패키지 설치 작업이 종료되었습니다 ===");
+            append("\n=== All selected package installations finished ===");
         } else {
             append("Non-Unix environment: simulated install complete.");
         }
@@ -4433,7 +4478,7 @@ async fn handle_runtimes_uninstall(
     if target.is_empty() {
         return (
             StatusCode::BAD_REQUEST,
-            Json(json!({ "success": false, "error": "삭제할 패키지 ID가 올바르지 않습니다." })),
+            Json(json!({ "success": false, "error": "Invalid package ID to uninstall." })),
         )
             .into_response();
     }
@@ -4441,7 +4486,7 @@ async fn handle_runtimes_uninstall(
     if state.install_running.swap(true, Ordering::SeqCst) {
         return (
             StatusCode::CONFLICT,
-            Json(json!({ "success": false, "error": "이미 다른 패키지 설치 또는 삭제 작업이 진행 중입니다." })),
+            Json(json!({ "success": false, "error": "Another package install/uninstall task is already in progress." })),
         )
             .into_response();
     }
@@ -4462,7 +4507,7 @@ async fn handle_runtimes_uninstall(
                     Json(json!({
                         "success": false,
                         "error": format!(
-                            "현재 등록된 사이트 [{}]에서 {}을(를) 사용 중입니다. 사이트 설정에서 PHP 버전을 먼저 변경해 주세요.",
+                            "Site [{}] is currently using {}. Change its PHP version in site settings first.",
                             in_use.join(", "),
                             target
                         )
@@ -4483,7 +4528,7 @@ async fn handle_runtimes_uninstall(
                 StatusCode::BAD_REQUEST,
                 Json(json!({
                     "success": false,
-                    "error": "현재 유일하게 동작 중인 웹서버입니다. 삭제 전 대체 웹서버를 먼저 가동하거나 강제 확인이 필요합니다."
+                    "error": "This is the only active web server. Start another web server first or force confirm."
                 })),
             )
                 .into_response();
@@ -4513,7 +4558,7 @@ async fn handle_runtimes_uninstall(
 
         if cfg!(unix) {
             let run_step = |label: &str, cmd: &str| {
-                append(&format!("\n>>> [{}] 패키지 삭제 중...", label));
+                append(&format!("\n>>> Uninstalling [{}]...", label));
                 match Command::new("bash").args(["-c", cmd]).output() {
                     Ok(o) => {
                         let out = String::from_utf8_lossy(&o.stdout);
@@ -4527,12 +4572,12 @@ async fn handle_runtimes_uninstall(
                             for l in tail_err.into_iter().rev() {
                                 append(&format!("[ERR] {}", l));
                             }
-                            append(&format!(">>> [{}] 실패 (code: {:?})", label, o.status.code()));
+                            append(&format!(">>> [{}] failed (code: {:?})", label, o.status.code()));
                         } else {
-                            append(&format!(">>> [{}] 삭제 완료!", label));
+                            append(&format!(">>> [{}] uninstalled!", label));
                         }
                     }
-                    Err(e) => append(&format!(">>> [{}] 실행 오류: {}", label, e)),
+                    Err(e) => append(&format!(">>> [{}] execution error: {}", label, e)),
                 }
             };
 
@@ -4551,9 +4596,9 @@ async fn handle_runtimes_uninstall(
                 "node" => run_step("Node.js", "DEBIAN_FRONTEND=noninteractive apt-get remove -y nodejs && rm -f /etc/apt/sources.list.d/nodesource.list && apt-get autoremove -y"),
                 "rust" => run_step("Rust", "rustup self uninstall -y 2>/dev/null || rm -rf /root/.cargo /root/.rustup"),
                 "java" => run_step("OpenJDK 21", "DEBIAN_FRONTEND=noninteractive apt-get remove -y openjdk-21-jdk openjdk-21-jre-headless && apt-get autoremove -y"),
-                _ => append(&format!(">>> 알 수 없는 패키지 ID: {}", pkg_id)),
+                _ => append(&format!(">>> Unknown package ID: {}", pkg_id)),
             }
-            append("\n=== 패키지 삭제 작업이 종료되었습니다 ===");
+            append("\n=== Package uninstallation finished ===");
         } else {
             append("Non-Unix environment: simulated uninstall complete.");
         }
@@ -4844,7 +4889,7 @@ async fn handle_db_browse(
     }
     let table = sanitize_ident(Some(&q.table), 64);
     if table.is_empty() {
-        return Json(json!({ "success": false, "error": "유효하지 않은 테이블명입니다." })).into_response();
+        return Json(json!({ "success": false, "error": "Invalid table name." })).into_response();
     }
     let page = q.page.unwrap_or(1).max(1);
     let per_page = q.per_page.unwrap_or(20).clamp(5, 100);
@@ -4853,7 +4898,7 @@ async fn handle_db_browse(
     match q.kind.as_str() {
         "sqlite" => {
             let Ok(conn) = Connection::open(q.db.trim()) else {
-                return Json(json!({ "success": false, "error": "SQLite DB를 열 수 없습니다." })).into_response();
+                return Json(json!({ "success": false, "error": "Failed to open SQLite database." })).into_response();
             };
             let pragma_sql = format!("PRAGMA table_info(\"{}\")", table);
             let mut cols: Vec<Value> = Vec::new();
@@ -4934,7 +4979,7 @@ async fn handle_db_browse(
         "mariadb" => {
             let db = sanitize_ident(Some(&q.db), 32);
             if db.is_empty() || !cfg!(unix) {
-                return Json(json!({ "success": false, "error": "유효하지 않은 DB입니다." })).into_response();
+                return Json(json!({ "success": false, "error": "Invalid database." })).into_response();
             }
             let desc_out = Command::new("mysql").args(["-D", &db, "-N", "-B", "-e", &format!("DESCRIBE `{}`;", table)]).output();
             let mut cols: Vec<Value> = Vec::new();
@@ -4993,7 +5038,7 @@ async fn handle_db_browse(
         "pg" => {
             let db = sanitize_ident(Some(&q.db), 64);
             if db.is_empty() || !cfg!(unix) {
-                return Json(json!({ "success": false, "error": "유효하지 않은 DB입니다." })).into_response();
+                return Json(json!({ "success": false, "error": "Invalid database." })).into_response();
             }
             let pk_q = format!(
                 "SELECT a.attname FROM pg_index i JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = ANY(i.indkey) WHERE i.indrelid = '{}'::regclass AND i.indisprimary LIMIT 1;",
@@ -5101,7 +5146,7 @@ async fn handle_db_row_insert(
         }
     }
     if table.is_empty() || cols.is_empty() {
-        return Json(json!({ "success": false, "error": "입력된 컬럼 값이 없습니다." })).into_response();
+        return Json(json!({ "success": false, "error": "No column values provided." })).into_response();
     }
     match req.kind.as_str() {
         "sqlite" => {
@@ -5190,7 +5235,7 @@ async fn handle_db_row_update(
         return Json(json!({ "success": false, "error": "No values provided." })).into_response();
     };
     if table.is_empty() || pk_col.is_empty() || pk_val.is_empty() {
-        return Json(json!({ "success": false, "error": "PK 컬럼 정보가 없어 수정할 수 없습니다." })).into_response();
+        return Json(json!({ "success": false, "error": "Cannot update row without primary key information." })).into_response();
     }
     let mut cols: Vec<String> = Vec::new();
     let mut raw_vals: Vec<Option<String>> = Vec::new();
@@ -5213,7 +5258,7 @@ async fn handle_db_row_update(
         }
     }
     if cols.is_empty() {
-        return Json(json!({ "success": false, "error": "수정할 컬럼이 없습니다." })).into_response();
+        return Json(json!({ "success": false, "error": "No columns to update." })).into_response();
     }
     match req.kind.as_str() {
         "sqlite" => {
@@ -5299,7 +5344,7 @@ async fn handle_db_row_delete(
     let pk_col = if pk_col_raw == "_chost_rowid" { "rowid".to_string() } else { sanitize_ident(Some(pk_col_raw), 64) };
     let pk_val = req.pk_val.unwrap_or_default();
     if table.is_empty() || pk_col.is_empty() || pk_val.is_empty() {
-        return Json(json!({ "success": false, "error": "PK 컬럼 정보가 없어 삭제할 수 없습니다." })).into_response();
+        return Json(json!({ "success": false, "error": "Cannot delete row without primary key information." })).into_response();
     }
     match req.kind.as_str() {
         "sqlite" => {
@@ -5360,7 +5405,7 @@ async fn handle_db_hash(
         return unauthorized();
     }
     if req.plain.is_empty() {
-        return Json(json!({ "success": false, "error": "평문 비밀번호를 입력하세요." })).into_response();
+        return Json(json!({ "success": false, "error": "Please enter a plaintext password." })).into_response();
     }
     match req.algo.as_str() {
         "argon2id" => Json(json!({ "success": true, "hash": db::hash_password(&req.plain) })).into_response(),
@@ -5377,7 +5422,7 @@ async fn handle_db_hash(
                     let h = String::from_utf8_lossy(&o.stdout).trim().to_string();
                     Json(json!({ "success": true, "hash": h })).into_response()
                 }
-                _ => Json(json!({ "success": false, "error": "Bcrypt 변환에는 PHP CLI 설치가 필요합니다. (런타임 스토어에서 PHP 설치 또는 Argon2id 사용)" })).into_response(),
+                _ => Json(json!({ "success": false, "error": "PHP CLI is required for Bcrypt hashing. (Install PHP from Runtime Store or use Argon2id)" })).into_response(),
             }
         }
         _ => Json(json!({ "success": false, "error": "Unsupported algorithm" })).into_response(),
@@ -5918,7 +5963,7 @@ async fn handle_update_site_credentials(
         } else {
             return (
                 StatusCode::BAD_REQUEST,
-                Json(json!({ "success": false, "error": info.get("note").and_then(|v| v.as_str()).unwrap_or("DB 생성 실패") })),
+                Json(json!({ "success": false, "error": info.get("note").and_then(|v| v.as_str()).unwrap_or("Failed to create database") })),
             )
                 .into_response();
         }
@@ -5933,7 +5978,7 @@ async fn handle_update_site_credentials(
             if !out.map(|o| o.status.success()).unwrap_or(false) {
                 return (
                     StatusCode::INTERNAL_SERVER_ERROR,
-                    Json(json!({ "success": false, "error": "MariaDB 비밀번호 변경 실패" })),
+                    Json(json!({ "success": false, "error": "Failed to change MariaDB password" })),
                 )
                     .into_response();
             }
@@ -6080,7 +6125,7 @@ async fn handle_save_site_conf(
     }
     if let Err(err) = reload_active_webserver(ws) {
         let _ = fs::write(&conf_path, backup);
-        return (StatusCode::BAD_REQUEST, Json(json!({ "success": false, "error": format!("문법 오류로 자동 복구됨: {}", err) }))).into_response();
+        return (StatusCode::BAD_REQUEST, Json(json!({ "success": false, "error": format!("Auto-reverted due to syntax error: {}", err) }))).into_response();
     }
     state.db.log_audit("admin", "SAVE_SITE_CONF", &site.domain, &format!("ws={}", ws));
     Json(json!({ "success": true })).into_response()
@@ -6137,7 +6182,7 @@ async fn handle_save_site_domains(
         }
     }
     if !replaced {
-        return (StatusCode::BAD_REQUEST, Json(json!({ "success": false, "error": "server_name / ServerName 지시어를 찾을 수 없습니다." }))).into_response();
+        return (StatusCode::BAD_REQUEST, Json(json!({ "success": false, "error": "Could not find server_name / ServerName directive." }))).into_response();
     }
     let next = lines.join("\n") + "\n";
     let _ = fs::write(&conf_path, &next);
@@ -6298,7 +6343,7 @@ async fn handle_mariadb_query(
     }
     let safe = sanitize_ident(Some(&req.db), 32);
     if safe.is_empty() || req.sql.trim().is_empty() || !cfg!(unix) {
-        return Json(json!({ "success": false, "error": "DB 또는 SQL이 비어 있습니다." })).into_response();
+        return Json(json!({ "success": false, "error": "Database name or SQL query is empty." })).into_response();
     }
     let out = Command::new("mysql").args(["-D", &safe, "-t", "-e", req.sql.trim()]).output();
     state.db.log_audit("admin", "MARIADB_QUERY", &safe, req.sql.trim());
@@ -6441,7 +6486,7 @@ async fn handle_delete_site_credential(
                 if !out.map(|o| o.status.success()).unwrap_or(false) {
                     return (
                         StatusCode::INTERNAL_SERVER_ERROR,
-                        Json(json!({ "success": false, "error": "MariaDB 삭제 실패" })),
+                        Json(json!({ "success": false, "error": "Failed to drop MariaDB database" })),
                     )
                         .into_response();
                 }
@@ -6717,6 +6762,7 @@ async fn main() {
     .route("/api/sites/{id}/health", get(handle_site_health))
     .route("/api/dashboard/sites", get(handle_dashboard_sites))
     .route("/api/settings/panel-domain", get(handle_panel_domain_get).post(handle_panel_domain_save))
+    .route("/api/settings/default-lang", get(handle_default_lang_get).post(handle_default_lang_save))
     .route("/api/alerts/settings", get(handle_alerts_get).post(handle_alerts_save))
     .route("/api/alerts/test", post(handle_alerts_test))
     .route("/api/firewall/status", get(handle_firewall_status))
