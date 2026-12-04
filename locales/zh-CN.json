@@ -580,5 +580,14 @@
   "mcp_copy_json": "📋 复制 MCP JSON",
   "mcp_regen_confirm": "确认重新生成 MCP 令牌？现有客户端需更新令牌。",
   "mcp_tok_updated": "✅ 令牌已更新",
-  "mcp_copied": "📋 已复制到剪贴板"
+  "mcp_copied": "📋 已复制到剪贴板",
+  "mcp_notify_title": "🔔 AI 任务完成通知 (Telegram / Slack / Discord)",
+  "mcp_notify_enable": "AI 执行任务后发送通知",
+  "mcp_tg_token_lbl": "Telegram Bot Token",
+  "mcp_tg_chat_lbl": "Telegram Chat ID",
+  "mcp_webhook_lbl": "Slack / Discord / 通用 Webhook URL (可选)",
+  "mcp_notify_read_lbl": "执行只读/检查工具时也发送通知",
+  "mcp_notify_test": "🔔 发送测试通知",
+  "mcp_notify_sending": "⏳ 正在发送测试通知...",
+  "mcp_notify_sent": "✅ 测试通知已发送: "
 }

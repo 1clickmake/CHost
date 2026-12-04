@@ -580,5 +580,14 @@
   "mcp_copy_json": "📋 MCP JSON 복사",
   "mcp_regen_confirm": "MCP 토큰을 재발급할까요? 기존 AI 클라이언트는 새 토큰으로 바꿔야 합니다.",
   "mcp_tok_updated": "✅ 토큰이 재발급되었습니다",
-  "mcp_copied": "📋 클립보드에 복사되었습니다"
+  "mcp_copied": "📋 클립보드에 복사되었습니다",
+  "mcp_notify_title": "🔔 AI 작업 완료 알림 (Telegram / Slack / Discord)",
+  "mcp_notify_enable": "AI가 작업 실행 시 알림 받기",
+  "mcp_tg_token_lbl": "텔레그램 봇 토큰 (Bot Token)",
+  "mcp_tg_chat_lbl": "텔레그램 Chat ID",
+  "mcp_webhook_lbl": "Slack / Discord / 일반 Webhook URL (선택)",
+  "mcp_notify_read_lbl": "조회(읽기) 도구 실행 시에도 알림 받기 (상태, 목록, 로그)",
+  "mcp_notify_test": "🔔 테스트 알림 보내기",
+  "mcp_notify_sending": "⏳ 테스트 알림 전송 중...",
+  "mcp_notify_sent": "✅ 테스트 알림 전송 완료: "
 }

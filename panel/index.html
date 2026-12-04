@@ -388,6 +388,37 @@
               </label>
             </div>
 
+            <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--border)">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:8px">
+                <h4 style="margin:0;font-size:14px" data-i18n="mcp_notify_title">🔔 AI Task Completion Alerts (Telegram / Slack / Discord)</h4>
+                <label style="display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600;cursor:pointer">
+                  <input type="checkbox" id="mcp-notify-enabled" style="width:auto" />
+                  <span data-i18n="mcp_notify_enable">Send alert when AI runs a task</span>
+                </label>
+              </div>
+              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-bottom:8px">
+                <div>
+                  <label style="font-size:12px;color:var(--muted)" data-i18n="mcp_tg_token_lbl">Telegram Bot Token</label>
+                  <input type="password" id="mcp-tg-token" placeholder="123456:ABC-DEF..." />
+                </div>
+                <div>
+                  <label style="font-size:12px;color:var(--muted)" data-i18n="mcp_tg_chat_lbl">Telegram Chat ID</label>
+                  <input type="text" id="mcp-tg-chat" placeholder="e.g. 123456789" />
+                </div>
+              </div>
+              <div style="margin-bottom:8px">
+                <label style="font-size:12px;color:var(--muted)" data-i18n="mcp_webhook_lbl">Slack / Discord / Generic Webhook URL (optional)</label>
+                <input type="text" id="mcp-webhook-url" placeholder="https://hooks.slack.com/services/... or Discord webhook URL" />
+              </div>
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+                <label style="display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--muted);cursor:pointer">
+                  <input type="checkbox" id="mcp-notify-read" style="width:auto" />
+                  <span data-i18n="mcp_notify_read_lbl">Also alert on Read/Check tools (stats, list, logs)</span>
+                </label>
+                <button class="btn btn-sm" type="button" onclick="testMcpNotify()" data-i18n="mcp_notify_test">🔔 Send Test Alert</button>
+              </div>
+            </div>
+
             <div id="mcp-save-msg" style="font-size:12px;margin-top:10px;min-height:16px"></div>
             <div style="margin-top:10px">
               <button class="btn btn-primary btn-sm" onclick="saveMcpSettings()" data-i18n="btn_save">저장</button>
@@ -1139,6 +1170,11 @@ async function loadMcpSettings() {
     document.getElementById('mcp-perm-ops').checked = !!r.perm_ops;
     document.getElementById('mcp-perm-write').checked = !!r.perm_write;
     document.getElementById('mcp-perm-delete').checked = !!r.perm_delete;
+    document.getElementById('mcp-notify-enabled').checked = !!r.notify_enabled;
+    document.getElementById('mcp-notify-read').checked = !!r.notify_on_read;
+    document.getElementById('mcp-tg-token').value = r.tg_token || '';
+    document.getElementById('mcp-tg-chat').value = r.tg_chat_id || '';
+    document.getElementById('mcp-webhook-url').value = r.webhook_url || '';
     document.getElementById('mcp-token-input').value = r.token || '';
     window._mcpPanelDomain = r.panel_domain || '';
     renderMcpSnippet();
@@ -1150,10 +1186,26 @@ async function saveMcpSettings() {
     perm_read: document.getElementById('mcp-perm-read').checked,
     perm_ops: document.getElementById('mcp-perm-ops').checked,
     perm_write: document.getElementById('mcp-perm-write').checked,
-    perm_delete: document.getElementById('mcp-perm-delete').checked
+    perm_delete: document.getElementById('mcp-perm-delete').checked,
+    notify_enabled: document.getElementById('mcp-notify-enabled').checked,
+    notify_on_read: document.getElementById('mcp-notify-read').checked,
+    tg_token: document.getElementById('mcp-tg-token').value.trim(),
+    tg_chat_id: document.getElementById('mcp-tg-chat').value.trim(),
+    webhook_url: document.getElementById('mcp-webhook-url').value.trim()
   };
   const r = await api('/api/mcp/settings', { method: 'POST', body: JSON.stringify(body) });
   if (r && r.success) opsMsg('mcp-save-msg', true, t('dl_saved', '✅ Saved'));
+  else opsMsg('mcp-save-msg', false, '❌ ' + (r?.error || 'Failed'));
+}
+async function testMcpNotify() {
+  opsMsg('mcp-save-msg', true, t('mcp_notify_sending', '⏳ Sending test alert...'));
+  const body = {
+    tg_token: document.getElementById('mcp-tg-token').value.trim(),
+    tg_chat_id: document.getElementById('mcp-tg-chat').value.trim(),
+    webhook_url: document.getElementById('mcp-webhook-url').value.trim()
+  };
+  const r = await api('/api/mcp/notify/test', { method: 'POST', body: JSON.stringify(body) });
+  if (r && r.success) opsMsg('mcp-save-msg', true, t('mcp_notify_sent', '✅ Test alert sent: ') + (r.channels || []).join(', '));
   else opsMsg('mcp-save-msg', false, '❌ ' + (r?.error || 'Failed'));
 }
 async function regenMcpToken() {
