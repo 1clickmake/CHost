@@ -4,6 +4,7 @@ mod ops;
 mod security;
 mod dbtools;
 mod pro;
+mod mcp;
 
 use axum::{
     extract::Request,
@@ -36,7 +37,7 @@ use sysinfo::{Disks, System};
 use tower_http::cors::CorsLayer;
 use walkdir::WalkDir;
 
-struct AppState {
+pub(crate) struct AppState {
     db: Database,
     jwt_secret: String,
     data_dir: PathBuf,
@@ -218,7 +219,7 @@ struct QueryPath {
     days: Option<u64>,
 }
 
-fn is_authed(state: &AppState, headers: &HeaderMap) -> bool {
+pub(crate) fn is_authed(state: &AppState, headers: &HeaderMap) -> bool {
     let Some(cookie_hdr) = headers.get(header::COOKIE).and_then(|v| v.to_str().ok()) else {
         return false;
     };
@@ -241,7 +242,7 @@ fn is_authed(state: &AppState, headers: &HeaderMap) -> bool {
     .is_ok()
 }
 
-fn unauthorized() -> Response {
+pub(crate) fn unauthorized() -> Response {
     (
         StatusCode::UNAUTHORIZED,
         Json(json!({ "success": false, "error": "Authentication required." })),
@@ -452,7 +453,20 @@ fn service_is_active(svc: &str) -> bool {
 }
 
 /// Detect active webserver ("apache2" if apache2 is running and nginx is not, else "nginx").
-fn detect_active_webserver() -> &'static str {
+pub(crate) fn issue_internal_token(state: &AppState) -> String {
+    let exp = (Utc::now() + Duration::minutes(5)).timestamp() as usize;
+    encode(
+        &Header::default(),
+        &Claims {
+            sub: "admin".to_string(),
+            exp,
+        },
+        &EncodingKey::from_secret(state.jwt_secret.as_bytes()),
+    )
+    .unwrap_or_default()
+}
+
+pub(crate) fn detect_active_webserver() -> &'static str {
     if service_is_active("apache2") && !service_is_active("nginx") {
         "apache2"
     } else {
@@ -515,7 +529,7 @@ fn write_apache_site_conf(
     )
 }
 
-fn reload_active_webserver(ws: &str) -> Result<(), String> {
+pub(crate) fn reload_active_webserver(ws: &str) -> Result<(), String> {
     if !cfg!(unix) {
         return Ok(());
     }
@@ -703,7 +717,7 @@ fn provision_webserver_site(
 }
 
 /// Issue a Let's Encrypt certificate via certbot for the active webserver (nginx or apache2).
-fn run_certbot_auto(domain: &str) -> Result<(), String> {
+pub(crate) fn run_certbot_auto(domain: &str) -> Result<(), String> {
     if !cfg!(unix) {
         return Ok(());
     }
@@ -864,7 +878,7 @@ fn provision_database(domain: &str, custom_db: Option<&str>, custom_user: Option
     }
 }
 
-fn app_service_name(domain: &str) -> String {
+pub(crate) fn app_service_name(domain: &str) -> String {
     let slug = sanitize_ident(Some(domain), 40);
     let s = if slug.is_empty() { "site".to_string() } else { slug };
     format!("chost-app-{}.service", s)
@@ -6763,6 +6777,9 @@ async fn main() {
     .route("/api/dashboard/sites", get(handle_dashboard_sites))
     .route("/api/settings/panel-domain", get(handle_panel_domain_get).post(handle_panel_domain_save))
     .route("/api/settings/default-lang", get(handle_default_lang_get).post(handle_default_lang_save))
+    .route("/api/mcp/settings", get(mcp::handle_mcp_settings_get).post(mcp::handle_mcp_settings_save))
+    .route("/api/mcp/token/regen", post(mcp::handle_mcp_token_regen))
+    .route("/mcp", post(mcp::handle_mcp_rpc))
     .route("/api/alerts/settings", get(handle_alerts_get).post(handle_alerts_save))
     .route("/api/alerts/test", post(handle_alerts_test))
     .route("/api/firewall/status", get(handle_firewall_status))
