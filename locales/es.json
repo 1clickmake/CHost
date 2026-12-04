@@ -124,7 +124,7 @@
   "logout": "Cerrar sesión",
   "change_pw": "Cambiar Contraseña",
   "ph_login_pw": "Contraseña de Admin",
-  "ph_site_domain": "Dominio (ej: chost.work)",
+  "ph_site_domain": "Dominio (ej: example.com)",
   "ph_site_port": "Puerto Proxy (ej: 3000)",
   "ph_sub_prefix": "Subdominio",
   "ph_sub_parent": "example.com",
@@ -488,8 +488,8 @@
   "err_db_missing_for_site": "⚠️ MariaDB no está instalado.\n¡Instale MariaDB en [Tienda de Runtimes] o desmarque Crear BD automáticamente!",
   "empty_sites_list": "No hay sitios registrados. Cree un nuevo sitio o subdominio arriba.",
   "health_building": "⏳ Compilando...",
-  "err_invalid_domain": "⚠️ Formato de dominio no válido.\n(ej.: example.com o sub.chost.work)",
-  "err_invalid_subdomain": "⚠️ Prefijo de subdominio o dominio principal no válido.\n(ej.: prefijo g5 + dominio chost.work)",
+  "err_invalid_domain": "⚠️ Formato de dominio no válido.\n(ej.: example.com o sub.example.com)",
+  "err_invalid_subdomain": "⚠️ Prefijo de subdominio o dominio principal no válido.\n(ej.: prefijo g5 + dominio example.com)",
   "btn_reset_form_title": "Restablecer formulario",
   "msg_file_path_req": "⚠️ Ingrese la ruta del archivo.",
   "msg_file_saving": "⏳ Guardando...",
@@ -551,5 +551,12 @@
   "cron_col_sched": "Horario",
   "cron_col_cmd": "Tarea / Comando",
   "cron_col_act": "Acciones",
-  "cron_empty": "No hay tareas cron."
+  "cron_empty": "No hay tareas cron.",
+  "dl_title": "🌐 Idioma predeterminado del panel",
+  "guide_default_lang": "💡 <strong>Info:</strong> Define el idioma predeterminado al abrir el panel en un nuevo navegador. El selector superior sigue disponible.",
+  "dl_saved": "✅ Guardado",
+  "fw_info_crust": "CRust — CMS comunitario ultrarrápido en Rust (Axum + SQLite FTS5) con plugins",
+  "fw_info_cboard": "CBoard — Foro PHP moderno con modo claro/oscuro y plugins modulares",
+  "fw_btn_github": "GitHub ↗",
+  "fw_btn_demo": "Demo en vivo ↗"
 }
