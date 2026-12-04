@@ -6779,6 +6779,7 @@ async fn main() {
     .route("/api/settings/default-lang", get(handle_default_lang_get).post(handle_default_lang_save))
     .route("/api/mcp/settings", get(mcp::handle_mcp_settings_get).post(mcp::handle_mcp_settings_save))
     .route("/api/mcp/token/regen", post(mcp::handle_mcp_token_regen))
+    .route("/api/mcp/notify/test", post(mcp::handle_mcp_notify_test))
     .route("/mcp", post(mcp::handle_mcp_rpc))
     .route("/api/alerts/settings", get(handle_alerts_get).post(handle_alerts_save))
     .route("/api/alerts/test", post(handle_alerts_test))

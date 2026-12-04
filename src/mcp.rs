@@ -21,6 +21,16 @@ pub struct McpSettingsReq {
     pub perm_ops: bool,
     pub perm_write: bool,
     pub perm_delete: bool,
+    #[serde(default)]
+    pub notify_enabled: bool,
+    #[serde(default)]
+    pub notify_on_read: bool,
+    #[serde(default)]
+    pub tg_token: String,
+    #[serde(default)]
+    pub tg_chat_id: String,
+    #[serde(default)]
+    pub webhook_url: String,
 }
 
 fn ensure_mcp_token(state: &AppState) -> String {
@@ -57,7 +67,12 @@ pub async fn handle_mcp_settings_get(
         "perm_delete": state.db.get_setting("mcp_perm_delete", "0") == "1",
         "token": token,
         "panel_domain": state.db.get_setting("panel_domain", ""),
-        "secure_path": state.db.get_setting("secure_path", "")
+        "secure_path": state.db.get_setting("secure_path", ""),
+        "notify_enabled": state.db.get_setting("mcp_notify_enabled", "0") == "1",
+        "notify_on_read": state.db.get_setting("mcp_notify_on_read", "0") == "1",
+        "tg_token": state.db.get_setting("mcp_tg_token", ""),
+        "tg_chat_id": state.db.get_setting("mcp_tg_chat_id", ""),
+        "webhook_url": state.db.get_setting("mcp_webhook_url", "")
     }))
     .into_response()
 }
@@ -75,6 +90,11 @@ pub async fn handle_mcp_settings_save(
     let _ = state.db.set_setting("mcp_perm_ops", if req.perm_ops { "1" } else { "0" });
     let _ = state.db.set_setting("mcp_perm_write", if req.perm_write { "1" } else { "0" });
     let _ = state.db.set_setting("mcp_perm_delete", if req.perm_delete { "1" } else { "0" });
+    let _ = state.db.set_setting("mcp_notify_enabled", if req.notify_enabled { "1" } else { "0" });
+    let _ = state.db.set_setting("mcp_notify_on_read", if req.notify_on_read { "1" } else { "0" });
+    let _ = state.db.set_setting("mcp_tg_token", req.tg_token.trim());
+    let _ = state.db.set_setting("mcp_tg_chat_id", req.tg_chat_id.trim());
+    let _ = state.db.set_setting("mcp_webhook_url", req.webhook_url.trim());
 
     state.db.log_audit(
         "admin",
@@ -106,6 +126,187 @@ pub async fn handle_mcp_token_regen(
     let _ = state.db.set_setting("mcp_token", &tok);
     state.db.log_audit("admin", "MCP_TOKEN_REGEN", "mcp", "Regenerated MCP bearer token");
     Json(json!({ "success": true, "token": tok })).into_response()
+}
+
+fn should_notify_tool(tool_name: &str, notify_on_read: bool) -> bool {
+    let is_read = matches!(
+        tool_name,
+        "get_server_stats" | "list_sites" | "check_site_health" | "get_site_logs"
+    );
+    if is_read {
+        notify_on_read
+    } else {
+        true
+    }
+}
+
+fn truncate_str(s: &str, max_chars: usize) -> String {
+    let mut out: String = s.chars().take(max_chars).collect();
+    if s.chars().count() > max_chars {
+        out.push_str("...");
+    }
+    out
+}
+
+async fn send_notify_channels(
+    tg_token: &str,
+    tg_chat_id: &str,
+    webhook_url: &str,
+    message: &str,
+) -> Result<Vec<&'static str>, String> {
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(8))
+        .build()
+        .map_err(|e| e.to_string())?;
+    let mut sent = Vec::new();
+    let mut errs = Vec::new();
+
+    if !tg_token.trim().is_empty() && !tg_chat_id.trim().is_empty() {
+        let url = format!("https://api.telegram.org/bot{}/sendMessage", tg_token.trim());
+        match client
+            .post(&url)
+            .json(&json!({
+                "chat_id": tg_chat_id.trim(),
+                "text": message,
+                "disable_web_page_preview": true
+            }))
+            .send()
+            .await
+        {
+            Ok(resp) if resp.status().is_success() => sent.push("telegram"),
+            Ok(resp) => {
+                let status = resp.status();
+                let body = resp.text().await.unwrap_or_default();
+                errs.push(format!("Telegram {}: {}", status, truncate_str(&body, 120)));
+            }
+            Err(e) => errs.push(format!("Telegram error: {}", e)),
+        }
+    }
+
+    if !webhook_url.trim().is_empty() {
+        let wurl = webhook_url.trim();
+        let is_discord = wurl.contains("discord.com/api/webhooks")
+            || wurl.contains("discordapp.com/api/webhooks");
+        let payload = if is_discord {
+            json!({ "content": message })
+        } else {
+            json!({ "text": message })
+        };
+        match client.post(wurl).json(&payload).send().await {
+            Ok(resp) if resp.status().is_success() => sent.push("webhook"),
+            Ok(resp) => {
+                let status = resp.status();
+                let body = resp.text().await.unwrap_or_default();
+                errs.push(format!("Webhook {}: {}", status, truncate_str(&body, 120)));
+            }
+            Err(e) => errs.push(format!("Webhook error: {}", e)),
+        }
+    }
+
+    if sent.is_empty() && errs.is_empty() {
+        return Err("No notification channel configured (Telegram or Webhook).".into());
+    }
+    if !errs.is_empty() && sent.is_empty() {
+        return Err(errs.join(" | "));
+    }
+    Ok(sent)
+}
+
+fn spawn_mcp_notification(
+    state: &Arc<AppState>,
+    tool_name: &str,
+    args: &Value,
+    ok: bool,
+    summary: &str,
+) {
+    if state.db.get_setting("mcp_notify_enabled", "0") != "1" {
+        return;
+    }
+    let notify_on_read = state.db.get_setting("mcp_notify_on_read", "0") == "1";
+    if !should_notify_tool(tool_name, notify_on_read) {
+        return;
+    }
+    let tg_token = state.db.get_setting("mcp_tg_token", "");
+    let tg_chat_id = state.db.get_setting("mcp_tg_chat_id", "");
+    let webhook_url = state.db.get_setting("mcp_webhook_url", "");
+    if (tg_token.trim().is_empty() || tg_chat_id.trim().is_empty()) && webhook_url.trim().is_empty()
+    {
+        return;
+    }
+
+    let host_label = {
+        let d = state.db.get_setting("panel_domain", "");
+        if d.trim().is_empty() {
+            "CHost".to_string()
+        } else {
+            d
+        }
+    };
+    let status_icon = if ok { "✅" } else { "❌" };
+    let args_str = if args.is_object() && args.as_object().map(|m| m.is_empty()).unwrap_or(true) {
+        String::new()
+    } else {
+        format!("\nArgs: {}", truncate_str(&args.to_string(), 140))
+    };
+    let msg = format!(
+        "{} [{} · MCP] `{}`{}\nResult: {}",
+        status_icon,
+        host_label,
+        tool_name,
+        args_str,
+        truncate_str(summary.trim(), 280)
+    );
+
+    tokio::spawn(async move {
+        let _ = send_notify_channels(&tg_token, &tg_chat_id, &webhook_url, &msg).await;
+    });
+}
+
+#[derive(Debug, Deserialize)]
+pub struct McpNotifyTestReq {
+    #[serde(default)]
+    pub tg_token: Option<String>,
+    #[serde(default)]
+    pub tg_chat_id: Option<String>,
+    #[serde(default)]
+    pub webhook_url: Option<String>,
+}
+
+pub async fn handle_mcp_notify_test(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Json(req): Json<McpNotifyTestReq>,
+) -> Response {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    let tg_token = req
+        .tg_token
+        .unwrap_or_else(|| state.db.get_setting("mcp_tg_token", ""));
+    let tg_chat_id = req
+        .tg_chat_id
+        .unwrap_or_else(|| state.db.get_setting("mcp_tg_chat_id", ""));
+    let webhook_url = req
+        .webhook_url
+        .unwrap_or_else(|| state.db.get_setting("mcp_webhook_url", ""));
+
+    let host_label = {
+        let d = state.db.get_setting("panel_domain", "");
+        if d.trim().is_empty() {
+            "CHost".to_string()
+        } else {
+            d
+        }
+    };
+    let msg = format!(
+        "🔔 [{} · MCP] Test notification from CHost! AI task completion alerts are ready.",
+        host_label
+    );
+
+    match send_notify_channels(&tg_token, &tg_chat_id, &webhook_url, &msg).await {
+        Ok(channels) => Json(json!({ "success": true, "channels": channels })).into_response(),
+        Err(e) => Json(json!({ "success": false, "error": e })).into_response(),
+    }
 }
 
 fn check_mcp_bearer(state: &AppState, headers: &HeaderMap) -> bool {
@@ -300,6 +501,11 @@ pub async fn handle_mcp_rpc(
             state
                 .db
                 .log_audit("mcp_ai", "MCP_TOOL", tool_name, &args.to_string());
+
+            match &res {
+                Ok(text) => spawn_mcp_notification(&state, tool_name, &args, true, text),
+                Err(err_msg) => spawn_mcp_notification(&state, tool_name, &args, false, err_msg),
+            }
 
             match res {
                 Ok(text) => Json(json!({
@@ -551,5 +757,15 @@ mod tests {
             delete: true,
         });
         assert_eq!(full.len(), 9);
+    }
+
+    #[test]
+    fn mcp_notify_filters_read_tools_by_default() {
+        assert!(!should_notify_tool("get_server_stats", false));
+        assert!(!should_notify_tool("list_sites", false));
+        assert!(should_notify_tool("restart_site_service", false));
+        assert!(should_notify_tool("issue_ssl", false));
+        assert!(should_notify_tool("delete_site", false));
+        assert!(should_notify_tool("get_server_stats", true));
     }
 }

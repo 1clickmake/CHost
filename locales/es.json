@@ -580,5 +580,14 @@
   "mcp_copy_json": "📋 Copiar JSON MCP",
   "mcp_regen_confirm": "¿Regenerar el token MCP?",
   "mcp_tok_updated": "✅ Token regenerado",
-  "mcp_copied": "📋 Copiado"
+  "mcp_copied": "📋 Copiado",
+  "mcp_notify_title": "🔔 Alertas de tareas AI (Telegram / Slack / Discord)",
+  "mcp_notify_enable": "Enviar alerta cuando la AI ejecute una tarea",
+  "mcp_tg_token_lbl": "Token de Bot de Telegram",
+  "mcp_tg_chat_lbl": "Chat ID de Telegram",
+  "mcp_webhook_lbl": "URL de Webhook Slack / Discord / Genérico (opcional)",
+  "mcp_notify_read_lbl": "Alertar también en herramientas de lectura (stats, list, logs)",
+  "mcp_notify_test": "🔔 Enviar alerta de prueba",
+  "mcp_notify_sending": "⏳ Enviando alerta de prueba...",
+  "mcp_notify_sent": "✅ Alerta de prueba enviada: "
 }

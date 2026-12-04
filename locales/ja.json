@@ -580,5 +580,14 @@
   "mcp_copy_json": "📋 MCP JSONコピー",
   "mcp_regen_confirm": "MCPトークンを再発行しますか？",
   "mcp_tok_updated": "✅ トークンを再発行しました",
-  "mcp_copied": "📋 コピーしました"
+  "mcp_copied": "📋 コピーしました",
+  "mcp_notify_title": "🔔 AI作業完了アラート (Telegram / Slack / Discord)",
+  "mcp_notify_enable": "AIがタスクを実行したら通知する",
+  "mcp_tg_token_lbl": "Telegram Bot トークン",
+  "mcp_tg_chat_lbl": "Telegram Chat ID",
+  "mcp_webhook_lbl": "Slack / Discord / Webhook URL (任意)",
+  "mcp_notify_read_lbl": "読み取り/確認ツールの実行時も通知する",
+  "mcp_notify_test": "🔔 テスト通知を送信",
+  "mcp_notify_sending": "⏳ テスト通知を送信中...",
+  "mcp_notify_sent": "✅ テスト通知を送信しました: "
 }

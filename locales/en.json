@@ -580,5 +580,14 @@
   "mcp_copy_json": "📋 Copy MCP JSON",
   "mcp_regen_confirm": "Regenerate MCP token? Existing AI clients will need the new token.",
   "mcp_tok_updated": "✅ Token regenerated",
-  "mcp_copied": "📋 Copied to clipboard"
+  "mcp_copied": "📋 Copied to clipboard",
+  "mcp_notify_title": "🔔 AI Task Completion Alerts (Telegram / Slack / Discord)",
+  "mcp_notify_enable": "Send alert when AI runs a task",
+  "mcp_tg_token_lbl": "Telegram Bot Token",
+  "mcp_tg_chat_lbl": "Telegram Chat ID",
+  "mcp_webhook_lbl": "Slack / Discord / Generic Webhook URL (optional)",
+  "mcp_notify_read_lbl": "Also alert on Read/Check tools (stats, list, logs)",
+  "mcp_notify_test": "🔔 Send Test Alert",
+  "mcp_notify_sending": "⏳ Sending test alert...",
+  "mcp_notify_sent": "✅ Test alert sent: "
 }
