@@ -31,6 +31,21 @@ DOWNLOAD_URL=$(curl -sSL "https://api.github.com/repos/1clickmake/CHost/releases
 if [ -n "$DOWNLOAD_URL" ]; then
   echo "Downloading CHost binary ($ASSET_TAG)..."
   curl -sSL "$DOWNLOAD_URL" -o /tmp/chost.tar.gz
+  SHA_URL=$(curl -sSL "https://api.github.com/repos/1clickmake/CHost/releases/latest" \
+    | grep "browser_download_url" \
+    | grep "${ASSET_TAG}.*\.sha256" \
+    | head -n 1 \
+    | cut -d '"' -f 4 || true)
+  if [ -n "$SHA_URL" ]; then
+    echo "Verifying SHA256 checksum..."
+    EXPECTED_SHA=$(curl -sSL "$SHA_URL" | awk '{print $1}')
+    ACTUAL_SHA=$(sha256sum /tmp/chost.tar.gz | awk '{print $1}')
+    if [ -n "$EXPECTED_SHA" ] && [ "$EXPECTED_SHA" != "$ACTUAL_SHA" ]; then
+      echo "Error: SHA256 checksum mismatch!"
+      rm -f /tmp/chost.tar.gz
+      exit 1
+    fi
+  fi
   tar -xzf /tmp/chost.tar.gz -C "$INSTALL_DIR"
   rm -f /tmp/chost.tar.gz
 else
