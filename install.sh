@@ -30,7 +30,9 @@ DOWNLOAD_URL=$(curl -sSL "https://api.github.com/repos/1clickmake/CHost/releases
 
 if [ -n "$DOWNLOAD_URL" ]; then
   echo "Downloading CHost binary ($ASSET_TAG)..."
-  curl -sSL "$DOWNLOAD_URL" -o /tmp/chost.tar.gz
+  TMP_DIR=$(mktemp -d)
+  trap 'rm -rf "$TMP_DIR"' EXIT
+  curl -sSL "$DOWNLOAD_URL" -o "$TMP_DIR/chost.tar.gz"
   SHA_URL=$(curl -sSL "https://api.github.com/repos/1clickmake/CHost/releases/latest" \
     | grep "browser_download_url" \
     | grep "${ASSET_TAG}.*\.sha256" \
@@ -39,15 +41,13 @@ if [ -n "$DOWNLOAD_URL" ]; then
   if [ -n "$SHA_URL" ]; then
     echo "Verifying SHA256 checksum..."
     EXPECTED_SHA=$(curl -sSL "$SHA_URL" | awk '{print $1}')
-    ACTUAL_SHA=$(sha256sum /tmp/chost.tar.gz | awk '{print $1}')
+    ACTUAL_SHA=$(sha256sum "$TMP_DIR/chost.tar.gz" | awk '{print $1}')
     if [ -n "$EXPECTED_SHA" ] && [ "$EXPECTED_SHA" != "$ACTUAL_SHA" ]; then
       echo "Error: SHA256 checksum mismatch!"
-      rm -f /tmp/chost.tar.gz
       exit 1
     fi
   fi
-  tar -xzf /tmp/chost.tar.gz -C "$INSTALL_DIR"
-  rm -f /tmp/chost.tar.gz
+  tar -xzf "$TMP_DIR/chost.tar.gz" -C "$INSTALL_DIR"
 else
   echo "No prebuilt release found. Please build from source with cargo build --release --bin chost."
   exit 1
@@ -81,6 +81,8 @@ WorkingDirectory=/opt/chost
 ExecStart=/opt/chost/chost
 Restart=always
 RestartSec=3
+PrivateTmp=true
+LimitNOFILE=65535
 Environment=CHOST_PORT=${PORT}
 Environment=CHOST_DATA_DIR=/var/lib/chost
 
@@ -105,6 +107,7 @@ else
   ENTRY=$(timeout 5 env CHOST_DATA_DIR="$DATA_DIR" "$INSTALL_DIR/chost" --show-entry 2>/dev/null || echo "/")
 fi
 
+chmod 600 "$DATA_DIR/init_password.txt" 2>/dev/null || true
 IP=$(curl -sSL --max-time 5 https://api.ipify.org 2>/dev/null || hostname -I | awk '{print $1}')
 echo "=== CHost Installed Successfully ==="
 echo "URL: http://${IP}:${PORT}${ENTRY}"
