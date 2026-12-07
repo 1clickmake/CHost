@@ -3084,6 +3084,43 @@ fn safe_upload_name(n: &str) -> Option<String> {
     Some(base)
 }
 
+fn is_allowed_panel_canon(canon: &FsPath) -> bool {
+    const ALLOWED_ROOTS: [&str; 5] = [
+        "/www/wwwroot",
+        "/www/backup",
+        "/var/log",
+        "/etc/nginx",
+        "/etc/caddy",
+    ];
+    ALLOWED_ROOTS.iter().any(|root| canon.starts_with(root))
+}
+
+fn resolve_safe_panel_path(raw: &str, allow_new_file: bool) -> Result<std::path::PathBuf, String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed.contains('\0') {
+        return Err("Invalid path.".into());
+    }
+    let p = FsPath::new(trimmed);
+    let canon = if p.exists() {
+        fs::canonicalize(p).map_err(|e| format!("Invalid path: {}", e))?
+    } else if allow_new_file {
+        let parent = p.parent().ok_or_else(|| "Invalid parent path.".to_string())?;
+        let fname = p.file_name().ok_or_else(|| "Invalid file name.".to_string())?;
+        let fname_s = fname.to_string_lossy();
+        if fname_s == "." || fname_s == ".." {
+            return Err("Invalid file name.".into());
+        }
+        let parent_canon = fs::canonicalize(parent).map_err(|e| format!("Parent folder not found: {}", e))?;
+        parent_canon.join(fname)
+    } else {
+        return Err("Path does not exist.".into());
+    };
+    if !is_allowed_panel_canon(&canon) {
+        return Err("Access denied: path outside allowed panel directories.".into());
+    }
+    Ok(canon)
+}
+
 async fn handle_file_upload(
     State(state): State<Arc<AppState>>,
     headers: HeaderMap,
@@ -3093,10 +3130,13 @@ async fn handle_file_upload(
     if !is_authed(&state, &headers) {
         return unauthorized();
     }
-    let dir = q.dir.trim().to_string();
-    if !dir.starts_with('/') && !cfg!(windows) || !FsPath::new(&dir).is_dir() {
-        return bad_req("Target folder does not exist.");
-    }
+    let dir_raw = q.dir.trim().to_string();
+    let dir_canon = match resolve_safe_panel_path(&dir_raw, false) {
+        Ok(c) if c.is_dir() => c,
+        Ok(_) => return bad_req("Target folder does not exist."),
+        Err(e) => return bad_req(&e),
+    };
+    let dir = dir_canon.to_string_lossy().to_string();
     let mut saved: Vec<Value> = Vec::new();
     loop {
         let field = match mp.next_field().await {
@@ -3144,11 +3184,11 @@ async fn handle_file_download(State(state): State<Arc<AppState>>, headers: Heade
         return unauthorized();
     }
     let p = q.path.unwrap_or_default();
-    let path = FsPath::new(p.trim());
-    if !path.is_file() {
-        return (StatusCode::NOT_FOUND, "Not found").into_response();
-    }
-    let Ok(file) = tokio::fs::File::open(path).await else {
+    let path = match resolve_safe_panel_path(&p, false) {
+        Ok(c) if c.is_file() => c,
+        _ => return (StatusCode::NOT_FOUND, "Not found").into_response(),
+    };
+    let Ok(file) = tokio::fs::File::open(&path).await else {
         return (StatusCode::NOT_FOUND, "Not found").into_response();
     };
     let len = file.metadata().await.map(|m| m.len()).unwrap_or(0);
@@ -3181,23 +3221,29 @@ async fn handle_file_extract(State(state): State<Arc<AppState>>, headers: Header
     if !is_authed(&state, &headers) {
         return unauthorized();
     }
-    let p = req.path.trim().to_string();
-    let path = FsPath::new(&p);
-    if !path.is_file() || p.contains('\'') {
-        return bad_req("File not found.");
-    }
-    let dir = path.parent().map(|d| d.to_string_lossy().to_string()).unwrap_or_else(|| "/".into());
-    let lower = p.to_lowercase();
-    let cmd = if lower.ends_with(".zip") {
-        format!("command -v unzip >/dev/null 2>&1 || (DEBIAN_FRONTEND=noninteractive apt-get install -y -qq unzip >/dev/null 2>&1); unzip -o -q '{}' -d '{}'", p, dir)
-    } else if lower.ends_with(".tar.gz") || lower.ends_with(".tgz") {
-        format!("tar xzf '{}' -C '{}'", p, dir)
-    } else if lower.ends_with(".tar") {
-        format!("tar xf '{}' -C '{}'", p, dir)
-    } else {
-        return bad_req("Only .zip, .tar.gz, .tgz and .tar are supported.");
+    let p_raw = req.path.trim().to_string();
+    let path = match resolve_safe_panel_path(&p_raw, false) {
+        Ok(c) if c.is_file() => c,
+        Ok(_) => return bad_req("File not found."),
+        Err(e) => return bad_req(&e),
     };
-    let out = tokio::task::spawn_blocking(move || Command::new("sh").args(["-c", &cmd]).output()).await;
+    let p = path.to_string_lossy().to_string();
+    let dir = path.parent().map(|d| d.to_string_lossy().to_string()).unwrap_or_else(|| "/www/wwwroot".into());
+    let lower = p.to_lowercase();
+    let out = tokio::task::spawn_blocking(move || {
+        if lower.ends_with(".zip") {
+            Command::new("unzip").args(["-o", "-q", &p, "-d", &dir]).output()
+        } else if lower.ends_with(".tar.gz") || lower.ends_with(".tgz") {
+            Command::new("tar").args(["xzf", &p, "-C", &dir]).output()
+        } else if lower.ends_with(".tar") {
+            Command::new("tar").args(["xf", &p, "-C", &dir]).output()
+        } else {
+            Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, "Only .zip, .tar.gz, .tgz and .tar are supported."))
+        }
+    })
+    .await;
+    let p = path.to_string_lossy().to_string();
+    let dir = path.parent().map(|d| d.to_string_lossy().to_string()).unwrap_or_else(|| "/www/wwwroot".into());
     match out {
         Ok(Ok(o)) if o.status.success() => {
             state.db.log_audit("admin", "FILE_EXTRACT", &p, &dir);
@@ -5549,9 +5595,13 @@ async fn handle_file_read(
     if !is_authed(&state, &headers) {
         return unauthorized();
     }
-    let path = q.path.unwrap_or_default();
-    match fs::read_to_string(&path) {
-        Ok(content) => Json(json!({ "success": true, "path": path, "content": content })).into_response(),
+    let path_raw = q.path.unwrap_or_default();
+    let safe_path = match resolve_safe_panel_path(&path_raw, false) {
+        Ok(c) => c,
+        Err(e) => return Json(json!({ "success": false, "error": e })).into_response(),
+    };
+    match fs::read_to_string(&safe_path) {
+        Ok(content) => Json(json!({ "success": true, "path": safe_path.to_string_lossy(), "content": content })).into_response(),
         Err(e) => Json(json!({ "success": false, "error": e.to_string() })).into_response(),
     }
 }
@@ -5564,9 +5614,13 @@ async fn handle_file_save(
     if !is_authed(&state, &headers) {
         return unauthorized();
     }
-    match fs::write(&req.path, &req.content) {
+    let safe_path = match resolve_safe_panel_path(&req.path, true) {
+        Ok(c) => c,
+        Err(e) => return Json(json!({ "success": false, "error": e })).into_response(),
+    };
+    match fs::write(&safe_path, &req.content) {
         Ok(_) => {
-            state.db.log_audit("admin", "FILE_SAVE", &req.path, "Saved via panel");
+            state.db.log_audit("admin", "FILE_SAVE", &safe_path.to_string_lossy(), "Saved via panel");
             Json(json!({ "success": true })).into_response()
         }
         Err(e) => Json(json!({ "success": false, "error": e.to_string() })).into_response(),
@@ -6419,8 +6473,13 @@ async fn handle_file_list(
         return unauthorized();
     }
     let raw = q.path.unwrap_or_else(|| "/www/wwwroot".to_string());
-    let dir = if raw.trim().is_empty() { "/www/wwwroot" } else { raw.trim() };
-    let rd = match fs::read_dir(dir) {
+    let dir_raw = if raw.trim().is_empty() { "/www/wwwroot" } else { raw.trim() };
+    let safe_dir = match resolve_safe_panel_path(dir_raw, false) {
+        Ok(c) => c,
+        Err(e) => return Json(json!({ "success": false, "error": e })).into_response(),
+    };
+    let dir = safe_dir.to_string_lossy().to_string();
+    let rd = match fs::read_dir(&safe_dir) {
         Ok(r) => r,
         Err(e) => return Json(json!({ "success": false, "error": e.to_string() })).into_response(),
     };
@@ -6724,6 +6783,20 @@ async fn main() {
     }
 
     let jwt_secret = {
+        if let Ok(env_sec) = std::env::var("CHOST_JWT_SECRET") {
+            let t = env_sec.trim().to_string();
+            if t.len() >= 16 {
+                t
+            } else {
+                db.get_setting("jwt_secret", "")
+            }
+        } else {
+            String::new()
+        }
+    };
+    let jwt_secret = if !jwt_secret.is_empty() {
+        jwt_secret
+    } else {
         let s = db.get_setting("jwt_secret", "");
         if s.is_empty() {
             let gen: String = rand::thread_rng()
