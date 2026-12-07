@@ -228,7 +228,10 @@ pub(crate) fn is_authed(state: &AppState, headers: &HeaderMap) -> bool {
     let mut token_opt = None;
     for part in cookie_hdr.split(';') {
         let p = part.trim();
-        if let Some(val) = p.strip_prefix("chost_token=") {
+        if let Some(val) = p
+            .strip_prefix("__Host-chost_token=")
+            .or_else(|| p.strip_prefix("chost_token="))
+        {
             token_opt = Some(val.to_string());
             break;
         }
@@ -331,7 +334,7 @@ async fn handle_login(
         // 구버전 SHA-256 해시 → Argon2id 로 자동 업그레이드
         let _ = state.db.set_setting("admin_pw_hash", &hash_password(req.password.trim()));
     }
-    let exp = (Utc::now() + Duration::days(7)).timestamp() as usize;
+    let exp = (Utc::now() + Duration::hours(24)).timestamp() as usize;
     let token = encode(
         &Header::default(),
         &Claims {
@@ -343,8 +346,12 @@ async fn handle_login(
     )
     .unwrap_or_default();
 
+    let pw_file = state.data_dir.join("init_password.txt");
+    if pw_file.exists() {
+        let _ = fs::remove_file(&pw_file);
+    }
     state.db.log_audit("admin", "LOGIN_SUCCESS", "panel", "Signed in to CHost");
-    let cookie = build_auth_cookie(&headers, &token, 604800);
+    let cookie = build_auth_cookie(&headers, &token, 86400);
     ([(header::SET_COOKIE, cookie)], Json(json!({ "success": true }))).into_response()
 }
 
@@ -361,7 +368,7 @@ fn build_auth_cookie(headers: &HeaderMap, token: &str, max_age: u64) -> String {
             .unwrap_or(false);
     if is_https {
         format!(
-            "chost_token={}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age={}",
+            "__Host-chost_token={}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age={}",
             token, max_age
         )
     } else {
@@ -389,10 +396,17 @@ async fn handle_change_password(
             .into_response();
     }
     let new_pw = req.new_password.trim();
-    if new_pw.len() < 10 {
+    if new_pw.len() < 12 || new_pw.len() > 128 {
         return (
             StatusCode::BAD_REQUEST,
-            Json(json!({ "success": false, "error": "New password must be at least 10 characters." })),
+            Json(json!({ "success": false, "error": "New password must be 12–128 characters." })),
+        )
+            .into_response();
+    }
+    if new_pw.chars().collect::<std::collections::HashSet<_>>().len() < 4 {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "success": false, "error": "Password is too simple (use at least 4 distinct characters)." })),
         )
             .into_response();
     }
@@ -3317,7 +3331,7 @@ async fn handle_file_extract(State(state): State<Arc<AppState>>, headers: Header
             }
             for line in String::from_utf8_lossy(&vlist.stdout).lines() {
                 let t = line.trim_start();
-                if t.starts_with('l') || t.starts_with('c') || t.starts_with('b') || t.starts_with('p') {
+                if t.starts_with('l') || t.starts_with('c') || t.starts_with('b') || t.starts_with('p') || t.starts_with('s') {
                     return Err(std::io::Error::new(
                         std::io::ErrorKind::PermissionDenied,
                         "Symlinks or special files inside ZIP archive are blocked for security.",
@@ -3345,6 +3359,7 @@ async fn handle_file_extract(State(state): State<Arc<AppState>>, headers: Header
                     || line.starts_with('c')
                     || line.starts_with('b')
                     || line.starts_with('p')
+                    || line.starts_with('s')
                     || line.starts_with('D')
                 {
                     return Err(std::io::Error::new(
