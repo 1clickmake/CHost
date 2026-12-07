@@ -331,8 +331,32 @@ async fn handle_login(
     .unwrap_or_default();
 
     state.db.log_audit("admin", "LOGIN_SUCCESS", "panel", "Signed in to CHost");
-    let cookie = format!("chost_token={}; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800", token);
+    let cookie = build_auth_cookie(&headers, &token, 604800);
     ([(header::SET_COOKIE, cookie)], Json(json!({ "success": true }))).into_response()
+}
+
+fn build_auth_cookie(headers: &HeaderMap, token: &str, max_age: u64) -> String {
+    let is_https = headers
+        .get("x-forwarded-proto")
+        .and_then(|v| v.to_str().ok())
+        .map(|s| s.eq_ignore_ascii_case("https"))
+        .unwrap_or(false)
+        || headers
+            .get(header::ORIGIN)
+            .and_then(|v| v.to_str().ok())
+            .map(|s| s.starts_with("https://"))
+            .unwrap_or(false);
+    if is_https {
+        format!(
+            "chost_token={}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age={}",
+            token, max_age
+        )
+    } else {
+        format!(
+            "chost_token={}; Path=/; HttpOnly; SameSite=Strict; Max-Age={}",
+            token, max_age
+        )
+    }
 }
 
 async fn handle_change_password(
@@ -352,10 +376,10 @@ async fn handle_change_password(
             .into_response();
     }
     let new_pw = req.new_password.trim();
-    if new_pw.len() < 4 {
+    if new_pw.len() < 10 {
         return (
             StatusCode::BAD_REQUEST,
-            Json(json!({ "success": false, "error": "New password must be at least 4 characters." })),
+            Json(json!({ "success": false, "error": "New password must be at least 10 characters." })),
         )
             .into_response();
     }
@@ -370,8 +394,8 @@ async fn handle_change_password(
     Json(json!({ "success": true })).into_response()
 }
 
-async fn handle_logout() -> Response {
-    let cookie = "chost_token=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0";
+async fn handle_logout(headers: HeaderMap) -> Response {
+    let cookie = build_auth_cookie(&headers, "", 0);
     ([(header::SET_COOKIE, cookie)], Json(json!({ "success": true }))).into_response()
 }
 

@@ -13,7 +13,7 @@ Rust 단일 바이너리로 동작하는 초경량 한국형 모던 웹 서버 �
 - **Multi-Version PHP & Language Presets**: Install and switch PHP (7.4 - 8.4) per site, and manage Rust, Python, Node.js, and PHP services via systemd presets.
 - **Built-in Multi-DB Studio**: Inspect, query, and back up SQLite and MySQL/MariaDB databases directly inside the panel without installing phpMyAdmin.
 - **Storage & Log Cleaner**: Automated log rotation (`copytruncate`) with preview mode, large-directory scan, and protected-path whitelists.
-- **Security & Audit Logs**: SHA-256 + JWT authentication, audit trail, and one-click security safeguards.
+- **Security & Audit Logs**: Argon2id password hashing + TOTP 2FA + JWT (`HttpOnly; SameSite=Strict` + auto `Secure` over HTTPS), `fs::canonicalize()` file sandbox, login rate limiting (`LOGIN_LOCK_SECS`), and `audit_logs` trail.
 - **Multilingual UI (i18n)**: Built-in support for Korean (`ko`), English (`en`), Japanese (`ja`), Simplified Chinese (`zh-CN`), and Spanish (`es`).
 
 ### Quick Install (Ubuntu 22.04 / 24.04)
