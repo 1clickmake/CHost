@@ -34,12 +34,12 @@ use std::{
     time::SystemTime,
 };
 use sysinfo::{Disks, System};
-use tower_http::cors::CorsLayer;
 use walkdir::WalkDir;
 
 pub(crate) struct AppState {
     db: Database,
     jwt_secret: String,
+    jwt_version: std::sync::atomic::AtomicU64,
     data_dir: PathBuf,
     install_running: AtomicBool,
     login_guard: std::sync::Mutex<std::collections::HashMap<String, LoginGuard>>,
@@ -75,6 +75,8 @@ fn client_ip(addr: &std::net::SocketAddr, headers: &HeaderMap) -> String {
 struct Claims {
     sub: String,
     exp: usize,
+    #[serde(default)]
+    ver: u64,
 }
 
 #[derive(Debug, Deserialize)]
@@ -234,12 +236,20 @@ pub(crate) fn is_authed(state: &AppState, headers: &HeaderMap) -> bool {
     let Some(token) = token_opt else {
         return false;
     };
-    decode::<Claims>(
+    let Ok(data) = decode::<Claims>(
         &token,
         &DecodingKey::from_secret(state.jwt_secret.as_bytes()),
         &Validation::default(),
-    )
-    .is_ok()
+    ) else {
+        return false;
+    };
+    let cur_ver = state.jwt_version.load(Ordering::SeqCst);
+    data.claims.ver == cur_ver
+}
+
+fn bump_jwt_version(state: &AppState) {
+    let next = state.jwt_version.fetch_add(1, Ordering::SeqCst) + 1;
+    let _ = state.db.set_setting("jwt_token_version", &next.to_string());
 }
 
 pub(crate) fn unauthorized() -> Response {
@@ -325,6 +335,7 @@ async fn handle_login(
         &Claims {
             sub: "admin".to_string(),
             exp,
+            ver: state.jwt_version.load(Ordering::SeqCst),
         },
         &EncodingKey::from_secret(state.jwt_secret.as_bytes()),
     )
@@ -390,11 +401,15 @@ async fn handle_change_password(
         )
             .into_response();
     }
-    state.db.log_audit("admin", "PASSWORD_CHANGED", "panel", "Admin password updated");
+    bump_jwt_version(&state);
+    state.db.log_audit("admin", "PASSWORD_CHANGED", "panel", "Admin password updated (all sessions revoked)");
     Json(json!({ "success": true })).into_response()
 }
 
-async fn handle_logout(headers: HeaderMap) -> Response {
+async fn handle_logout(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Response {
+    if is_authed(&state, &headers) {
+        bump_jwt_version(&state);
+    }
     let cookie = build_auth_cookie(&headers, "", 0);
     ([(header::SET_COOKIE, cookie)], Json(json!({ "success": true }))).into_response()
 }
@@ -484,6 +499,7 @@ pub(crate) fn issue_internal_token(state: &AppState) -> String {
         &Claims {
             sub: "admin".to_string(),
             exp,
+            ver: state.jwt_version.load(Ordering::SeqCst),
         },
         &EncodingKey::from_secret(state.jwt_secret.as_bytes()),
     )
@@ -2414,6 +2430,12 @@ async fn ip_guard(
             return (StatusCode::FORBIDDEN, "403 Forbidden: this IP is not allowed to access the CHost panel.").into_response();
         }
     }
+    let m = req.method();
+    if m != axum::http::Method::GET && m != axum::http::Method::HEAD && m != axum::http::Method::OPTIONS {
+        if req.headers().contains_key(header::ORIGIN) && !same_origin(req.headers()) {
+            return (StatusCode::FORBIDDEN, "403 Forbidden: cross-origin state-changing request refused.").into_response();
+        }
+    }
     next.run(req).await
 }
 
@@ -3241,6 +3263,32 @@ struct ExtractReq {
     path: String,
 }
 
+fn validate_archive_entries(entries: &[String]) -> Result<(), String> {
+    if entries.len() > 20_000 {
+        return Err("Archive exceeds maximum 20,000 entries.".into());
+    }
+    for raw in entries {
+        let entry = raw.trim();
+        if entry.is_empty() {
+            continue;
+        }
+        if entry.contains('\0') || entry.starts_with('/') || entry.starts_with('\\') {
+            return Err(format!("Unsafe archive entry path blocked: {}", entry));
+        }
+        for comp in FsPath::new(entry).components() {
+            match comp {
+                std::path::Component::ParentDir
+                | std::path::Component::RootDir
+                | std::path::Component::Prefix(_) => {
+                    return Err(format!("Zip Slip path traversal blocked: {}", entry));
+                }
+                _ => {}
+            }
+        }
+    }
+    Ok(())
+}
+
 async fn handle_file_extract(State(state): State<Arc<AppState>>, headers: HeaderMap, Json(req): Json<ExtractReq>) -> Response {
     if !is_authed(&state, &headers) {
         return unauthorized();
@@ -3254,13 +3302,44 @@ async fn handle_file_extract(State(state): State<Arc<AppState>>, headers: Header
     let p = path.to_string_lossy().to_string();
     let dir = path.parent().map(|d| d.to_string_lossy().to_string()).unwrap_or_else(|| "/www/wwwroot".into());
     let lower = p.to_lowercase();
-    let out = tokio::task::spawn_blocking(move || {
+    let out = tokio::task::spawn_blocking(move || -> std::io::Result<std::process::Output> {
         if lower.ends_with(".zip") {
+            let list = Command::new("unzip").args(["-Z1", &p]).output()?;
+            if !list.status.success() {
+                return Ok(list);
+            }
+            let entries: Vec<String> = String::from_utf8_lossy(&list.stdout).lines().map(|s| s.to_string()).collect();
+            if let Err(e) = validate_archive_entries(&entries) {
+                return Err(std::io::Error::new(std::io::ErrorKind::PermissionDenied, e));
+            }
             Command::new("unzip").args(["-o", "-q", &p, "-d", &dir]).output()
-        } else if lower.ends_with(".tar.gz") || lower.ends_with(".tgz") {
-            Command::new("tar").args(["xzf", &p, "-C", &dir]).output()
-        } else if lower.ends_with(".tar") {
-            Command::new("tar").args(["xf", &p, "-C", &dir]).output()
+        } else if lower.ends_with(".tar.gz") || lower.ends_with(".tgz") || lower.ends_with(".tar") {
+            let flag_v = if lower.ends_with(".tar") { "-tvf" } else { "-tzvf" };
+            let vlist = Command::new("tar").args([flag_v, &p]).output()?;
+            if !vlist.status.success() {
+                return Ok(vlist);
+            }
+            for line in String::from_utf8_lossy(&vlist.stdout).lines() {
+                if line.starts_with('l') || line.starts_with('h') {
+                    return Err(std::io::Error::new(
+                        std::io::ErrorKind::PermissionDenied,
+                        "Symlinks/hardlinks inside archive are blocked for security.",
+                    ));
+                }
+            }
+            let flag_l = if lower.ends_with(".tar") { "-tf" } else { "-tzf" };
+            let plist = Command::new("tar").args([flag_l, &p]).output()?;
+            if !plist.status.success() {
+                return Ok(plist);
+            }
+            let entries: Vec<String> = String::from_utf8_lossy(&plist.stdout).lines().map(|s| s.to_string()).collect();
+            if let Err(e) = validate_archive_entries(&entries) {
+                return Err(std::io::Error::new(std::io::ErrorKind::PermissionDenied, e));
+            }
+            let flag_x = if lower.ends_with(".tar") { "-xf" } else { "-xzf" };
+            Command::new("tar")
+                .args(["--no-same-owner", "--no-absolute-names", flag_x, &p, "-C", &dir])
+                .output()
         } else {
             Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, "Only .zip, .tar.gz, .tgz and .tar are supported."))
         }
@@ -5642,8 +5721,24 @@ async fn handle_file_save(
         Ok(c) => c,
         Err(e) => return Json(json!({ "success": false, "error": e })).into_response(),
     };
+    let prev_bytes = if safe_path.starts_with("/etc/nginx") && safe_path.exists() {
+        fs::read(&safe_path).ok()
+    } else {
+        None
+    };
     match fs::write(&safe_path, &req.content) {
         Ok(_) => {
+            if safe_path.starts_with("/etc/nginx") {
+                if let Ok(test_out) = Command::new("nginx").arg("-t").output() {
+                    if !test_out.status.success() {
+                        if let Some(old) = prev_bytes {
+                            let _ = fs::write(&safe_path, old);
+                        }
+                        let err_msg = String::from_utf8_lossy(&test_out.stderr).trim().to_string();
+                        return Json(json!({ "success": false, "error": format!("nginx -t failed (reverted): {}", err_msg) })).into_response();
+                    }
+                }
+            }
             state.db.log_audit("admin", "FILE_SAVE", &safe_path.to_string_lossy(), "Saved via panel");
             Json(json!({ "success": true })).into_response()
         }
@@ -6835,9 +6930,17 @@ async fn main() {
         }
     };
 
+    let jwt_ver: u64 = db
+        .get_setting("jwt_token_version", "1")
+        .trim()
+        .parse::<u64>()
+        .unwrap_or(1)
+        .max(1);
+
     let state = Arc::new(AppState {
         db,
         jwt_secret,
+        jwt_version: std::sync::atomic::AtomicU64::new(jwt_ver),
         data_dir,
         install_running: AtomicBool::new(false),
         login_guard: Default::default(),
@@ -6959,7 +7062,6 @@ async fn main() {
         .route("/api/panel/version", get(handle_panel_version))
         .route("/api/panel/update", post(handle_panel_update))
         .fallback(handle_fallback)
-        .layer(CorsLayer::permissive())
         .layer(axum::middleware::from_fn_with_state(state.clone(), ip_guard))
         .with_state(state);
 
@@ -6970,4 +7072,31 @@ async fn main() {
     axum::serve(listener, app.into_make_service_with_connect_info::<std::net::SocketAddr>())
         .await
         .unwrap();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn panel_path_whitelist_and_domain_guards() {
+        assert!(is_allowed_panel_canon(FsPath::new("/www/wwwroot/site/index.html")));
+        assert!(!is_allowed_panel_canon(FsPath::new("/www/wwwroot-evil/index.html")));
+        assert!(!is_allowed_panel_canon(FsPath::new("/etc/shadow")));
+        assert!(!is_allowed_panel_canon(FsPath::new("/root/.ssh/id_rsa")));
+
+        assert!(is_valid_domain("forum.cmake.work"));
+        assert!(!is_valid_domain("example.com; rm -rf /"));
+        assert!(!is_valid_domain("example.com."));
+        assert!(!is_valid_domain("123.456"));
+    }
+
+    #[test]
+    fn zip_slip_archive_validation() {
+        assert!(validate_archive_entries(&["dist/index.html".into(), "css/app.css".into()]).is_ok());
+        assert!(validate_archive_entries(&["../etc/cron.d/pwn".into()]).is_err());
+        assert!(validate_archive_entries(&["/etc/passwd".into()]).is_err());
+        assert!(validate_archive_entries(&["sub/../../evil".into()]).is_err());
+        assert!(validate_archive_entries(&["bad\0file".into()]).is_err());
+    }
 }

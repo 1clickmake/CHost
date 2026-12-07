@@ -82,6 +82,11 @@ ExecStart=/opt/chost/chost
 Restart=always
 RestartSec=3
 PrivateTmp=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+LockPersonality=true
+RestrictSUIDSGID=true
 LimitNOFILE=65535
 Environment=CHOST_PORT=${PORT}
 Environment=CHOST_DATA_DIR=/var/lib/chost
