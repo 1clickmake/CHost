@@ -249,7 +249,9 @@ pub(crate) fn is_authed(state: &AppState, headers: &HeaderMap) -> bool {
 
 fn bump_jwt_version(state: &AppState) {
     let next = state.jwt_version.fetch_add(1, Ordering::SeqCst) + 1;
-    let _ = state.db.set_setting("jwt_token_version", &next.to_string());
+    if let Err(e) = state.db.set_setting("jwt_token_version", &next.to_string()) {
+        eprintln!("Warning: failed to persist jwt_token_version: {}", e);
+    }
 }
 
 pub(crate) fn unauthorized() -> Response {
@@ -2432,7 +2434,12 @@ async fn ip_guard(
     }
     let m = req.method();
     if m != axum::http::Method::GET && m != axum::http::Method::HEAD && m != axum::http::Method::OPTIONS {
-        if req.headers().contains_key(header::ORIGIN) && !same_origin(req.headers()) {
+        if let Some(sfs) = req.headers().get("sec-fetch-site").and_then(|v| v.to_str().ok()) {
+            if sfs.eq_ignore_ascii_case("cross-site") {
+                return (StatusCode::FORBIDDEN, "403 Forbidden: cross-site request refused.").into_response();
+            }
+        }
+        if !same_origin(req.headers()) {
             return (StatusCode::FORBIDDEN, "403 Forbidden: cross-origin state-changing request refused.").into_response();
         }
     }
@@ -3304,6 +3311,19 @@ async fn handle_file_extract(State(state): State<Arc<AppState>>, headers: Header
     let lower = p.to_lowercase();
     let out = tokio::task::spawn_blocking(move || -> std::io::Result<std::process::Output> {
         if lower.ends_with(".zip") {
+            let vlist = Command::new("unzip").args(["-Z", &p]).output()?;
+            if !vlist.status.success() {
+                return Ok(vlist);
+            }
+            for line in String::from_utf8_lossy(&vlist.stdout).lines() {
+                let t = line.trim_start();
+                if t.starts_with('l') || t.starts_with('c') || t.starts_with('b') || t.starts_with('p') {
+                    return Err(std::io::Error::new(
+                        std::io::ErrorKind::PermissionDenied,
+                        "Symlinks or special files inside ZIP archive are blocked for security.",
+                    ));
+                }
+            }
             let list = Command::new("unzip").args(["-Z1", &p]).output()?;
             if !list.status.success() {
                 return Ok(list);
@@ -3320,10 +3340,16 @@ async fn handle_file_extract(State(state): State<Arc<AppState>>, headers: Header
                 return Ok(vlist);
             }
             for line in String::from_utf8_lossy(&vlist.stdout).lines() {
-                if line.starts_with('l') || line.starts_with('h') {
+                if line.starts_with('l')
+                    || line.starts_with('h')
+                    || line.starts_with('c')
+                    || line.starts_with('b')
+                    || line.starts_with('p')
+                    || line.starts_with('D')
+                {
                     return Err(std::io::Error::new(
                         std::io::ErrorKind::PermissionDenied,
-                        "Symlinks/hardlinks inside archive are blocked for security.",
+                        "Symlinks/hardlinks/device files inside archive are blocked for security.",
                     ));
                 }
             }
@@ -3363,13 +3389,23 @@ async fn handle_file_extract(State(state): State<Arc<AppState>>, headers: Header
 static TERM_SESSIONS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 const TERM_MAX_SESSIONS: usize = 5;
 
+fn extract_authority(url_str: &str) -> Option<&str> {
+    let rest = url_str
+        .strip_prefix("https://")
+        .or_else(|| url_str.strip_prefix("http://"))?;
+    let auth = rest.split('/').next()?;
+    if auth.is_empty() { None } else { Some(auth) }
+}
+
 fn same_origin(headers: &HeaderMap) -> bool {
-    let Some(origin) = headers.get(header::ORIGIN).and_then(|v| v.to_str().ok()) else {
-        return true;
-    };
     let host = headers.get(header::HOST).and_then(|v| v.to_str().ok()).unwrap_or("");
-    let o = origin.trim_start_matches("https://").trim_start_matches("http://");
-    !host.is_empty() && o == host
+    if let Some(origin) = headers.get(header::ORIGIN).and_then(|v| v.to_str().ok()) {
+        return !host.is_empty() && extract_authority(origin) == Some(host);
+    }
+    if let Some(referer) = headers.get(header::REFERER).and_then(|v| v.to_str().ok()) {
+        return !host.is_empty() && extract_authority(referer) == Some(host);
+    }
+    true
 }
 
 async fn handle_terminal_ws(
