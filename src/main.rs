@@ -2704,7 +2704,7 @@ async fn handle_sqlite_csv(State(state): State<Arc<AppState>>, headers: HeaderMa
     let Ok(mut stmt) = conn.prepare(&format!("SELECT * FROM \"{}\"", q.table)) else {
         return bad_req("Table not found.");
     };
-    let cols: Vec<String> = stmt.column_names().iter().map(|s| s.to_string()).collect();
+    let cols: Vec<String> = stmt.column_names().map(|s| s.to_string()).collect();
     let n = cols.len();
     let mut out = String::from("\u{FEFF}");
     out.push_str(&dbtools::csv_line(&cols));
@@ -5007,7 +5007,7 @@ async fn handle_sqlite_query(
         let Ok(mut stmt) = conn.prepare(sql) else {
             return Json(json!({ "success": false, "error": "Invalid SQL." })).into_response();
         };
-        let cols: Vec<String> = stmt.column_names().iter().map(|s| s.to_string()).collect();
+        let cols: Vec<String> = stmt.column_names().map(|s| s.to_string()).collect();
         let col_cnt = cols.len();
         let rows_res = stmt.query_map([], |r| {
             let mut vals = Vec::with_capacity(col_cnt);
