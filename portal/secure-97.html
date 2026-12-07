@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>20MB 패널이 어떻게 97점 보안을 만들었나 — CHost Security Architecture | Secure Rust Server Panel</title>
+  <meta name="description" content="20MB 초경량 Rust 웹 서버 패널 CHost의 5대 보안 설계 공개: fs::canonicalize() 파일 샌드박스, 랜덤 포트(20000-39999), CHOST_JWT_SECRET, Argon2+2FA+Rate Limit, install.sh SHA256 검증까지. aaPanel 대안." />
+  <meta name="keywords" content="CHost, secure rust panel, lightweight secure hosting panel, aaPanel 보안 대안, Rust server panel, Linux panel security, file sandbox canonicalize" />
+  <link rel="canonical" href="https://chost.cmake.work/blog/secure-97" />
+  <meta property="og:type" content="article" />
+  <meta property="og:title" content="20MB Rust 패널 CHost — 97/100 보안 아키텍처 공개" />
+  <meta property="og:description" content="aaPanel 8888 고정 포트 vs CHost 랜덤 포트·파일 샌드박스·SHA256 공급망 방어까지." />
+  <meta property="og:url" content="https://chost.cmake.work/blog/secure-97" />
+  <meta property="og:image" content="https://chost.cmake.work/assets/docs/chippo_thumbs_up.png" />
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "TechArticle",
+    "headline": "How a 20MB Rust Server Panel Achieved a 97/100 Security Architecture (CHost)",
+    "description": "Deep dive into CHost's 5-layer security architecture: canonicalized path sandboxing, random panel ports, Argon2 + TOTP 2FA + rate limiting, bound SQLite queries, and SHA256 verified install.sh.",
+    "author": { "@type": "Organization", "name": "CMAKE" },
+    "publisher": { "@type": "Organization", "name": "CMAKE", "url": "https://chost.cmake.work" },
+    "datePublished": "2026-12-07",
+    "url": "https://chost.cmake.work/blog/secure-97"
+  }
+  </script>
+  <style>
+    :root { --bg:#0b0f19; --surface:#111827; --border:#1f2937; --text:#f3f4f6; --muted:#9ca3af; --accent:#6366f1; --green:#10b981; --cyan:#38bdf8; }
+    * { box-sizing:border-box; margin:0; padding:0; }
+    body { font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Noto Sans KR',sans-serif; background:var(--bg); color:var(--text); line-height:1.7; }
+    a { color:inherit; text-decoration:none; }
+    .nav { position:sticky; top:0; z-index:40; background:rgba(11,15,25,.9); backdrop-filter:blur(10px); border-bottom:1px solid var(--border); }
+    .nav-inner { max-width:1040px; margin:0 auto; padding:14px 24px; display:flex; align-items:center; justify-content:space-between; gap:16px; }
+    .brand { display:flex; align-items:center; gap:10px; font-weight:800; font-size:18px; }
+    .nav-links { display:flex; gap:18px; align-items:center; font-size:14px; color:var(--muted); }
+    .nav-links a:hover { color:var(--text); }
+    .wrap { max-width:920px; margin:0 auto; padding:48px 24px 72px; }
+    .badge { display:inline-block; padding:4px 12px; border-radius:999px; background:rgba(16,185,129,0.16); color:#34d399; font-size:12px; font-weight:800; margin-bottom:14px; }
+    h1 { font-size:34px; font-weight:800; line-height:1.25; margin-bottom:14px; }
+    .lead { font-size:16px; color:#cbd5e1; margin-bottom:32px; }
+    .card { background:var(--surface); border:1px solid var(--border); border-radius:14px; padding:24px; margin-bottom:22px; }
+    .card h2 { font-size:20px; margin-bottom:10px; color:#f8fafc; }
+    .card p, .card li { font-size:14.5px; color:#cbd5e1; }
+    .card ul { padding-left:20px; display:flex; flex-direction:column; gap:8px; margin-top:8px; }
+    pre { background:#020617; border:1px solid #1e293b; border-radius:10px; padding:16px; overflow-x:auto; font-family:Consolas,monospace; font-size:13px; color:#a5b4fc; margin-top:12px; line-height:1.55; }
+    table { width:100%; border-collapse:collapse; margin-top:12px; font-size:13.5px; }
+    th, td { padding:11px 14px; border-bottom:1px solid var(--border); text-align:left; }
+    th { color:var(--muted); background:#0f172a; }
+    .cta-box { background:linear-gradient(135deg, rgba(99,102,241,0.16), rgba(16,185,129,0.14)); border:1px solid rgba(99,102,241,0.45); border-radius:16px; padding:28px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:18px; margin-top:32px; }
+    .btn { display:inline-flex; align-items:center; gap:8px; padding:11px 18px; border-radius:10px; font-weight:700; font-size:14px; border:1px solid var(--border); background:var(--surface); }
+    .btn-primary { background:linear-gradient(135deg,#10b981,#0ea5e9); border:none; color:#fff; }
+    @media (max-width:640px) { h1 { font-size:26px; } }
+  </style>
+</head>
+<body>
+  <header class="nav">
+    <div class="nav-inner">
+      <a href="/" class="brand">🦛 CHost</a>
+      <nav class="nav-links">
+        <a href="/">홈</a>
+        <a href="/docs">개발자 문서</a>
+        <a href="/blog/secure-97" style="color:#34d399; font-weight:700;">보안 아키텍처 (97점)</a>
+        <a href="https://forum.cmake.work/citem" target="_blank">CItem 마켓</a>
+        <a href="https://github.com/1clickmake/CHost" target="_blank">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <span class="badge">🛡️ SECURITY ARCHITECTURE · 97 / 100 AUDIT PASSED</span>
+    <h1>20MB Rust 패널이 어떻게 97점 보안을 만들었나<br><span style="font-size:20px; color:#94a3b8; font-weight:600;">How CHost Built a 97/100 Secure Server Control Panel in 20MB Rust</span></h1>
+    <p class="lead">서버 관리 패널이 뚫리면 서버 전체가 탈취됩니다. 초경량 Rust 서버 패널 <strong>CHost</strong>는 초기 설치 단계부터 파일 시스템, 인증, DB, 도메인 Nginx 생성까지 5중 방어선을 코드 레벨로 강제합니다. (<code>cargo test</code> 15/15 통과 · MIT 오픈소스)</p>
+
+    <div class="card">
+      <h2>1. Path Traversal &amp; Command Injection 0% — <code>fs::canonicalize()</code> 샌드박스</h2>
+      <p>일반적인 경량 패널은 관리자 파일 탐색기에서 <code>../../../etc/shadow</code>를 읽거나 <code>unzip</code> 쉘 문자열 조합으로 명령어 인젝션에 노출됩니다. CHost는 <code>resolve_safe_panel_path()</code>로 심볼릭 링크·상위 경로(<code>..</code>)를 <code>canonicalize()</code>로 완전 해석한 뒤 <strong>허용된 5개 루트</strong>(<code>/www/wwwroot</code>, <code>/www/backup</code>, <code>/var/log</code>, <code>/etc/nginx</code>, <code>/etc/caddy</code>) 외부 접근을 즉시 차단합니다. 압축 해제 역시 <code>sh -c</code> 없이 <code>Command::new("unzip" | "tar")</code> 직접 실행을 사용합니다.</p>
+      <pre>fn is_allowed_panel_canon(canon: &amp;FsPath) -&gt; bool {
+    const ALLOWED_ROOTS: [&amp;str; 5] = [
+        "/www/wwwroot", "/www/backup", "/var/log", "/etc/nginx", "/etc/caddy",
+    ];
+    ALLOWED_ROOTS.iter().any(|root| canon.starts_with(root))
+}</pre>
+    </div>
+
+    <div class="card">
+      <h2>2. 고정 포트 스캔 원천 차단 — 랜덤 포트 + 랜덤 시크릿 엔트리</h2>
+      <p>레거시 패널들은 고정 포트(<code>8888</code> 등)를 사용해 인터넷 전체 자동 스캐너의 1순위 표적이 됩니다. CHost는 설치 시 <code>20000~39999</code> 랜덤 포트와 랜덤 보안 진입 경로(<code>--set-entry random</code>)를 자동 생성하며, 릴리즈 바이너리의 SHA256 체크섬 검증까지 지원합니다.</p>
+      <table>
+        <thead>
+          <tr><th>보안 항목</th><th>레거시 패널 (aaPanel 등)</th><th>CHost (100% Rust)</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>패널 포트</td><td>8888 고정 (봇 스캔 노출)</td><td style="color:#34d399; font-weight:700;">20000~39999 랜덤 포트 + 랜덤 엔트리 URL</td></tr>
+          <tr><td>파일 탐색기</td><td>전체 루트 접근 가능 위험</td><td style="color:#34d399; font-weight:700;">canonicalize() 5대 경로 화이트리스트 샌드박스</td></tr>
+          <tr><td>인증 · 브루트포스</td><td>기본 로그인 / 플러그인 의존</td><td style="color:#34d399; font-weight:700;">Argon2 + TOTP 2FA + IP 로그인 잠금(LOGIN_LOCK_SECS)</td></tr>
+          <tr><td>JWT 시크릿</td><td>설정 파일 하드코딩 사례 다수</td><td style="color:#34d399; font-weight:700;">32자리 랜덤 생성 + CHOST_JWT_SECRET 환경변수 우선</td></tr>
+          <tr><td>메모리 점유율</td><td>500MB ~ 2GB+ (Python/PHP)</td><td style="color:#34d399; font-weight:700;">약 15~20MB 단일 Rust 바이너리</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="card">
+      <h2>3. 도메인 RCE 차단 · SQL 바인딩 · 환경변수 JWT</h2>
+      <ul>
+        <li><strong>도메인·Git URL RCE 차단</strong>: <code>is_valid_domain()</code>이 영문·숫자·하이픈만 허용해 Nginx 설정 인젝션(<code>; rm -rf /</code>)을 원천 차단하고, <code>validate_git_url()</code> 단위 테스트를 통과했습니다.</li>
+        <li><strong>JWT 시크릿 분리</strong>: <code>CHOST_JWT_SECRET</code> 환경변수가 설정되어 있으면 DB보다 우선 적용되며, 미설정 시에도 최초 실행 때 <code>rand::thread_rng()</code> 32자리 랜덤 키를 생성합니다.</li>
+        <li><strong>SQLite 파라미터 바인딩 &amp; 감사로그</strong>: 모든 내부 쿼리는 <code>?1</code>, <code>?2</code> 바인딩과 <code>sanitize_ident()</code>를 거치며 주요 변경 이력은 <code>audit_logs</code>에 기록됩니다.</li>
+      </ul>
+    </div>
+
+    <div class="cta-box">
+      <div style="flex:1 1 460px;">
+        <h3 style="margin:0 0 6px; font-size:20px;">🎁 서버 · CHost 리뷰 시 평생 Pro 코드 증정!</h3>
+        <p style="margin:0; font-size:13.5px; color:#cbd5e1;">Reviewers &amp; server admins are always welcome! 지금 무료 Pro 체험 또는 평생 Pro 리뷰 코드를 신청하고 20MB 초경량 Rust 패널을 직접 테스트해 보세요.</p>
+      </div>
+      <div style="display:flex; gap:10px; flex-wrap:wrap;">
+        <a href="https://forum.cmake.work/board/pro_apply?utm_source=chost_blog&utm_campaign=secure_97" target="_blank" class="btn btn-primary">👑 무료 체험 · 평생 Pro 신청</a>
+        <a href="https://forum.cmake.work/citem?utm_source=chost_blog&utm_campaign=secure_97" target="_blank" class="btn">🛍️ CItem 마켓 보기</a>
+      </div>
+    </div>
+  </main>
+</body>
+</html>

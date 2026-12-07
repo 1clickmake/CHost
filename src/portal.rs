@@ -72,6 +72,10 @@ async fn serve_docs() -> Response {
     serve_page("portal/docs.html").await
 }
 
+async fn serve_secure_97() -> Response {
+    serve_page("portal/secure-97.html").await
+}
+
 async fn serve_forum() -> Response {
     serve_page("portal/forum.html").await
 }
@@ -206,6 +210,7 @@ async fn main() {
     let app = Router::new()
         .route("/", get(serve_home))
         .route("/docs", get(serve_docs))
+        .route("/blog/secure-97", get(serve_secure_97))
         .route("/assets/docs/{file}", get(serve_doc_image))
         .route("/forum", get(serve_forum))
         .route("/health", get(handle_health))
