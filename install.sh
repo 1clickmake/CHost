@@ -82,6 +82,7 @@ ExecStart=/opt/chost/chost
 Restart=always
 RestartSec=3
 PrivateTmp=true
+NoNewPrivileges=true
 ProtectKernelTunables=true
 ProtectKernelModules=true
 ProtectControlGroups=true
