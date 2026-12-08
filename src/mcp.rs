@@ -148,7 +148,7 @@ fn truncate_str(s: &str, max_chars: usize) -> String {
     out
 }
 
-async fn send_notify_channels(
+pub(crate) async fn send_notify_channels(
     tg_token: &str,
     tg_chat_id: &str,
     webhook_url: &str,

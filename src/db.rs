@@ -176,6 +176,12 @@ impl Database {
                 created_at TEXT NOT NULL,
                 FOREIGN KEY(post_id) REFERENCES forum_posts(id) ON DELETE CASCADE
             );
+            CREATE TABLE IF NOT EXISTS login_guards (
+                ip TEXT PRIMARY KEY,
+                fails INTEGER NOT NULL DEFAULT 0,
+                window_start INTEGER NOT NULL DEFAULT 0,
+                locked_until INTEGER NOT NULL DEFAULT 0
+            );
             ",
         )?;
         for col in ["ftp_user", "ftp_pass", "db_name", "db_user", "db_pass"] {
@@ -613,5 +619,36 @@ impl Database {
             params![post_id, author, pw_hash, content, now],
         )?;
         Ok(conn.last_insert_rowid())
+    }
+
+    pub fn get_login_guard(&self, ip: &str) -> (u32, i64, i64) {
+        let conn = self.conn.lock().unwrap();
+        conn.query_row(
+            "SELECT fails, window_start, locked_until FROM login_guards WHERE ip = ?1",
+            params![ip],
+            |r| Ok((r.get::<_, i64>(0)? as u32, r.get(1)?, r.get(2)?)),
+        )
+        .unwrap_or((0, 0, 0))
+    }
+
+    pub fn set_login_guard(&self, ip: &str, fails: u32, window_start: i64, locked_until: i64) -> Result<()> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            "INSERT INTO login_guards (ip, fails, window_start, locked_until) VALUES (?1, ?2, ?3, ?4)
+             ON CONFLICT(ip) DO UPDATE SET fails = excluded.fails, window_start = excluded.window_start, locked_until = excluded.locked_until",
+            params![ip, fails as i64, window_start, locked_until],
+        )?;
+        Ok(())
+    }
+
+    pub fn clear_login_guard(&self, ip: &str) -> Result<()> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute("DELETE FROM login_guards WHERE ip = ?1", params![ip])?;
+        Ok(())
+    }
+
+    pub fn clear_all_login_guards(&self) -> Result<usize> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute("DELETE FROM login_guards", [])
     }
 }
