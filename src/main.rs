@@ -42,19 +42,54 @@ pub(crate) struct AppState {
     jwt_version: std::sync::atomic::AtomicU64,
     data_dir: PathBuf,
     install_running: AtomicBool,
-    login_guard: std::sync::Mutex<std::collections::HashMap<String, LoginGuard>>,
 }
 
-#[derive(Default, Clone)]
-struct LoginGuard {
-    fails: u32,
-    window_start: i64,
-    locked_until: i64,
+const LOGIN_MAX_FAILS: u32 = 3;
+const LOGIN_WINDOW_SECS: i64 = 1800;
+
+fn lockout_duration_for_fails(fails: u32) -> i64 {
+    if fails >= 8 {
+        3600
+    } else if fails >= 5 {
+        900
+    } else if fails >= LOGIN_MAX_FAILS {
+        180
+    } else {
+        0
+    }
 }
 
-const LOGIN_MAX_FAILS: u32 = 5;
-const LOGIN_WINDOW_SECS: i64 = 900;
-const LOGIN_LOCK_SECS: i64 = 900;
+fn login_locked_response(wait: i64) -> Response {
+    let wait = wait.max(1);
+    let mut resp = (
+        StatusCode::TOO_MANY_REQUESTS,
+        Json(json!({
+            "success": false,
+            "code": "login_locked",
+            "retry_after": wait,
+            "error": format!("Too many failed attempts. Try again in {} min.", (wait + 59) / 60)
+        })),
+    )
+        .into_response();
+    if let Ok(hv) = axum::http::HeaderValue::from_str(&wait.to_string()) {
+        resp.headers_mut().insert(header::RETRY_AFTER, hv);
+    }
+    resp
+}
+
+fn spawn_security_alert(db: &Database, msg: String) {
+    let tg_token = db.get_setting("mcp_tg_token", "");
+    let tg_chat_id = db.get_setting("mcp_tg_chat_id", "");
+    let webhook_url = db.get_setting("mcp_webhook_url", "");
+    if (tg_token.trim().is_empty() || tg_chat_id.trim().is_empty()) && webhook_url.trim().is_empty() {
+        return;
+    }
+    if let Ok(handle) = tokio::runtime::Handle::try_current() {
+        handle.spawn(async move {
+            let _ = mcp::send_notify_channels(&tg_token, &tg_chat_id, &webhook_url, &msg).await;
+        });
+    }
+}
 
 fn client_ip(addr: &std::net::SocketAddr, headers: &HeaderMap) -> String {
     let peer = addr.ip();
@@ -294,23 +329,9 @@ async fn handle_login(
     if !entry.is_empty() && cookie_val(&headers, "chost_entry").as_deref() != Some(security::entry_token(&state.jwt_secret, &entry).as_str()) {
         return (StatusCode::NOT_FOUND, Json(json!({ "success": false, "error": "Not found" }))).into_response();
     }
-    {
-        let g = state.login_guard.lock().unwrap();
-        if let Some(e) = g.get(&ip) {
-            if e.locked_until > now {
-                let wait = e.locked_until - now;
-                return (
-                    StatusCode::TOO_MANY_REQUESTS,
-                    Json(json!({
-                        "success": false,
-                        "code": "login_locked",
-                        "retry_after": wait,
-                        "error": format!("Too many failed attempts. Try again in {} min.", (wait + 59) / 60)
-                    })),
-                )
-                    .into_response();
-            }
-        }
+    let (_, _, locked_until) = state.db.get_login_guard(&ip);
+    if locked_until > now {
+        return login_locked_response(locked_until - now);
     }
     let stored = state.db.get_setting("admin_pw_hash", "");
     if !verify_password(&stored, req.password.trim()) {
@@ -329,7 +350,7 @@ async fn handle_login(
             return login_fail_response(&state, &ip, now, "Invalid OTP code.");
         }
     }
-    state.login_guard.lock().unwrap().remove(&ip);
+    let _ = state.db.clear_login_guard(&ip);
     if !stored.starts_with("$argon2") {
         // 구버전 SHA-256 해시 → Argon2id 로 자동 업그레이드
         let _ = state.db.set_setting("admin_pw_hash", &hash_password(req.password.trim()));
@@ -2362,37 +2383,37 @@ fn cookie_val(headers: &HeaderMap, name: &str) -> Option<String> {
     hdr.split(';').map(|p| p.trim()).find_map(|p| p.strip_prefix(prefix.as_str()).map(|v| v.to_string()))
 }
 
+fn record_login_failure(db: &Database, ip: &str, now: i64) -> (u32, u32, i64) {
+    let (mut fails, mut window_start, _) = db.get_login_guard(ip);
+    if window_start == 0 || now - window_start > LOGIN_WINDOW_SECS {
+        fails = 0;
+        window_start = now;
+    }
+    fails += 1;
+    let lock_secs = lockout_duration_for_fails(fails);
+    let locked_until = if lock_secs > 0 { now + lock_secs } else { 0 };
+    let _ = db.set_login_guard(ip, fails, window_start, locked_until);
+    let left = LOGIN_MAX_FAILS.saturating_sub(fails);
+    (fails, left, lock_secs)
+}
+
 fn login_fail_response(state: &AppState, ip: &str, now: i64, msg: &str) -> Response {
-    let (locked, left) = {
-        let mut g = state.login_guard.lock().unwrap();
-        let e = g.entry(ip.to_string()).or_default();
-        if now - e.window_start > LOGIN_WINDOW_SECS {
-            e.fails = 0;
-            e.window_start = now;
+    let (fails, left, lock_secs) = record_login_failure(&state.db, ip, now);
+    state.db.log_audit("anonymous", "LOGIN_FAILED", "panel", &format!("{} ({}, #{})", msg, ip, fails));
+    if lock_secs > 0 {
+        state.db.log_audit(
+            "system",
+            "LOGIN_LOCKED",
+            "panel",
+            &format!("{} locked for {} min (fails: {})", ip, lock_secs / 60, fails),
+        );
+        if fails >= 5 {
+            spawn_security_alert(
+                &state.db,
+                format!("🚨 [CHost Security] IP {} locked for {} min after {} failed login attempts.", ip, lock_secs / 60, fails),
+            );
         }
-        e.fails += 1;
-        let left = LOGIN_MAX_FAILS.saturating_sub(e.fails);
-        if e.fails >= LOGIN_MAX_FAILS {
-            e.locked_until = now + LOGIN_LOCK_SECS;
-            e.fails = 0;
-            (true, 0)
-        } else {
-            (false, left)
-        }
-    };
-    state.db.log_audit("anonymous", "LOGIN_FAILED", "panel", &format!("{} ({})", msg, ip));
-    if locked {
-        state.db.log_audit("system", "LOGIN_LOCKED", "panel", &format!("{} locked for {} min", ip, LOGIN_LOCK_SECS / 60));
-        return (
-            StatusCode::TOO_MANY_REQUESTS,
-            Json(json!({
-                "success": false,
-                "code": "login_locked",
-                "retry_after": LOGIN_LOCK_SECS,
-                "error": format!("Too many failed attempts. Try again in {} min.", LOGIN_LOCK_SECS / 60)
-            })),
-        )
-            .into_response();
+        return login_locked_response(lock_secs);
     }
     (
         StatusCode::UNAUTHORIZED,
@@ -2461,9 +2482,64 @@ async fn ip_guard(
 }
 
 /// 서버에서 직접 실행하는 비상 복구 명령. (처리했으면 true)
-fn run_cli(db: &Database, args: &[String]) -> bool {
+fn reset_admin_password_cli(db: &Database, data_dir: &FsPath, custom_pw: Option<&str>) -> std::result::Result<String, String> {
+    let new_pw = match custom_pw.map(str::trim).filter(|s| !s.is_empty()) {
+        Some(pw) => {
+            if pw.len() < 12 || pw.len() > 128 {
+                return Err("Password must be 12-128 characters.".into());
+            }
+            if pw.chars().collect::<std::collections::HashSet<_>>().len() < 4 {
+                return Err("Password is too simple (use at least 4 distinct characters).".into());
+            }
+            pw.to_string()
+        }
+        None => rand::thread_rng()
+            .sample_iter(&Alphanumeric)
+            .take(16)
+            .map(char::from)
+            .collect(),
+    };
+    db.set_setting("admin_pw_hash", &hash_password(&new_pw))
+        .map_err(|e| e.to_string())?;
+    let next_ver = db
+        .get_setting("jwt_token_version", "1")
+        .trim()
+        .parse::<u64>()
+        .unwrap_or(1)
+        .saturating_add(1);
+    let _ = db.set_setting("jwt_token_version", &next_ver.to_string());
+    let _ = db.clear_all_login_guards();
+    let pw_file = data_dir.join("init_password.txt");
+    if pw_file.exists() {
+        let _ = fs::remove_file(&pw_file);
+    }
+    db.log_audit("cli", "PASSWORD_RESET_CLI", "panel", "Admin password reset from server console (all sessions & locks cleared)");
+    Ok(new_pw)
+}
+
+fn run_cli(db: &Database, data_dir: &FsPath, args: &[String]) -> bool {
     let cmd = args[0].as_str();
     match cmd {
+        "--reset-password" => {
+            match reset_admin_password_cli(db, data_dir, args.get(1).map(|s| s.as_str())) {
+                Ok(pw) => println!("Admin password has been reset. New password: {}\nAll existing sessions and login locks were cleared.", pw),
+                Err(e) => {
+                    eprintln!("Error: {}", e);
+                    std::process::exit(2);
+                }
+            }
+        }
+        "--unlock-login" => {
+            if let Some(ip) = args.get(1).map(|s| s.trim()).filter(|s| !s.is_empty()) {
+                let _ = db.clear_login_guard(ip);
+                db.log_audit("cli", "LOGIN_UNLOCK_CLI", "panel", &format!("Unlocked IP {}", ip));
+                println!("Unlocked login lock for IP: {}", ip);
+            } else {
+                let n = db.clear_all_login_guards().unwrap_or(0);
+                db.log_audit("cli", "LOGIN_UNLOCK_CLI", "panel", &format!("Cleared {} login lock(s)", n));
+                println!("Cleared {} login lock(s).", n);
+            }
+        }
         "--reset-2fa" => {
             let _ = db.set_setting("totp_enabled", "0");
             let _ = db.set_setting("totp_secret", "");
@@ -2496,7 +2572,7 @@ fn run_cli(db: &Database, args: &[String]) -> bool {
             println!("{}", p);
         }
         "--help" | "-h" => {
-            println!("CHost panel\n  --reset-2fa            disable 2FA (OTP)\n  --clear-ip-whitelist   allow all IPs\n  --show-entry           print secure entry path\n  --set-entry [random|/path]\n  --reset-entry          remove secure entry path");
+            println!("CHost panel\n  --reset-password [pw]  reset admin password (12-128 chars or random)\n  --unlock-login [ip]    clear login lockout (all or specific IP)\n  --reset-2fa            disable 2FA (OTP)\n  --clear-ip-whitelist   allow all IPs\n  --show-entry           print secure entry path\n  --set-entry [random|/path]\n  --reset-entry          remove secure entry path");
         }
         _ => return false,
     }
@@ -6936,7 +7012,7 @@ async fn main() {
     let db = Database::open(&db_path.to_string_lossy()).expect("Failed to open CHost DB");
 
     let cli_args: Vec<String> = std::env::args().skip(1).collect();
-    if !cli_args.is_empty() && run_cli(&db, &cli_args) {
+    if !cli_args.is_empty() && run_cli(&db, &data_dir, &cli_args) {
         return;
     }
 
@@ -6994,7 +7070,6 @@ async fn main() {
         jwt_version: std::sync::atomic::AtomicU64::new(jwt_ver),
         data_dir,
         install_running: AtomicBool::new(false),
-        login_guard: Default::default(),
     });
 
     spawn_alert_monitor(state.clone());
@@ -7149,5 +7224,60 @@ mod tests {
         assert!(validate_archive_entries(&["/etc/passwd".into()]).is_err());
         assert!(validate_archive_entries(&["sub/../../evil".into()]).is_err());
         assert!(validate_archive_entries(&["bad\0file".into()]).is_err());
+    }
+
+    #[test]
+    fn login_lockout_backoff_and_db_persistence() {
+        let tmp = std::env::temp_dir().join(format!("chost_lock_test_{}.db", std::process::id()));
+        let _ = fs::remove_file(&tmp);
+        let db = Database::open(&tmp.to_string_lossy()).unwrap();
+        let ip = "203.0.113.55";
+        let t0 = 1_700_000_000;
+
+        let (f1, l1, s1) = record_login_failure(&db, ip, t0);
+        assert_eq!((f1, l1, s1), (1, 2, 0));
+        let (f2, l2, s2) = record_login_failure(&db, ip, t0 + 1);
+        assert_eq!((f2, l2, s2), (2, 1, 0));
+        let (f3, l3, s3) = record_login_failure(&db, ip, t0 + 2);
+        assert_eq!((f3, l3, s3), (3, 0, 180)); // 3 min on 3rd fail
+
+        let (f4, _, s4) = record_login_failure(&db, ip, t0 + 200);
+        assert_eq!((f4, s4), (4, 180));
+        let (f5, _, s5) = record_login_failure(&db, ip, t0 + 400);
+        assert_eq!((f5, s5), (5, 900)); // 15 min on 5th fail
+
+        for i in 0..3 {
+            record_login_failure(&db, ip, t0 + 401 + i);
+        }
+        let (fails, _, locked_until) = db.get_login_guard(ip);
+        assert_eq!(fails, 8);
+        assert_eq!(locked_until, t0 + 403 + 3600); // 1 hour on 8th fail
+
+        db.clear_login_guard(ip).unwrap();
+        assert_eq!(db.get_login_guard(ip), (0, 0, 0));
+        let _ = fs::remove_file(&tmp);
+    }
+
+    #[test]
+    fn cli_reset_password_and_unlock_login() {
+        let dir = std::env::temp_dir().join(format!("chost_cli_test_{}", std::process::id()));
+        let _ = fs::create_dir_all(&dir);
+        let db_path = dir.join("chost.db");
+        let _ = fs::remove_file(&db_path);
+        let db = Database::open(&db_path.to_string_lossy()).unwrap();
+
+        record_login_failure(&db, "198.51.100.1", 1_700_000_000);
+        record_login_failure(&db, "198.51.100.1", 1_700_000_001);
+        record_login_failure(&db, "198.51.100.1", 1_700_000_002);
+        assert!(db.get_login_guard("198.51.100.1").2 > 0);
+
+        assert!(reset_admin_password_cli(&db, &dir, Some("short")).is_err());
+        let new_pw = reset_admin_password_cli(&db, &dir, None).unwrap();
+        assert_eq!(new_pw.len(), 16);
+        assert!(verify_password(&db.get_setting("admin_pw_hash", ""), &new_pw));
+        assert_eq!(db.get_setting("jwt_token_version", "1"), "2");
+        assert_eq!(db.get_login_guard("198.51.100.1"), (0, 0, 0));
+
+        let _ = fs::remove_dir_all(&dir);
     }
 }
