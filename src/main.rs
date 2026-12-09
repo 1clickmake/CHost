@@ -793,6 +793,42 @@ fn provision_webserver_site(
     }
 }
 
+/// Parse alias domains configured in nginx `server_name` or apache2 `ServerAlias`.
+fn parse_site_aliases(ws: &str, content: &str, primary: &str) -> Vec<String> {
+    let mut aliases: Vec<String> = Vec::new();
+    for line in content.lines() {
+        let t = line.trim();
+        if ws == "nginx" && t.starts_with("server_name ") {
+            for tok in t.trim_start_matches("server_name ").trim_end_matches(';').split_whitespace() {
+                if tok != primary && !aliases.contains(&tok.to_string()) {
+                    aliases.push(tok.to_string());
+                }
+            }
+        } else if ws == "apache2" && t.starts_with("ServerAlias ") {
+            for tok in t.trim_start_matches("ServerAlias ").split_whitespace() {
+                if tok != primary && !aliases.contains(&tok.to_string()) {
+                    aliases.push(tok.to_string());
+                }
+            }
+        }
+    }
+    aliases
+}
+
+/// Collect the primary domain and any non-wildcard alias domains for HTTP-01 certbot issuance.
+fn collect_site_ssl_domains(domain: &str) -> Vec<String> {
+    let mut domains = vec![domain.to_string()];
+    let (ws, conf_path) = active_site_conf_path(domain);
+    if let Ok(content) = fs::read_to_string(&conf_path) {
+        for alias in parse_site_aliases(ws, &content, domain) {
+            if !alias.contains('*') && !domains.contains(&alias) {
+                domains.push(alias);
+            }
+        }
+    }
+    domains
+}
+
 /// Issue a Let's Encrypt certificate via certbot for the active webserver (nginx or apache2).
 pub(crate) fn run_certbot_auto(domain: &str) -> Result<(), String> {
     if !cfg!(unix) {
@@ -801,15 +837,22 @@ pub(crate) fn run_certbot_auto(domain: &str) -> Result<(), String> {
     let ws = detect_active_webserver();
     reload_active_webserver(ws)?;
     let plugin = if ws == "apache2" { "--apache" } else { "--nginx" };
+    let domains = collect_site_ssl_domains(domain);
+    let mut args: Vec<String> = vec![plugin.to_string()];
+    for d in &domains {
+        args.push("-d".to_string());
+        args.push(d.clone());
+    }
+    if domains.len() > 1 {
+        args.push("--expand".to_string());
+    }
+    args.extend([
+        "--non-interactive".to_string(),
+        "--agree-tos".to_string(),
+        "--register-unsafely-without-email".to_string(),
+    ]);
     let out = Command::new("certbot")
-        .args([
-            plugin,
-            "-d",
-            domain,
-            "--non-interactive",
-            "--agree-tos",
-            "--register-unsafely-without-email",
-        ])
+        .args(&args)
         .output()
         .map_err(|e| format!("certbot execution failed: {}", e))?;
     if out.status.success() {
@@ -4475,6 +4518,7 @@ async fn handle_issue_ssl(
     let Some(site) = sites.into_iter().find(|s| s.id == id) else {
         return (StatusCode::NOT_FOUND, Json(json!({ "success": false }))).into_response();
     };
+    let issued_domains = collect_site_ssl_domains(&site.domain);
     if cfg!(unix) {
         if let Err(err) = run_certbot_auto(&site.domain) {
             return (
@@ -4485,8 +4529,13 @@ async fn handle_issue_ssl(
         }
     }
     let _ = state.db.update_site_ssl(id, true);
-    state.db.log_audit("admin", "ISSUE_SSL", &site.domain, "SSL enabled");
-    Json(json!({ "success": true })).into_response()
+    state.db.log_audit(
+        "admin",
+        "ISSUE_SSL",
+        &site.domain,
+        &format!("SSL enabled ({})", issued_domains.join(", ")),
+    );
+    Json(json!({ "success": true, "domains": issued_domains })).into_response()
 }
 
 #[derive(Deserialize, Default)]
@@ -6367,23 +6416,7 @@ async fn handle_get_site_conf(
     let db_bytes = mariadb_db_size_bytes(&site.db_name);
 
     // Parse aliases from server_name / ServerAlias
-    let mut aliases: Vec<String> = Vec::new();
-    for line in content.lines() {
-        let t = line.trim();
-        if ws == "nginx" && t.starts_with("server_name ") {
-            for tok in t.trim_start_matches("server_name ").trim_end_matches(';').split_whitespace() {
-                if tok != site.domain && !aliases.contains(&tok.to_string()) {
-                    aliases.push(tok.to_string());
-                }
-            }
-        } else if ws == "apache2" && t.starts_with("ServerAlias ") {
-            for tok in t.trim_start_matches("ServerAlias ").split_whitespace() {
-                if tok != site.domain && !aliases.contains(&tok.to_string()) {
-                    aliases.push(tok.to_string());
-                }
-            }
-        }
-    }
+    let aliases = parse_site_aliases(ws, &content, &site.domain);
 
     let ssl_expiry = if cfg!(unix) && site.ssl_enabled {
         let cert_path = format!("/etc/letsencrypt/live/{}/fullchain.pem", site.domain);
