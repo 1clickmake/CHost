@@ -1952,6 +1952,24 @@ struct AlertSettingsReq {
     telegram_chat: String,
 }
 
+#[derive(Deserialize)]
+struct SmtpSettingsReq {
+    enabled: bool,
+    preset: String,
+    host: String,
+    port: u16,
+    tls_mode: String,
+    user: String,
+    pass: String,
+    from: String,
+    php_relay: bool,
+}
+
+#[derive(Deserialize)]
+struct SmtpTestReq {
+    to: String,
+}
+
 #[derive(Debug, Deserialize)]
 struct DefaultLangReq {
     lang: String,
@@ -2205,6 +2223,207 @@ async fn handle_alerts_test(State(state): State<Arc<AppState>>, headers: HeaderM
         .unwrap_or_default();
     let ok = res.iter().any(|r| r.ends_with(":ok"));
     Json(json!({ "success": ok, "results": res })).into_response()
+}
+
+fn is_valid_smtp_host(s: &str) -> bool {
+    let t = s.trim();
+    !t.is_empty()
+        && t.len() <= 253
+        && t.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-')
+}
+
+fn is_valid_email_addr(s: &str) -> bool {
+    let t = s.trim();
+    !t.is_empty()
+        && t.len() <= 254
+        && !t.chars().any(|c| c.is_control() || c.is_whitespace())
+        && t.contains('@')
+}
+
+fn sanitize_msmtp_val(s: &str) -> String {
+    s.chars().filter(|c| !c.is_control()).collect::<String>().trim().to_string()
+}
+
+async fn handle_smtp_get(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Response {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    let pass = state.db.get_setting("smtp_pass", "");
+    Json(json!({
+        "success": true,
+        "enabled": state.db.get_setting("smtp_enabled", "0") == "1",
+        "preset": state.db.get_setting("smtp_preset", "naver"),
+        "host": state.db.get_setting("smtp_host", "smtp.naver.com"),
+        "port": state.db.get_setting("smtp_port", "587").parse::<u16>().unwrap_or(587),
+        "tls_mode": state.db.get_setting("smtp_tls_mode", "starttls"),
+        "user": state.db.get_setting("smtp_user", ""),
+        "pass": if pass.is_empty() { "".to_string() } else { "********".to_string() },
+        "from": state.db.get_setting("smtp_from", ""),
+        "php_relay": state.db.get_setting("smtp_php_relay", "0") == "1"
+    }))
+    .into_response()
+}
+
+async fn handle_smtp_save(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Json(req): Json<SmtpSettingsReq>,
+) -> Response {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    let bad = |m: &str| (StatusCode::BAD_REQUEST, Json(json!({ "success": false, "error": m }))).into_response();
+
+    let preset = match req.preset.trim() {
+        "naver" | "gmail" | "resend" | "custom" => req.preset.trim().to_string(),
+        _ => "custom".to_string(),
+    };
+    let host = req.host.trim().to_string();
+    let user = sanitize_msmtp_val(&req.user);
+    let from = if req.from.trim().is_empty() {
+        user.clone()
+    } else {
+        sanitize_msmtp_val(&req.from)
+    };
+    let tls_mode = if req.tls_mode.trim() == "ssl" { "ssl" } else { "starttls" };
+
+    let mut pass = sanitize_msmtp_val(&req.pass);
+    if pass == "********" {
+        pass = state.db.get_setting("smtp_pass", "");
+    }
+
+    if req.enabled {
+        if !is_valid_smtp_host(&host) {
+            return bad("Invalid SMTP host.");
+        }
+        if req.port == 0 {
+            return bad("Invalid SMTP port.");
+        }
+        if user.is_empty() || pass.is_empty() {
+            return bad("SMTP user and password/API key are required.");
+        }
+        if !is_valid_email_addr(&from) {
+            return bad("Invalid From email address.");
+        }
+    }
+
+    let _ = state.db.set_setting("smtp_enabled", if req.enabled { "1" } else { "0" });
+    let _ = state.db.set_setting("smtp_preset", &preset);
+    let _ = state.db.set_setting("smtp_host", &host);
+    let _ = state.db.set_setting("smtp_port", &req.port.to_string());
+    let _ = state.db.set_setting("smtp_tls_mode", tls_mode);
+    let _ = state.db.set_setting("smtp_user", &user);
+    let _ = state.db.set_setting("smtp_pass", &pass);
+    let _ = state.db.set_setting("smtp_from", &from);
+    let _ = state.db.set_setting("smtp_php_relay", if req.php_relay { "1" } else { "0" });
+
+    if req.enabled && cfg!(unix) {
+        let port = req.port;
+        let starttls = if tls_mode == "starttls" { "on" } else { "off" };
+        let php_relay = req.php_relay;
+        let host_c = host.clone();
+        let user_c = user.clone();
+        let pass_c = pass.clone();
+        let from_c = from.clone();
+
+        let apply_res = tokio::task::spawn_blocking(move || -> Result<(), String> {
+            if !cmd_exists("msmtp") {
+                let st = Command::new("sh")
+                    .args(["-c", "DEBIAN_FRONTEND=noninteractive apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq msmtp msmtp-mta ca-certificates"])
+                    .status()
+                    .map_err(|e| format!("msmtp install failed: {}", e))?;
+                if !st.success() {
+                    return Err("Failed to install msmtp package.".into());
+                }
+            }
+            let conf = format!(
+                "# Generated by CHost SMTP Relay\ndefaults\nauth on\ntls on\ntls_starttls {starttls}\ntls_certcheck on\ntls_trust_file /etc/ssl/certs/ca-certificates.crt\nlogfile /var/log/msmtp.log\n\naccount default\nhost {host_c}\nport {port}\nfrom {from_c}\nuser {user_c}\npassword {pass_c}\n"
+            );
+            std::fs::write("/etc/msmtprc", conf).map_err(|e| format!("Failed to write /etc/msmtprc: {}", e))?;
+            let _ = std::fs::write("/var/log/msmtp.log", "");
+            if php_relay {
+                let _ = Command::new("sh")
+                    .args(["-c", "chown root:www-data /etc/msmtprc && chmod 640 /etc/msmtprc && chown root:www-data /var/log/msmtp.log && chmod 660 /var/log/msmtp.log"])
+                    .status();
+            } else {
+                let _ = Command::new("sh")
+                    .args(["-c", "chown root:root /etc/msmtprc && chmod 600 /etc/msmtprc && chown root:root /var/log/msmtp.log && chmod 600 /var/log/msmtp.log"])
+                    .status();
+            }
+            Ok(())
+        })
+        .await
+        .unwrap_or_else(|e| Err(e.to_string()));
+
+        if let Err(err) = apply_res {
+            return (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "success": false, "error": err }))).into_response();
+        }
+    }
+
+    state.db.log_audit("admin", "SMTP_SETTINGS", "panel", &format!("enabled={}, preset={}, php_relay={}", req.enabled, preset, req.php_relay));
+    Json(json!({ "success": true })).into_response()
+}
+
+async fn handle_smtp_test(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Json(req): Json<SmtpTestReq>,
+) -> Response {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    if state.db.get_setting("smtp_enabled", "0") != "1" {
+        return (StatusCode::BAD_REQUEST, Json(json!({ "success": false, "error": "SMTP is disabled. Enable and save first." }))).into_response();
+    }
+    let from = state.db.get_setting("smtp_from", "");
+    let user = state.db.get_setting("smtp_user", "");
+    let from_addr = if from.is_empty() { user } else { from };
+    let to_addr = if req.to.trim().is_empty() {
+        from_addr.clone()
+    } else {
+        sanitize_msmtp_val(&req.to)
+    };
+    if !is_valid_email_addr(&to_addr) {
+        return (StatusCode::BAD_REQUEST, Json(json!({ "success": false, "error": "Invalid recipient email address." }))).into_response();
+    }
+    if !cfg!(unix) {
+        return Json(json!({ "success": false, "error": "SMTP test requires Linux host with msmtp." })).into_response();
+    }
+
+    let host_name = System::host_name().unwrap_or_else(|| "server".into());
+    let mail_body = format!(
+        "From: {from_addr}\r\nTo: {to_addr}\r\nSubject: [CHost] SMTP Relay Test ({host_name})\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\nCHost SMTP relay test succeeded on {host_name}.\r\n"
+    );
+
+    let res = tokio::task::spawn_blocking(move || -> Result<(), String> {
+        use std::io::Write;
+        use std::process::Stdio;
+        let mut child = Command::new("msmtp")
+            .args(["-C", "/etc/msmtprc", "-t"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .map_err(|e| format!("Failed to run msmtp: {}", e))?;
+        if let Some(mut stdin) = child.stdin.take() {
+            let _ = stdin.write_all(mail_body.as_bytes());
+        }
+        let out = child.wait_with_output().map_err(|e| format!("msmtp wait failed: {}", e))?;
+        if out.status.success() {
+            Ok(())
+        } else {
+            let err_txt = String::from_utf8_lossy(&out.stderr).trim().to_string();
+            Err(if err_txt.is_empty() { format!("msmtp exited with {:?}", out.status.code()) } else { err_txt })
+        }
+    })
+    .await
+    .unwrap_or_else(|e| Err(e.to_string()));
+
+    match res {
+        Ok(()) => Json(json!({ "success": true, "to": to_addr })).into_response(),
+        Err(e) => Json(json!({ "success": false, "error": e })).into_response(),
+    }
 }
 
 struct AlertCheck {
@@ -7142,6 +7361,8 @@ async fn main() {
     .route("/mcp", post(mcp::handle_mcp_rpc))
     .route("/api/alerts/settings", get(handle_alerts_get).post(handle_alerts_save))
     .route("/api/alerts/test", post(handle_alerts_test))
+    .route("/api/settings/smtp", get(handle_smtp_get).post(handle_smtp_save))
+    .route("/api/settings/smtp/test", post(handle_smtp_test))
     .route("/api/firewall/status", get(handle_firewall_status))
     .route("/api/firewall/apply", post(handle_firewall_apply))
     .route("/api/php/ini", get(handle_php_ini_get).post(handle_php_ini_save))
