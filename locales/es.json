@@ -617,5 +617,10 @@
   "rec_restart": "Verificar Estado y Reiniciar",
   "rec_logs": "Ver Registros de Errores",
   "rec_pw": "Restablecer Contraseña y Desbloquear",
-  "rec_access": "Ver Ruta Secreta y Limpiar IP"
+  "rec_access": "Ver Ruta Secreta y Limpiar IP",
+  "safe_banner_title": "🛡️ Revisión de Seguridad y Respaldo",
+  "safe_ufw_off": "⚠️ Firewall UFW Desactivado",
+  "safe_2fa_off": "⚠️ 2FA (OTP) Desactivado",
+  "safe_bk_off": "⚠️ Respaldo Programado OFF",
+  "safe_al_off": "⚠️ Alertas de Disco/Caída OFF"
 }

@@ -617,5 +617,10 @@
   "rec_restart": "状態確認・再起動",
   "rec_logs": "最近のエラーログ確認",
   "rec_pw": "パスワード初期化・ロック解除",
-  "rec_access": "秘密URL確認・IP制限解除"
+  "rec_access": "秘密URL確認・IP制限解除",
+  "safe_banner_title": "🛡️ サーバー安全・バックアップ点検",
+  "safe_ufw_off": "⚠️ UFW ファイアウォール OFF",
+  "safe_2fa_off": "⚠️ 2FA (OTP) 未設定",
+  "safe_bk_off": "⚠️ 自動バックアップ OFF",
+  "safe_al_off": "⚠️ 障害・ディスク通知 OFF"
 }

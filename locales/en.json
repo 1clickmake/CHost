@@ -617,5 +617,10 @@
   "rec_restart": "Check Status & Restart Panel",
   "rec_logs": "View Recent Error Logs",
   "rec_pw": "Reset Password & Unlock Login",
-  "rec_access": "Show Entry Path & Clear IP Whitelist"
+  "rec_access": "Show Entry Path & Clear IP Whitelist",
+  "safe_banner_title": "🛡️ Server Safety & Backup Check",
+  "safe_ufw_off": "⚠️ UFW Firewall OFF",
+  "safe_2fa_off": "⚠️ 2FA (OTP) Disabled",
+  "safe_bk_off": "⚠️ Scheduled Backup OFF",
+  "safe_al_off": "⚠️ Health/Disk Alerts OFF"
 }

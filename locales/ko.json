@@ -617,5 +617,10 @@
   "rec_restart": "패널 상태 확인 & 재시작",
   "rec_logs": "최근 오류 로그 확인",
   "rec_pw": "비밀번호 초기화 & 로그인 잠금 해제",
-  "rec_access": "보안 경로 · IP 제한 해제"
+  "rec_access": "보안 경로 · IP 제한 해제",
+  "safe_banner_title": "🛡️ 개인 서버 권장 안전 점검",
+  "safe_ufw_off": "⚠️ UFW 방화벽 OFF",
+  "safe_2fa_off": "⚠️ 2FA(OTP) 미설정",
+  "safe_bk_off": "⚠️ 예약 백업 OFF",
+  "safe_al_off": "⚠️ 장애/디스크 알림 OFF"
 }

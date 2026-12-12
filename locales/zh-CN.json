@@ -617,5 +617,10 @@
   "rec_restart": "检查状态并重启面板",
   "rec_logs": "查看最近错误日志",
   "rec_pw": "重置密码与解除登录锁定",
-  "rec_access": "查看入口路径与清除 IP 白名单"
+  "rec_access": "查看入口路径与清除 IP 白名单",
+  "safe_banner_title": "🛡️ 服务器安全与备份检查",
+  "safe_ufw_off": "⚠️ UFW 防火墙未开启",
+  "safe_2fa_off": "⚠️ 2FA (OTP) 未启用",
+  "safe_bk_off": "⚠️ 定时备份未开启",
+  "safe_al_off": "⚠️ 故障/磁盘告警未开启"
 }
