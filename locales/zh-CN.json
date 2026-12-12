@@ -622,5 +622,6 @@
   "safe_ufw_off": "⚠️ UFW 防火墙未开启",
   "safe_2fa_off": "⚠️ 2FA (OTP) 未启用",
   "safe_bk_off": "⚠️ 定时备份未开启",
-  "safe_al_off": "⚠️ 故障/磁盘告警未开启"
+  "safe_al_off": "⚠️ 故障/磁盘告警未开启",
+  "safe_banner_desc": "关闭防护会增加未授权访问与数据丢失风险，点击即可前往设置。"
 }

@@ -622,5 +622,6 @@
   "safe_ufw_off": "⚠️ UFW Firewall OFF",
   "safe_2fa_off": "⚠️ 2FA (OTP) Disabled",
   "safe_bk_off": "⚠️ Scheduled Backup OFF",
-  "safe_al_off": "⚠️ Health/Disk Alerts OFF"
+  "safe_al_off": "⚠️ Health/Disk Alerts OFF",
+  "safe_banner_desc": "Disabled protections increase risk of unauthorized access or data loss. Click a badge to configure."
 }

@@ -622,5 +622,6 @@
   "safe_ufw_off": "⚠️ UFW ファイアウォール OFF",
   "safe_2fa_off": "⚠️ 2FA (OTP) 未設定",
   "safe_bk_off": "⚠️ 自動バックアップ OFF",
-  "safe_al_off": "⚠️ 障害・ディスク通知 OFF"
+  "safe_al_off": "⚠️ 障害・ディスク通知 OFF",
+  "safe_banner_desc": "無効な項目があると不正アクセスやデータ損失のリスクが高まります。クリックして設定してください。"
 }

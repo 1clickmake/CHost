@@ -622,5 +622,6 @@
   "safe_ufw_off": "⚠️ Firewall UFW Desactivado",
   "safe_2fa_off": "⚠️ 2FA (OTP) Desactivado",
   "safe_bk_off": "⚠️ Respaldo Programado OFF",
-  "safe_al_off": "⚠️ Alertas de Disco/Caída OFF"
+  "safe_al_off": "⚠️ Alertas de Disco/Caída OFF",
+  "safe_banner_desc": "Las protecciones desactivadas aumentan el riesgo de accesos o pérdida de datos. Haz clic para configurar."
 }

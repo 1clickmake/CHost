@@ -142,12 +142,15 @@
       <main class="content">
         <section id="tab-dashboard">
           <div id="dash-safety-banner" class="card hidden" style="margin-bottom:14px;border-color:rgba(245,158,11,.45);background:linear-gradient(135deg,rgba(245,158,11,.08),rgba(239,68,68,.06))">
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
-              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-                <strong style="font-size:13.5px;color:#fcd34d" data-i18n="safe_banner_title">🛡️ 개인 서버 권장 안전 점검</strong>
-                <span id="dash-safety-items" style="display:flex;gap:6px;flex-wrap:wrap"></span>
+            <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap">
+              <div style="flex:1 1 420px">
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px">
+                  <strong style="font-size:13.5px;color:#fcd34d" data-i18n="safe_banner_title">🛡️ 개인 서버 권장 안전 점검</strong>
+                  <span style="font-size:12px;color:#cbd5e1" data-i18n="safe_banner_desc">꺼져 있으면 비인가 접속·데이터 유실 위험이 커집니다. 클릭해서 바로 설정하세요.</span>
+                </div>
+                <div id="dash-safety-items" style="display:flex;gap:6px;flex-wrap:wrap"></div>
               </div>
-              <button class="btn btn-sm" style="padding:2px 8px;font-size:11px" onclick="document.getElementById('dash-safety-banner').classList.add('hidden')">✕</button>
+              <button class="btn btn-sm" style="padding:2px 8px;font-size:11px" onclick="dismissSafetyBanner()" title="24h">✕</button>
             </div>
           </div>
           <div class="grid-4">
@@ -1632,10 +1635,30 @@ async function loadDashSites(force) {
   });
   box.innerHTML = items.join('') || `<div style="font-size:13px;color:var(--muted)">${t('dash_sites_empty', '등록된 사이트가 없습니다.')}</div>`;
 }
+function dismissSafetyBanner() {
+  try { localStorage.setItem('chost_safety_dismiss_until', String(Date.now() + 86400000)); } catch (e) {}
+  const b = document.getElementById('dash-safety-banner');
+  if (b) b.classList.add('hidden');
+}
+function goSafetyTarget(tabName, targetId) {
+  showTab(tabName);
+  setTimeout(() => {
+    const el = document.getElementById(targetId);
+    const card = el ? (el.closest('.card') || el) : null;
+    if (card) card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }, 140);
+}
 async function loadDashSafetyCheck() {
   const banner = document.getElementById('dash-safety-banner');
   const box = document.getElementById('dash-safety-items');
   if (!banner || !box) return;
+  try {
+    const until = Number(localStorage.getItem('chost_safety_dismiss_until') || '0');
+    if (until > Date.now()) {
+      banner.classList.add('hidden');
+      return;
+    }
+  } catch (e) {}
   try {
     const [fw, sec, bk, al] = await Promise.all([
       api('/api/firewall/status').catch(() => null),
@@ -1645,16 +1668,16 @@ async function loadDashSafetyCheck() {
     ]);
     const warns = [];
     if (fw && fw.success && fw.ufw && !fw.ufw.active) {
-      warns.push(`<button class="btn btn-sm" style="border-color:rgba(245,158,11,.5);color:#fde68a" onclick="showTab('settings')">${t('safe_ufw_off', '⚠️ UFW 방화벽 OFF')}</button>`);
+      warns.push(`<button class="btn btn-sm" style="border-color:rgba(245,158,11,.5);color:#fde68a" onclick="goSafetyTarget('settings','fw-state')">${t('safe_ufw_off', '⚠️ UFW 방화벽 OFF')}</button>`);
     }
     if (sec && sec.success && !sec.totp_enabled) {
-      warns.push(`<button class="btn btn-sm" style="border-color:rgba(245,158,11,.5);color:#fde68a" onclick="showTab('settings')">${t('safe_2fa_off', '⚠️ 2FA(OTP) 미설정')}</button>`);
+      warns.push(`<button class="btn btn-sm" style="border-color:rgba(245,158,11,.5);color:#fde68a" onclick="goSafetyTarget('settings','tfa-state')">${t('safe_2fa_off', '⚠️ 2FA(OTP) 미설정')}</button>`);
     }
     if (bk && bk.success && !bk.enabled) {
-      warns.push(`<button class="btn btn-sm" style="border-color:rgba(245,158,11,.5);color:#fde68a" onclick="showTab('storage')">${t('safe_bk_off', '⚠️ 예약 백업 OFF')}</button>`);
+      warns.push(`<button class="btn btn-sm" style="border-color:rgba(245,158,11,.5);color:#fde68a" onclick="goSafetyTarget('storage','bk-enabled')">${t('safe_bk_off', '⚠️ 예약 백업 OFF')}</button>`);
     }
     if (al && al.success && !al.enabled) {
-      warns.push(`<button class="btn btn-sm" style="border-color:rgba(245,158,11,.5);color:#fde68a" onclick="showTab('settings')">${t('safe_al_off', '⚠️ 장애/디스크 알림 OFF')}</button>`);
+      warns.push(`<button class="btn btn-sm" style="border-color:rgba(245,158,11,.5);color:#fde68a" onclick="goSafetyTarget('settings','al-enabled')">${t('safe_al_off', '⚠️ 장애/디스크 알림 OFF')}</button>`);
     }
     if (warns.length > 0) {
       box.innerHTML = warns.join('');

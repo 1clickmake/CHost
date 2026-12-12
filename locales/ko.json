@@ -622,5 +622,6 @@
   "safe_ufw_off": "⚠️ UFW 방화벽 OFF",
   "safe_2fa_off": "⚠️ 2FA(OTP) 미설정",
   "safe_bk_off": "⚠️ 예약 백업 OFF",
-  "safe_al_off": "⚠️ 장애/디스크 알림 OFF"
+  "safe_al_off": "⚠️ 장애/디스크 알림 OFF",
+  "safe_banner_desc": "꺼져 있으면 비인가 접속·데이터 유실 위험이 커집니다. 클릭해서 바로 설정하세요."
 }
