@@ -384,19 +384,31 @@
             <div class="guide-sky" data-i18n="rec_desc">💡 패널 접속이 안 되거나 비밀번호·OTP·접속 경로를 잊었을 때 서버 SSH에서 바로 실행할 수 있는 한 줄 복구 명령어입니다.</div>
             <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px;font-size:12.5px">
               <div style="background:rgba(15,23,42,.55);border:1px solid rgba(148,163,184,.2);border-radius:10px;padding:10px">
-                <div style="color:var(--muted);margin-bottom:4px" data-i18n="rec_restart">패널 상태 확인 &amp; 재시작</div>
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
+                  <span style="color:var(--muted)" data-i18n="rec_restart">패널 상태 확인 &amp; 재시작</span>
+                  <button class="btn btn-sm" style="padding:2px 8px;font-size:11px" onclick="copyTextToClipboard('systemctl restart chost && systemctl status chost')">📋</button>
+                </div>
                 <code>systemctl restart chost &amp;&amp; systemctl status chost</code>
               </div>
               <div style="background:rgba(15,23,42,.55);border:1px solid rgba(148,163,184,.2);border-radius:10px;padding:10px">
-                <div style="color:var(--muted);margin-bottom:4px" data-i18n="rec_logs">최근 오류 로그 확인</div>
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
+                  <span style="color:var(--muted)" data-i18n="rec_logs">최근 오류 로그 확인</span>
+                  <button class="btn btn-sm" style="padding:2px 8px;font-size:11px" onclick="copyTextToClipboard('journalctl -u chost -n 50 --no-pager')">📋</button>
+                </div>
                 <code>journalctl -u chost -n 50 --no-pager</code>
               </div>
               <div style="background:rgba(15,23,42,.55);border:1px solid rgba(148,163,184,.2);border-radius:10px;padding:10px">
-                <div style="color:var(--muted);margin-bottom:4px" data-i18n="rec_pw">비밀번호 초기화 &amp; 로그인 잠금 해제</div>
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
+                  <span style="color:var(--muted)" data-i18n="rec_pw">비밀번호 초기화 &amp; 로그인 잠금 해제</span>
+                  <button class="btn btn-sm" style="padding:2px 8px;font-size:11px" onclick="copyTextToClipboard('/opt/chost/chost --reset-password\n/opt/chost/chost --unlock-login')">📋</button>
+                </div>
                 <code>/opt/chost/chost --reset-password</code><br/><code>/opt/chost/chost --unlock-login</code>
               </div>
               <div style="background:rgba(15,23,42,.55);border:1px solid rgba(148,163,184,.2);border-radius:10px;padding:10px">
-                <div style="color:var(--muted);margin-bottom:4px" data-i18n="rec_access">보안 경로 · IP 제한 · 2FA 해제</div>
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
+                  <span style="color:var(--muted)" data-i18n="rec_access">보안 경로 · IP 제한 해제</span>
+                  <button class="btn btn-sm" style="padding:2px 8px;font-size:11px" onclick="copyTextToClipboard('/opt/chost/chost --show-entry\n/opt/chost/chost --clear-ip-whitelist')">📋</button>
+                </div>
                 <code>/opt/chost/chost --show-entry</code><br/><code>/opt/chost/chost --clear-ip-whitelist</code>
               </div>
             </div>
