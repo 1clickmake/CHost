@@ -611,5 +611,11 @@
   "smtp_saved": "✅ SMTP 设置已保存并应用。",
   "smtp_testing": "⏳ 正在发送测试邮件...",
   "smtp_test_ok": "✅ 测试邮件已发送至: ",
-  "smtp_test_fail": "❌ 发送失败: "
+  "smtp_test_fail": "❌ 发送失败: ",
+  "rec_title": "🛟 面板紧急恢复命令 (SSH)",
+  "rec_desc": "💡 当无法访问面板或忘记密码、OTP、安全入口路径时，可直接在服务器 SSH 中执行的单行恢复命令。",
+  "rec_restart": "检查状态并重启面板",
+  "rec_logs": "查看最近错误日志",
+  "rec_pw": "重置密码与解除登录锁定",
+  "rec_access": "查看入口路径与清除 IP 白名单"
 }

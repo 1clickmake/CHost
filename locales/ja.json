@@ -611,5 +611,11 @@
   "smtp_saved": "✅ SMTP 設定を保存・適用しました。",
   "smtp_testing": "⏳ テストメールを送信中...",
   "smtp_test_ok": "✅ テストメールを送信しました: ",
-  "smtp_test_fail": "❌ 送信失敗: "
+  "smtp_test_fail": "❌ 送信失敗: ",
+  "rec_title": "🛟 パネル緊急復旧コマンド (SSH)",
+  "rec_desc": "💡 パネルに接続できない場合や、パスワード・OTP・秘密URLを忘れた際にサーバーSSHからすぐ実行できる復旧コマンドです。",
+  "rec_restart": "状態確認・再起動",
+  "rec_logs": "最近のエラーログ確認",
+  "rec_pw": "パスワード初期化・ロック解除",
+  "rec_access": "秘密URL確認・IP制限解除"
 }

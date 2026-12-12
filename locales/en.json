@@ -611,5 +611,11 @@
   "smtp_saved": "✅ SMTP settings saved & applied.",
   "smtp_testing": "⏳ Sending test email...",
   "smtp_test_ok": "✅ Test email sent to: ",
-  "smtp_test_fail": "❌ Send failed: "
+  "smtp_test_fail": "❌ Send failed: ",
+  "rec_title": "🛟 Emergency Panel Recovery Commands (SSH)",
+  "rec_desc": "💡 One-line SSH commands to recover the panel if it is unreachable or if you lose your password, OTP, or secret entry path.",
+  "rec_restart": "Check Status & Restart Panel",
+  "rec_logs": "View Recent Error Logs",
+  "rec_pw": "Reset Password & Unlock Login",
+  "rec_access": "Show Entry Path & Clear IP Whitelist"
 }

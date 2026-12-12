@@ -611,5 +611,11 @@
   "smtp_saved": "✅ Configuración SMTP guardada y aplicada.",
   "smtp_testing": "⏳ Enviando email de prueba...",
   "smtp_test_ok": "✅ Email de prueba enviado a: ",
-  "smtp_test_fail": "❌ Error al enviar: "
+  "smtp_test_fail": "❌ Error al enviar: ",
+  "rec_title": "🛟 Comandos de Recuperación del Panel (SSH)",
+  "rec_desc": "💡 Comandos SSH de una línea para recuperar el panel si no responde o si olvidaste la contraseña, OTP o ruta secreta.",
+  "rec_restart": "Verificar Estado y Reiniciar",
+  "rec_logs": "Ver Registros de Errores",
+  "rec_pw": "Restablecer Contraseña y Desbloquear",
+  "rec_access": "Ver Ruta Secreta y Limpiar IP"
 }

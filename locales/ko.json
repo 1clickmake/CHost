@@ -611,5 +611,11 @@
   "smtp_saved": "✅ SMTP 설정이 저장·적용되었습니다.",
   "smtp_testing": "⏳ 테스트 메일을 발송하는 중...",
   "smtp_test_ok": "✅ 테스트 메일을 발송했습니다: ",
-  "smtp_test_fail": "❌ 발송 실패: "
+  "smtp_test_fail": "❌ 발송 실패: ",
+  "rec_title": "🛟 패널 비상 복구 명령어 (SSH)",
+  "rec_desc": "💡 패널 접속이 안 되거나 비밀번호·OTP·접속 경로를 잊었을 때 서버 SSH에서 바로 실행할 수 있는 한 줄 복구 명령어입니다.",
+  "rec_restart": "패널 상태 확인 & 재시작",
+  "rec_logs": "최근 오류 로그 확인",
+  "rec_pw": "비밀번호 초기화 & 로그인 잠금 해제",
+  "rec_access": "보안 경로 · IP 제한 해제"
 }

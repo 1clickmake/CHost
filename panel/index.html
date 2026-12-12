@@ -379,6 +379,28 @@
             </div>
           </div>
 
+          <div class="card" style="margin-top:16px;margin-bottom:0;border-color:rgba(56,189,248,.35)">
+            <h3 style="margin-bottom:8px;font-size:15px" data-i18n="rec_title">🛟 패널 비상 복구 명령어 (SSH)</h3>
+            <div class="guide-sky" data-i18n="rec_desc">💡 패널 접속이 안 되거나 비밀번호·OTP·접속 경로를 잊었을 때 서버 SSH에서 바로 실행할 수 있는 한 줄 복구 명령어입니다.</div>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px;font-size:12.5px">
+              <div style="background:rgba(15,23,42,.55);border:1px solid rgba(148,163,184,.2);border-radius:10px;padding:10px">
+                <div style="color:var(--muted);margin-bottom:4px" data-i18n="rec_restart">패널 상태 확인 &amp; 재시작</div>
+                <code>systemctl restart chost &amp;&amp; systemctl status chost</code>
+              </div>
+              <div style="background:rgba(15,23,42,.55);border:1px solid rgba(148,163,184,.2);border-radius:10px;padding:10px">
+                <div style="color:var(--muted);margin-bottom:4px" data-i18n="rec_logs">최근 오류 로그 확인</div>
+                <code>journalctl -u chost -n 50 --no-pager</code>
+              </div>
+              <div style="background:rgba(15,23,42,.55);border:1px solid rgba(148,163,184,.2);border-radius:10px;padding:10px">
+                <div style="color:var(--muted);margin-bottom:4px" data-i18n="rec_pw">비밀번호 초기화 &amp; 로그인 잠금 해제</div>
+                <code>/opt/chost/chost --reset-password</code><br/><code>/opt/chost/chost --unlock-login</code>
+              </div>
+              <div style="background:rgba(15,23,42,.55);border:1px solid rgba(148,163,184,.2);border-radius:10px;padding:10px">
+                <div style="color:var(--muted);margin-bottom:4px" data-i18n="rec_access">보안 경로 · IP 제한 · 2FA 해제</div>
+                <code>/opt/chost/chost --show-entry</code><br/><code>/opt/chost/chost --clear-ip-whitelist</code>
+              </div>
+            </div>
+          </div>
 
         </section>
 
