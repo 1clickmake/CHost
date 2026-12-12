@@ -7205,6 +7205,8 @@ async fn handle_delete_site_credential(
 #[derive(Deserialize)]
 struct PanelResetReq {
     mode: String,
+    #[serde(default)]
+    password: String,
 }
 
 async fn handle_panel_reset(
@@ -7214,6 +7216,14 @@ async fn handle_panel_reset(
 ) -> Response {
     if !is_authed(&state, &headers) {
         return unauthorized();
+    }
+    let stored = state.db.get_setting("admin_pw_hash", "");
+    if req.password.is_empty() || !verify_password(&stored, &req.password) {
+        return (
+            StatusCode::UNAUTHORIZED,
+            Json(json!({ "success": false, "error": "Current admin password is required to reset the panel." })),
+        )
+            .into_response();
     }
     let full = req.mode == "full";
     let sites = state.db.list_sites().unwrap_or_default();

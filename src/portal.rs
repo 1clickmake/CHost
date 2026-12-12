@@ -11,7 +11,7 @@ use db::Database;
 use serde::Deserialize;
 use serde_json::json;
 use std::{fs, path::PathBuf, sync::Arc};
-use tower_http::cors::CorsLayer;
+use tower_http::cors::{AllowOrigin, CorsLayer};
 
 struct PortalState {
     db: Database,
@@ -124,7 +124,7 @@ async fn handle_create_post(
         "notice" | "qna" | "feature" | "bug" | "tip" => req.category.as_str(),
         _ => "qna",
     };
-    let is_pinned = cat == "notice" && req.password.trim() == state.admin_pw;
+    let is_pinned = cat == "notice" && !state.admin_pw.is_empty() && req.password.trim() == state.admin_pw;
     match state
         .db
         .create_forum_post(cat, title, author, req.password.trim(), content, is_pinned)
@@ -204,8 +204,27 @@ async fn main() {
     let db = Database::open(&db_path.to_string_lossy()).expect("Failed to open portal DB");
     let _ = db.seed_forum_if_empty();
 
-    let admin_pw = std::env::var("CHOST_ADMIN_PW").unwrap_or_else(|_| "cmake2026!".to_string());
+    let admin_pw = std::env::var("CHOST_ADMIN_PW")
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_default();
     let state = Arc::new(PortalState { db, admin_pw });
+
+    let cors = CorsLayer::new()
+        .allow_origin(AllowOrigin::predicate(|origin, _| {
+            let s = origin.as_bytes();
+            s == b"https://chost.cmake.work"
+                || s == b"https://chost.work"
+                || s.starts_with(b"http://localhost:")
+                || s.starts_with(b"http://127.0.0.1:")
+        }))
+        .allow_methods([
+            axum::http::Method::GET,
+            axum::http::Method::POST,
+            axum::http::Method::DELETE,
+        ])
+        .allow_headers([axum::http::header::CONTENT_TYPE]);
 
     let app = Router::new()
         .route("/", get(serve_home))
@@ -221,7 +240,7 @@ async fn main() {
         )
         .route("/api/forum/posts/{id}/like", post(handle_like_post))
         .route("/api/forum/posts/{id}/comments", post(handle_create_comment))
-        .layer(CorsLayer::permissive())
+        .layer(cors)
         .with_state(state);
 
     let port = std::env::var("CHOST_PORTAL_PORT").unwrap_or_else(|_| "8098".to_string());
