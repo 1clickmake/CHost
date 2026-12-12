@@ -189,7 +189,9 @@ fn safe_domain(d: &str) -> bool {
 
 /// 모든 MariaDB / PostgreSQL DB 와 사이트 파일, CHost 설정 DB 를 /www/backup/YYYYMMDD-HHMMSS 에 저장한다.
 pub fn run_backup(domains: &[String], panel_db_copy: &dyn Fn(&str) -> Result<(), String>, keep: usize) -> Value {
-    let name = chrono::Local::now().format("%Y%m%d-%H%M%S").to_string();
+    let now = time::OffsetDateTime::now_local().unwrap_or_else(|_| time::OffsetDateTime::now_utc());
+    let fmt = time::macros::format_description!("[year][month][day]-[hour][minute][second]");
+    let name = now.format(fmt).unwrap_or_else(|_| now.unix_timestamp().to_string());
     let dir = PathBuf::from(BACKUP_ROOT).join(&name);
     if let Err(e) = fs::create_dir_all(&dir) {
         return json!({ "ok": false, "error": e.to_string() });

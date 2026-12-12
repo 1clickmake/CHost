@@ -16,7 +16,7 @@ use axum::{
     routing::{delete, get, post},
     Json, Router,
 };
-use chrono::{Duration, Utc};
+use time::{Duration, OffsetDateTime};
 use db::{hash_password, verify_password, Database};
 use jsonwebtoken::{decode, encode, Algorithm, DecodingKey, EncodingKey, Header, Validation};
 use rand::{distributions::Alphanumeric, Rng};
@@ -324,7 +324,7 @@ async fn handle_login(
     Json(req): Json<LoginReq>,
 ) -> Response {
     let ip = client_ip(&addr, &headers);
-    let now = Utc::now().timestamp();
+    let now = OffsetDateTime::now_utc().unix_timestamp();
     let entry = state.db.get_setting("secure_path", "");
     if !entry.is_empty() && cookie_val(&headers, "chost_entry").as_deref() != Some(security::entry_token(&state.jwt_secret, &entry).as_str()) {
         return (StatusCode::NOT_FOUND, Json(json!({ "success": false, "error": "Not found" }))).into_response();
@@ -355,7 +355,7 @@ async fn handle_login(
         // 구버전 SHA-256 해시 → Argon2id 로 자동 업그레이드
         let _ = state.db.set_setting("admin_pw_hash", &hash_password(req.password.trim()));
     }
-    let exp = (Utc::now() + Duration::hours(24)).timestamp() as usize;
+    let exp = (OffsetDateTime::now_utc() + Duration::hours(24)).unix_timestamp() as usize;
     let token = encode(
         &Header::default(),
         &Claims {
@@ -530,7 +530,7 @@ fn service_is_active(svc: &str) -> bool {
 
 /// Detect active webserver ("apache2" if apache2 is running and nginx is not, else "nginx").
 pub(crate) fn issue_internal_token(state: &AppState) -> String {
-    let exp = (Utc::now() + Duration::minutes(5)).timestamp() as usize;
+    let exp = (OffsetDateTime::now_utc() + Duration::minutes(5)).unix_timestamp() as usize;
     encode(
         &Header::default(),
         &Claims {
@@ -3353,11 +3353,10 @@ fn spawn_backup_scheduler(state: Arc<AppState>) {
             if state.db.get_setting("backup_enabled", "0") != "1" {
                 continue;
             }
-            use chrono::Timelike;
-            let now = chrono::Local::now();
+            let now = OffsetDateTime::now_local().unwrap_or_else(|_| OffsetDateTime::now_utc());
             let hour: u32 = state.db.get_setting("backup_hour", "3").parse().unwrap_or(3);
-            let today = now.format("%Y-%m-%d").to_string();
-            if now.hour() == hour && state.db.get_setting("backup_last_date", "") != today {
+            let today = now.format(time::macros::format_description!("[year]-[month]-[day]")).unwrap_or_default();
+            if now.hour() as u32 == hour && state.db.get_setting("backup_last_date", "") != today {
                 let _ = state.db.set_setting("backup_last_date", &today);
                 start_backup(state.clone(), "system");
             }
@@ -3975,10 +3974,9 @@ fn spawn_log_policy_scheduler(state: Arc<AppState>) {
             if state.db.get_setting("log_policy_enabled", "0") != "1" {
                 continue;
             }
-            use chrono::Timelike;
-            let now = chrono::Local::now();
-            let today = now.format("%Y-%m-%d").to_string();
-            if now.hour() == 4 && state.db.get_setting("log_policy_last_date", "") != today {
+            let now = OffsetDateTime::now_local().unwrap_or_else(|_| OffsetDateTime::now_utc());
+            let today = now.format(time::macros::format_description!("[year]-[month]-[day]")).unwrap_or_default();
+            if now.hour() as u32 == 4 && state.db.get_setting("log_policy_last_date", "") != today {
                 let _ = state.db.set_setting("log_policy_last_date", &today);
                 let days: u64 = state.db.get_setting("log_policy_days", "30").parse().unwrap_or(30);
                 let res = tokio::task::spawn_blocking(move || run_log_policy(days)).await.unwrap_or_default();
@@ -4234,8 +4232,9 @@ async fn handle_pro_license_get(State(state): State<Arc<AppState>>, headers: Hea
         } else {
             "CHOST-PRO-***".to_string()
         };
-        let exp_str = chrono::DateTime::<Utc>::from_timestamp(claims.exp as i64, 0)
-            .map(|dt| dt.format("%Y-%m-%d").to_string())
+        let exp_str = OffsetDateTime::from_unix_timestamp(claims.exp as i64)
+            .ok()
+            .and_then(|dt| dt.format(time::macros::format_description!("[year]-[month]-[day]")).ok())
             .unwrap_or_else(|| claims.exp.to_string());
         Json(json!({
             "success": true,
@@ -4279,8 +4278,9 @@ async fn handle_pro_license_save(
             state
                 .db
                 .log_audit("admin", "PRO_LICENSE_ACTIVATE", &claims.sub, &claims.tier);
-            let exp_str = chrono::DateTime::<Utc>::from_timestamp(claims.exp as i64, 0)
-                .map(|dt| dt.format("%Y-%m-%d").to_string())
+            let exp_str = OffsetDateTime::from_unix_timestamp(claims.exp as i64)
+                .ok()
+                .and_then(|dt| dt.format(time::macros::format_description!("[year]-[month]-[day]")).ok())
                 .unwrap_or_else(|| claims.exp.to_string());
             Json(json!({
                 "success": true,
@@ -4940,7 +4940,7 @@ async fn handle_runtimes_install(
 
     let items = req.items.clone();
     let log_path = state.data_dir.join("install.log");
-    let _ = fs::write(&log_path, format!("=== CHost Runtime Installer Started ({}) ===\nSelected: {}\n\n", Utc::now().format("%Y-%m-%d %H:%M:%S"), items.join(", ")));
+    let _ = fs::write(&log_path, format!("=== CHost Runtime Installer Started ({}) ===\nSelected: {}\n\n", OffsetDateTime::now_utc().format(time::macros::format_description!("[year]-[month]-[day] [hour]:[minute]:[second]")).unwrap_or_default(), items.join(", ")));
     state.db.log_audit("admin", "RUNTIME_INSTALL", "runtimes", &items.join(","));
 
     let st = state.clone();
@@ -5098,7 +5098,7 @@ async fn handle_runtimes_uninstall(
         &log_path,
         format!(
             "=== CHost Runtime Uninstaller Started ({}) ===\nTarget: {}\n\n",
-            Utc::now().format("%Y-%m-%d %H:%M:%S"),
+            OffsetDateTime::now_utc().format(time::macros::format_description!("[year]-[month]-[day] [hour]:[minute]:[second]")).unwrap_or_default(),
             target
         ),
     );
@@ -6315,7 +6315,7 @@ async fn handle_crons_save(
     let final_id = if !target_id.is_empty() {
         target_id.clone()
     } else {
-        format!("c_{}", chrono::Utc::now().timestamp_millis())
+        format!("c_{}", OffsetDateTime::now_utc().unix_timestamp_nanos() / 1_000_000)
     };
 
     if let Some(existing) = entries.iter_mut().find(|e| e.id == final_id || (!file_path.is_empty() && e.file_path == file_path)) {
@@ -7242,7 +7242,7 @@ chown -R chost_ftp:chost_ftp /opt/chost 2>/dev/null || true
 systemctl start chost
 echo "Update completed!"
 "#;
-    let unit = format!("chost-upd-{}", chrono::Utc::now().timestamp());
+    let unit = format!("chost-upd-{}", OffsetDateTime::now_utc().unix_timestamp());
     let _ = Command::new("systemd-run")
         .args(["--unit", &unit, "--collect", "sh", "-c", script])
         .stdin(std::process::Stdio::null())

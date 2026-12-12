@@ -93,8 +93,9 @@ pub fn cert_days_left(domain: &str) -> Option<i64> {
 pub fn parse_openssl_enddate(txt: &str) -> Option<i64> {
     let raw = txt.trim().strip_prefix("notAfter=")?;
     let norm = raw.split_whitespace().collect::<Vec<_>>().join(" ");
-    let dt = chrono::NaiveDateTime::parse_from_str(&norm, "%b %d %H:%M:%S %Y GMT").ok()?;
-    Some((dt - chrono::Utc::now().naive_utc()).num_days())
+    let fmt = time::macros::format_description!("[month repr:short] [day padding:none] [hour]:[minute]:[second] [year] GMT");
+    let dt = time::PrimitiveDateTime::parse(&norm, fmt).ok()?.assume_utc();
+    Some((dt - time::OffsetDateTime::now_utc()).whole_days())
 }
 
 // ───────────── 방화벽 (UFW) ─────────────

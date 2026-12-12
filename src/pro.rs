@@ -430,7 +430,8 @@ async fn upload_one_file(
         }
         Ok(())
     } else {
-        let now = chrono::Utc::now().format("%Y%m%dT%H%M%SZ").to_string();
+        let fmt = time::macros::format_description!("[year][month][day]T[hour][minute][second]Z");
+        let now = time::OffsetDateTime::now_utc().format(fmt).unwrap_or_default();
         let (url, _host, hdrs) = build_s3_put_headers(
             &cfg.endpoint,
             &cfg.bucket,

@@ -1,6 +1,6 @@
 #![allow(dead_code)]
 
-use chrono::Utc;
+use time::{format_description::well_known::Rfc3339, OffsetDateTime};
 use rusqlite::{params, Connection, Result};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -221,7 +221,7 @@ impl Database {
 
     pub fn log_audit(&self, actor: &str, action: &str, target: &str, detail: &str) {
         let conn = self.conn.lock().unwrap();
-        let now = Utc::now().to_rfc3339();
+        let now = OffsetDateTime::now_utc().format(&Rfc3339).unwrap_or_default();
         let _ = conn.execute(
             "INSERT INTO audit_logs (actor, action, target, detail, created_at) VALUES (?1, ?2, ?3, ?4, ?5)",
             params![actor, action, target, detail, now],
@@ -336,7 +336,7 @@ impl Database {
         php_version: &str,
     ) -> Result<i64> {
         let conn = self.conn.lock().unwrap();
-        let now = Utc::now().to_rfc3339();
+        let now = OffsetDateTime::now_utc().format(&Rfc3339).unwrap_or_default();
         conn.execute(
             "INSERT INTO sites (domain, site_type, root_path, proxy_port, php_version, ssl_enabled, status, created_at)
              VALUES (?1, ?2, ?3, ?4, ?5, 0, 'active', ?6)",
@@ -409,7 +409,7 @@ impl Database {
         description: &str,
     ) -> Result<i64> {
         let conn = self.conn.lock().unwrap();
-        let now = Utc::now().to_rfc3339();
+        let now = OffsetDateTime::now_utc().format(&Rfc3339).unwrap_or_default();
         conn.execute(
             "INSERT INTO apps (name, language, work_dir, exec_cmd, port, status, description, created_at)
              VALUES (?1, ?2, ?3, ?4, ?5, 'stopped', ?6, ?7)",
@@ -437,7 +437,7 @@ impl Database {
         if count > 0 {
             return Ok(());
         }
-        let now = Utc::now().to_rfc3339();
+        let now = OffsetDateTime::now_utc().format(&Rfc3339).unwrap_or_default();
         let admin_hash = hash_secret("cmake2026!");
         conn.execute(
             "INSERT INTO forum_posts (category, title, author, password_hash, content, views, likes, is_pinned, created_at, updated_at)
@@ -571,7 +571,7 @@ impl Database {
         is_pinned: bool,
     ) -> Result<i64> {
         let conn = self.conn.lock().unwrap();
-        let now = Utc::now().to_rfc3339();
+        let now = OffsetDateTime::now_utc().format(&Rfc3339).unwrap_or_default();
         let pw_hash = hash_secret(password);
         conn.execute(
             "INSERT INTO forum_posts (category, title, author, password_hash, content, views, likes, is_pinned, created_at, updated_at)
@@ -611,7 +611,7 @@ impl Database {
         content: &str,
     ) -> Result<i64> {
         let conn = self.conn.lock().unwrap();
-        let now = Utc::now().to_rfc3339();
+        let now = OffsetDateTime::now_utc().format(&Rfc3339).unwrap_or_default();
         let pw_hash = hash_secret(password);
         conn.execute(
             "INSERT INTO forum_comments (post_id, author, password_hash, content, created_at)
