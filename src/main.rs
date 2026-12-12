@@ -94,16 +94,48 @@ fn spawn_security_alert(db: &Database, msg: String) {
 fn client_ip(addr: &std::net::SocketAddr, headers: &HeaderMap) -> String {
     let peer = addr.ip();
     if peer.is_loopback() {
+        if let Some(v) = headers.get("x-real-ip").and_then(|v| v.to_str().ok()) {
+            let f = v.trim();
+            if !f.is_empty() && f.len() < 64 && f.parse::<std::net::IpAddr>().is_ok() {
+                return f.to_string();
+            }
+        }
         if let Some(v) = headers.get("x-forwarded-for").and_then(|v| v.to_str().ok()) {
-            if let Some(first) = v.split(',').next() {
-                let f = first.trim();
-                if !f.is_empty() && f.len() < 64 {
+            if let Some(last) = v.rsplit(',').next() {
+                let f = last.trim();
+                if !f.is_empty() && f.len() < 64 && f.parse::<std::net::IpAddr>().is_ok() {
                     return f.to_string();
                 }
             }
         }
     }
     peer.to_string()
+}
+
+pub fn local_now() -> OffsetDateTime {
+    if let Ok(dt) = OffsetDateTime::now_local() {
+        return dt;
+    }
+    static CACHED_OFFSET: std::sync::OnceLock<time::UtcOffset> = std::sync::OnceLock::new();
+    let offset = *CACHED_OFFSET.get_or_init(|| {
+        if cfg!(unix) {
+            if let Ok(out) = Command::new("date").args(["+%:z"]).output() {
+                let s = String::from_utf8_lossy(&out.stdout).trim().to_string();
+                if let Some((sign, rest)) = s.chars().next().map(|c| (c, &s[1..])) {
+                    if let Some((hh, mm)) = rest.split_once(':') {
+                        if let (Ok(h), Ok(m)) = (hh.parse::<i8>(), mm.parse::<i8>()) {
+                            let mult = if sign == '-' { -1 } else { 1 };
+                            if let Ok(off) = time::UtcOffset::from_hms(mult * h, mult * m, 0) {
+                                return off;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        time::UtcOffset::from_hms(9, 0, 0).unwrap_or(time::UtcOffset::UTC)
+    });
+    OffsetDateTime::now_utc().to_offset(offset)
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -334,7 +366,7 @@ async fn handle_login(
         return login_locked_response(locked_until - now);
     }
     let stored = state.db.get_setting("admin_pw_hash", "");
-    if !verify_password(&stored, req.password.trim()) {
+    if !verify_password(&stored, &req.password) {
         return login_fail_response(&state, &ip, now, "Invalid password.");
     }
     if state.db.get_setting("totp_enabled", "0") == "1" {
@@ -353,7 +385,7 @@ async fn handle_login(
     let _ = state.db.clear_login_guard(&ip);
     if !stored.starts_with("$argon2") {
         // 구버전 SHA-256 해시 → Argon2id 로 자동 업그레이드
-        let _ = state.db.set_setting("admin_pw_hash", &hash_password(req.password.trim()));
+        let _ = state.db.set_setting("admin_pw_hash", &hash_password(&req.password));
     }
     let exp = (OffsetDateTime::now_utc() + Duration::hours(24)).unix_timestamp() as usize;
     let token = encode(
@@ -409,14 +441,14 @@ async fn handle_change_password(
         return unauthorized();
     }
     let stored = state.db.get_setting("admin_pw_hash", "");
-    if !verify_password(&stored, req.current_password.trim()) {
+    if !verify_password(&stored, &req.current_password) {
         return (
             StatusCode::BAD_REQUEST,
             Json(json!({ "success": false, "error": "Current password is incorrect." })),
         )
             .into_response();
     }
-    let new_pw = req.new_password.trim();
+    let new_pw = req.new_password.as_str();
     if new_pw.len() < 12 || new_pw.len() > 128 {
         return (
             StatusCode::BAD_REQUEST,
@@ -1034,7 +1066,7 @@ fn allocate_proxy_port(db: &Database, requested: Option<i64>) -> i64 {
 }
 
 fn ensure_php_fpm_installed(php_ver: &str) {
-    if !cfg!(unix) || php_ver.is_empty() {
+    if !cfg!(unix) || !ops::valid_php_version(php_ver) {
         return;
     }
     let bin = format!("/usr/sbin/php-fpm{}", php_ver);
@@ -1358,8 +1390,11 @@ async fn handle_create_site(
     } else {
         req.proxy_port.unwrap_or(0)
     };
-    let php_ver = php_ver_override.or(req.php_version).unwrap_or_default();
+    let php_ver = php_ver_override.or(req.php_version).unwrap_or_default().trim().to_string();
     if site_type == "php" {
+        if !ops::valid_php_version(&php_ver) {
+            return bad_req("Invalid PHP version.");
+        }
         ensure_php_fpm_installed(&php_ver);
         engine::ensure_php_extensions(&php_ver);
     }
@@ -1570,8 +1605,11 @@ async fn handle_create_subdomain(
     } else {
         req.proxy_port.unwrap_or(0)
     };
-    let php_ver = php_ver_override.or(req.php_version).unwrap_or_else(|| "8.3".to_string());
+    let php_ver = php_ver_override.or(req.php_version).unwrap_or_else(|| "8.3".to_string()).trim().to_string();
     if site_type == "php" {
+        if !ops::valid_php_version(&php_ver) {
+            return bad_req("Invalid PHP version.");
+        }
         ensure_php_fpm_installed(&php_ver);
         engine::ensure_php_extensions(&php_ver);
     }
@@ -2075,7 +2113,7 @@ async fn handle_panel_domain_save(
     }
 
     let nginx_conf = format!(
-        "server {{\n    listen 80;\n    server_name {domain};\n\n    location /.well-known/acme-challenge/ {{\n        root /var/www/html;\n    }}\n\n    location / {{\n        proxy_pass http://127.0.0.1:{port};\n        proxy_http_version 1.1;\n        proxy_set_header Upgrade $http_upgrade;\n        proxy_set_header Connection \"upgrade\";\n        proxy_set_header Host $host;\n        proxy_set_header X-Real-IP $remote_addr;\n        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;\n        proxy_set_header X-Forwarded-Proto $scheme;\n    }}\n}}\n",
+        "server {{\n    listen 80;\n    server_name {domain};\n\n    location /.well-known/acme-challenge/ {{\n        root /var/www/html;\n    }}\n\n    location / {{\n        proxy_pass http://127.0.0.1:{port};\n        proxy_http_version 1.1;\n        proxy_set_header Upgrade $http_upgrade;\n        proxy_set_header Connection \"upgrade\";\n        proxy_set_header Host $host;\n        proxy_set_header X-Real-IP $remote_addr;\n        proxy_set_header X-Forwarded-For $remote_addr;\n        proxy_set_header X-Forwarded-Proto $scheme;\n    }}\n}}\n",
         domain = domain,
         port = port
     );
@@ -3036,7 +3074,10 @@ async fn handle_sqlite_csv(State(state): State<Arc<AppState>>, headers: HeaderMa
     if !dbtools::valid_ident(&q.table) {
         return bad_req("Invalid table name.");
     }
-    let Ok(conn) = Connection::open_with_flags(q.path.trim(), rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY) else {
+    let Ok(safe_path) = resolve_safe_sqlite_path(q.path.trim(), false) else {
+        return bad_req("Access denied: invalid or restricted SQLite path.");
+    };
+    let Ok(conn) = Connection::open_with_flags(&safe_path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY) else {
         return bad_req("Cannot open SQLite file.");
     };
     let Ok(mut stmt) = conn.prepare(&format!("SELECT * FROM \"{}\"", q.table)) else {
@@ -3353,7 +3394,7 @@ fn spawn_backup_scheduler(state: Arc<AppState>) {
             if state.db.get_setting("backup_enabled", "0") != "1" {
                 continue;
             }
-            let now = OffsetDateTime::now_local().unwrap_or_else(|_| OffsetDateTime::now_utc());
+            let now = local_now();
             let hour: u32 = state.db.get_setting("backup_hour", "3").parse().unwrap_or(3);
             let today = now.format(time::macros::format_description!("[year]-[month]-[day]")).unwrap_or_default();
             if now.hour() as u32 == hour && state.db.get_setting("backup_last_date", "") != today {
@@ -3523,6 +3564,21 @@ fn resolve_safe_panel_path(raw: &str, allow_new_file: bool) -> Result<std::path:
         return Err("Access denied: path outside allowed panel directories.".into());
     }
     Ok(canon)
+}
+
+fn resolve_safe_sqlite_path(raw: &str, allow_new_file: bool) -> Result<PathBuf, String> {
+    let safe = resolve_safe_panel_path(raw, allow_new_file)?;
+    let lower = safe.to_string_lossy().to_ascii_lowercase();
+    if lower.starts_with("/var/lib/chost")
+        || safe
+            .file_name()
+            .and_then(|n| n.to_str())
+            .map(|n| n.eq_ignore_ascii_case("chost.db"))
+            .unwrap_or(false)
+    {
+        return Err("Access denied: panel system database cannot be opened here.".into());
+    }
+    Ok(safe)
 }
 
 async fn handle_file_upload(
@@ -3974,7 +4030,7 @@ fn spawn_log_policy_scheduler(state: Arc<AppState>) {
             if state.db.get_setting("log_policy_enabled", "0") != "1" {
                 continue;
             }
-            let now = OffsetDateTime::now_local().unwrap_or_else(|_| OffsetDateTime::now_utc());
+            let now = local_now();
             let today = now.format(time::macros::format_description!("[year]-[month]-[day]")).unwrap_or_default();
             if now.hour() as u32 == 4 && state.db.get_setting("log_policy_last_date", "") != today {
                 let _ = state.db.set_setting("log_policy_last_date", &today);
@@ -4680,6 +4736,13 @@ async fn handle_switch_site_php(
         return unauthorized();
     }
     let ver = req.php_version.trim();
+    if !ops::valid_php_version(ver) {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "success": false, "error": "Invalid PHP version." })),
+        )
+            .into_response();
+    }
     if cfg!(unix) {
         let sock = format!("/run/php/php{}-fpm.sock", ver);
         let bin = format!("/usr/bin/php{}", ver);
@@ -5319,10 +5382,15 @@ async fn handle_sqlite_tables(
     if !is_authed(&state, &headers) {
         return unauthorized();
     }
-    let db_path = q.path.unwrap_or_else(|| {
-        state.data_dir.join("chost.db").to_string_lossy().to_string()
-    });
-    let Ok(conn) = Connection::open(&db_path) else {
+    let Some(raw_path) = q.path.as_deref().map(str::trim).filter(|s| !s.is_empty()) else {
+        return Json(json!({ "success": false, "error": "SQLite path is required." })).into_response();
+    };
+    let safe_path = match resolve_safe_sqlite_path(raw_path, false) {
+        Ok(p) => p,
+        Err(e) => return Json(json!({ "success": false, "error": e })).into_response(),
+    };
+    let db_path = safe_path.to_string_lossy().to_string();
+    let Ok(conn) = Connection::open_with_flags(&safe_path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY) else {
         return Json(json!({ "success": false, "error": "Cannot open SQLite database." })).into_response();
     };
     let Ok(mut stmt) = conn.prepare("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name") else {
@@ -5343,11 +5411,21 @@ async fn handle_sqlite_query(
     if !is_authed(&state, &headers) {
         return unauthorized();
     }
-    let Ok(conn) = Connection::open(req.db_path.trim()) else {
-        return Json(json!({ "success": false, "error": "Cannot open SQLite file." })).into_response();
+    let safe_path = match resolve_safe_sqlite_path(req.db_path.trim(), false) {
+        Ok(p) => p,
+        Err(e) => return Json(json!({ "success": false, "error": e })).into_response(),
     };
     let sql = req.sql.trim();
-    if sql.to_lowercase().starts_with("select") || sql.to_lowercase().starts_with("pragma") {
+    let is_ro = sql.to_lowercase().starts_with("select") || sql.to_lowercase().starts_with("pragma");
+    let flags = if is_ro {
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY
+    } else {
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE
+    };
+    let Ok(conn) = Connection::open_with_flags(&safe_path, flags) else {
+        return Json(json!({ "success": false, "error": "Cannot open SQLite file." })).into_response();
+    };
+    if is_ro {
         let Ok(mut stmt) = conn.prepare(sql) else {
             return Json(json!({ "success": false, "error": "Invalid SQL." })).into_response();
         };
@@ -5455,7 +5533,11 @@ async fn handle_db_browse(
 
     match q.kind.as_str() {
         "sqlite" => {
-            let Ok(conn) = Connection::open(q.db.trim()) else {
+            let safe_path = match resolve_safe_sqlite_path(q.db.trim(), false) {
+                Ok(p) => p,
+                Err(e) => return Json(json!({ "success": false, "error": e })).into_response(),
+            };
+            let Ok(conn) = Connection::open_with_flags(&safe_path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY) else {
                 return Json(json!({ "success": false, "error": "Failed to open SQLite database." })).into_response();
             };
             let pragma_sql = format!("PRAGMA table_info(\"{}\")", table);
@@ -5708,7 +5790,11 @@ async fn handle_db_row_insert(
     }
     match req.kind.as_str() {
         "sqlite" => {
-            let Ok(conn) = Connection::open(req.db.trim()) else {
+            let safe_path = match resolve_safe_sqlite_path(req.db.trim(), false) {
+                Ok(p) => p,
+                Err(e) => return Json(json!({ "success": false, "error": e })).into_response(),
+            };
+            let Ok(conn) = Connection::open_with_flags(&safe_path, rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE) else {
                 return Json(json!({ "success": false, "error": "Cannot open SQLite DB." })).into_response();
             };
             let col_list = cols.iter().map(|c| format!("\"{}\"", c)).collect::<Vec<_>>().join(", ");
@@ -5820,7 +5906,11 @@ async fn handle_db_row_update(
     }
     match req.kind.as_str() {
         "sqlite" => {
-            let Ok(conn) = Connection::open(req.db.trim()) else {
+            let safe_path = match resolve_safe_sqlite_path(req.db.trim(), false) {
+                Ok(p) => p,
+                Err(e) => return Json(json!({ "success": false, "error": e })).into_response(),
+            };
+            let Ok(conn) = Connection::open_with_flags(&safe_path, rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE) else {
                 return Json(json!({ "success": false, "error": "Cannot open SQLite DB." })).into_response();
             };
             let set_clause = cols.iter().enumerate().map(|(i, c)| format!("\"{}\" = ?{}", c, i + 1)).collect::<Vec<_>>().join(", ");
@@ -5906,7 +5996,11 @@ async fn handle_db_row_delete(
     }
     match req.kind.as_str() {
         "sqlite" => {
-            let Ok(conn) = Connection::open(req.db.trim()) else {
+            let safe_path = match resolve_safe_sqlite_path(req.db.trim(), false) {
+                Ok(p) => p,
+                Err(e) => return Json(json!({ "success": false, "error": e })).into_response(),
+            };
+            let Ok(conn) = Connection::open_with_flags(&safe_path, rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE) else {
                 return Json(json!({ "success": false, "error": "Cannot open SQLite DB." })).into_response();
             };
             let sql = format!("DELETE FROM \"{}\" WHERE \"{}\" = ?1", table, pk_col);
@@ -6149,27 +6243,43 @@ async fn handle_terminal_exec(
     if !is_authed(&state, &headers) {
         return unauthorized();
     }
-    let cmd_str = req.cmd.trim();
+    let cmd_str = req.cmd.trim().to_string();
     if cmd_str.is_empty() {
         return Json(json!({ "success": false, "output": "" })).into_response();
     }
-    let output = if cfg!(windows) {
-        Command::new("cmd").args(["/C", cmd_str]).output()
-    } else {
-        Command::new("sh").args(["-c", cmd_str]).output()
-    };
-    state.db.log_audit("admin", "TERMINAL_CMD", "shell", cmd_str);
-    match output {
-        Ok(o) => {
-            let stdout = String::from_utf8_lossy(&o.stdout);
-            let stderr = String::from_utf8_lossy(&o.stderr);
+    state.db.log_audit("admin", "TERMINAL_CMD", "shell", &cmd_str);
+    let fut = tokio::task::spawn_blocking(move || {
+        if cfg!(windows) {
+            Command::new("cmd").args(["/C", &cmd_str]).output()
+        } else {
+            Command::new("sh").args(["-c", &cmd_str]).output()
+        }
+    });
+    match tokio::time::timeout(std::time::Duration::from_secs(120), fut).await {
+        Ok(Ok(Ok(o))) => {
+            let mut combined = format!(
+                "{}{}",
+                String::from_utf8_lossy(&o.stdout),
+                String::from_utf8_lossy(&o.stderr)
+            );
+            const MAX_TERM_BYTES: usize = 256 * 1024;
+            if combined.len() > MAX_TERM_BYTES {
+                let mut end = MAX_TERM_BYTES;
+                while !combined.is_char_boundary(end) {
+                    end -= 1;
+                }
+                combined.truncate(end);
+                combined.push_str("\n... [output truncated at 256 KiB]");
+            }
             Json(json!({
                 "success": o.status.success(),
-                "output": format!("{}{}", stdout, stderr)
+                "output": combined
             }))
             .into_response()
         }
-        Err(e) => Json(json!({ "success": false, "output": e.to_string() })).into_response(),
+        Ok(Ok(Err(e))) => Json(json!({ "success": false, "output": e.to_string() })).into_response(),
+        Ok(Err(e)) => Json(json!({ "success": false, "output": format!("Task error: {}", e) })).into_response(),
+        Err(_) => Json(json!({ "success": false, "output": "Command timed out after 120s." })).into_response(),
     }
 }
 
@@ -6819,7 +6929,7 @@ async fn handle_clear_site_logs(
     let kind = if req.kind == "access" { "access" } else { "error" };
     let log_path = format!("/www/wwwlogs/{}.{}.log", site.domain, kind);
     if FsPath::new(&log_path).exists() {
-        let _ = fs::write(&log_path, "");
+        let _ = fs::OpenOptions::new().write(true).truncate(true).open(&log_path);
     }
     state.db.log_audit("admin", "CLEAR_SITE_LOG", &site.domain, kind);
     Json(json!({ "success": true })).into_response()
@@ -7538,5 +7648,26 @@ mod tests {
         assert_eq!(db.get_login_guard("198.51.100.1"), (0, 0, 0));
 
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn sqlite_sandbox_blocks_panel_db_and_traversal() {
+        assert!(resolve_safe_sqlite_path("/var/lib/chost/chost.db", false).is_err());
+        assert!(resolve_safe_sqlite_path("/www/wwwroot/../../../var/lib/chost/chost.db", false).is_err());
+        assert!(resolve_safe_sqlite_path("/etc/passwd", false).is_err());
+    }
+
+    #[test]
+    fn client_ip_prefers_real_ip_and_last_xff_hop() {
+        let loop_addr: std::net::SocketAddr = "127.0.0.1:44321".parse().unwrap();
+        let mut h = HeaderMap::new();
+        h.insert("x-forwarded-for", "1.2.3.4, 198.51.100.42".parse().unwrap());
+        assert_eq!(client_ip(&loop_addr, &h), "198.51.100.42");
+
+        h.insert("x-real-ip", "203.0.113.9".parse().unwrap());
+        assert_eq!(client_ip(&loop_addr, &h), "203.0.113.9");
+
+        let pub_addr: std::net::SocketAddr = "192.0.2.55:12345".parse().unwrap();
+        assert_eq!(client_ip(&pub_addr, &h), "192.0.2.55");
     }
 }

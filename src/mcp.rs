@@ -309,18 +309,30 @@ pub async fn handle_mcp_notify_test(
     }
 }
 
+fn ct_eq(a: &[u8], b: &[u8]) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut diff = 0u8;
+    for (x, y) in a.iter().zip(b.iter()) {
+        diff |= x ^ y;
+    }
+    diff == 0
+}
+
 fn check_mcp_bearer(state: &AppState, headers: &HeaderMap) -> bool {
     let expected = state.db.get_setting("mcp_token", "");
     if expected.is_empty() {
         return false;
     }
+    let expected_bytes = expected.as_bytes();
     if let Some(auth) = headers.get(axum::http::header::AUTHORIZATION).and_then(|v| v.to_str().ok()) {
         if let Some(tok) = auth.strip_prefix("Bearer ").or_else(|| auth.strip_prefix("bearer ")) {
-            return tok.trim() == expected;
+            return ct_eq(tok.trim().as_bytes(), expected_bytes);
         }
     }
     if let Some(xtok) = headers.get("x-mcp-token").and_then(|v| v.to_str().ok()) {
-        return xtok.trim() == expected;
+        return ct_eq(xtok.trim().as_bytes(), expected_bytes);
     }
     false
 }
@@ -609,7 +621,7 @@ async fn dispatch_tool_call(
                 return Err("Permission denied: Read permission is disabled.".into());
             }
             let dom = args.get("domain").and_then(|v| v.as_str()).unwrap_or("").trim();
-            if dom.contains('/') || dom.contains("..") || dom.is_empty() {
+            if dom.is_empty() || !crate::is_valid_domain(dom) {
                 return Err("Invalid domain.".into());
             }
             let lines = args.get("lines").and_then(|v| v.as_i64()).unwrap_or(40).clamp(5, 200);
@@ -617,13 +629,13 @@ async fn dispatch_tool_call(
                 return Ok("Logs are only available on Linux servers.".into());
             }
             let log_path = format!("/var/log/nginx/{}.error.log", dom);
-            let cmd = if FsPath::new(&log_path).exists() {
-                format!("tail -n {} '{}'", lines, log_path)
+            let lines_str = lines.to_string();
+            let out = if FsPath::new(&log_path).exists() {
+                Command::new("tail").args(["-n", &lines_str, &log_path]).output().map_err(|e| e.to_string())?
             } else {
                 let svc = app_service_name(dom);
-                format!("journalctl -u '{}' -n {} --no-pager", svc, lines)
+                Command::new("journalctl").args(["-u", &svc, "-n", &lines_str, "--no-pager"]).output().map_err(|e| e.to_string())?
             };
-            let out = Command::new("sh").args(["-c", &cmd]).output().map_err(|e| e.to_string())?;
             let txt = String::from_utf8_lossy(&out.stdout).to_string();
             Ok(if txt.trim().is_empty() { "No recent log entries.".into() } else { txt })
         }
@@ -681,12 +693,17 @@ async fn dispatch_tool_call(
                 return Err("prefix and parent_domain are required.".into());
             }
             let port = state.db.get_setting("port", "36516");
+            let lang = args.get("language").and_then(|v| v.as_str()).unwrap_or("static");
+            let php_ver = args.get("php_version").and_then(|v| v.as_str()).unwrap_or("8.3").trim();
+            if lang == "php" && !crate::ops::valid_php_version(php_ver) {
+                return Err("Invalid PHP version.".into());
+            }
             let payload = json!({
                 "prefix": prefix,
                 "parent_domain": parent,
-                "language": args.get("language").and_then(|v| v.as_str()).unwrap_or("static"),
+                "language": lang,
                 "framework": args.get("framework").and_then(|v| v.as_str()).unwrap_or("blank"),
-                "php_version": args.get("php_version").and_then(|v| v.as_str()).unwrap_or("8.3"),
+                "php_version": php_ver,
                 "ssl": args.get("ssl").and_then(|v| v.as_bool()).unwrap_or(false),
                 "create_ftp": false,
                 "create_db": false

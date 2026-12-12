@@ -28,10 +28,15 @@ pub fn valid_host(h: &str) -> bool {
 // ───────────── CSV ─────────────
 
 fn csv_field(f: &str) -> String {
-    if f.contains(',') || f.contains('"') || f.contains('\n') || f.contains('\r') {
-        format!("\"{}\"", f.replace('"', "\"\""))
+    let neutralized = match f.chars().next() {
+        Some('=' | '+' | '@' | '\t' | '\r') => format!("'{}", f),
+        Some('-') if f.parse::<f64>().is_err() => format!("'{}", f),
+        _ => f.to_string(),
+    };
+    if neutralized.contains(',') || neutralized.contains('"') || neutralized.contains('\n') || neutralized.contains('\r') {
+        format!("\"{}\"", neutralized.replace('"', "\"\""))
     } else {
-        f.to_string()
+        neutralized
     }
 }
 
@@ -189,7 +194,7 @@ fn safe_domain(d: &str) -> bool {
 
 /// 모든 MariaDB / PostgreSQL DB 와 사이트 파일, CHost 설정 DB 를 /www/backup/YYYYMMDD-HHMMSS 에 저장한다.
 pub fn run_backup(domains: &[String], panel_db_copy: &dyn Fn(&str) -> Result<(), String>, keep: usize) -> Value {
-    let now = time::OffsetDateTime::now_local().unwrap_or_else(|_| time::OffsetDateTime::now_utc());
+    let now = crate::local_now();
     let fmt = time::macros::format_description!("[year][month][day]-[hour][minute][second]");
     let name = now.format(fmt).unwrap_or_else(|_| now.unix_timestamp().to_string());
     let dir = PathBuf::from(BACKUP_ROOT).join(&name);
@@ -304,5 +309,15 @@ mod tests {
         assert!(valid_host("localhost") && valid_host("%") && !valid_host("a b"));
         assert!(valid_backup_name("20261128-091500") && !valid_backup_name("../etc") && !valid_backup_name("20261128_091500"));
         assert!(valid_backup_file("mysql-a.sql.gz") && !valid_backup_file("../x") && !valid_backup_file("a/b"));
+    }
+
+    #[test]
+    fn csv_formula_protection() {
+        assert_eq!(csv_field("=cmd|' /C calc'!A0"), "'=cmd|' /C calc'!A0");
+        assert_eq!(csv_field("+1+1"), "'+1+1");
+        assert_eq!(csv_field("@SUM(A1:A2)"), "'@SUM(A1:A2)");
+        assert_eq!(csv_field("-cmd"), "'-cmd");
+        assert_eq!(csv_field("-42.5"), "-42.5");
+        assert_eq!(csv_field("normal text"), "normal text");
     }
 }

@@ -345,7 +345,7 @@ fn share_composer_vendor(root: &str, tag: &str) -> Result<String, String> {
 
 /// 라라벨 계열이 요구하는 PHP 확장(sqlite3/intl/bcmath/redis)이 없으면 설치하고 FPM 을 재시작한다.
 pub fn ensure_php_extensions(ver: &str) {
-    if !cfg!(unix) || ver.is_empty() {
+    if !cfg!(unix) || !crate::ops::valid_php_version(ver) {
         return;
     }
     let cmd = format!(

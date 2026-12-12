@@ -249,12 +249,17 @@ pub async fn ai_diagnose_with_status(
     let ai_text: Result<String, String> = if provider == "gemini" {
         let m = if model.trim().is_empty() { "gemini-2.0-flash" } else { model.trim() };
         let url = format!(
-            "https://generativelanguage.googleapis.com/v1beta/models/{}:generateContent?key={}",
-            m,
-            api_key.trim()
+            "https://generativelanguage.googleapis.com/v1beta/models/{}:generateContent",
+            m
         );
         let body = json!({ "contents": [{ "parts": [{ "text": prompt }] }] });
-        match client.post(&url).json(&body).send().await {
+        match client
+            .post(&url)
+            .header("x-goog-api-key", api_key.trim())
+            .json(&body)
+            .send()
+            .await
+        {
             Ok(resp) if resp.status().is_success() => {
                 let v: Value = resp.json().await.unwrap_or_default();
                 Ok(v["candidates"][0]["content"]["parts"][0]["text"]
@@ -463,7 +468,6 @@ pub async fn test_remote_backup(cfg: &RemoteBackupCfg) -> Result<String, String>
     }
     let client = reqwest::Client::builder()
         .timeout(Duration::from_secs(15))
-        .danger_accept_invalid_certs(true)
         .build()
         .map_err(|e| e.to_string())?;
     let probe = b"chost-remote-backup-check\n".to_vec();
@@ -482,7 +486,6 @@ pub async fn upload_backup_dir(cfg: &RemoteBackupCfg, dir_name: &str) -> Result<
     }
     let client = reqwest::Client::builder()
         .timeout(Duration::from_secs(180))
-        .danger_accept_invalid_certs(true)
         .build()
         .map_err(|e| e.to_string())?;
 
@@ -532,7 +535,6 @@ pub async fn fetch_node_status(node: &NodeEntry) -> Value {
     let client = match reqwest::Client::builder()
         .cookie_store(true)
         .timeout(Duration::from_secs(8))
-        .danger_accept_invalid_certs(true)
         .build()
     {
         Ok(c) => c,

@@ -90,8 +90,8 @@ pub fn hash_password(raw: &str) -> String {
     let salt = SaltString::generate(&mut OsRng);
     Argon2::default()
         .hash_password(raw.as_bytes(), &salt)
-        .map(|h| h.to_string())
-        .unwrap_or_else(|_| hash_secret(raw))
+        .expect("argon2 password hashing failed")
+        .to_string()
 }
 
 /// Argon2 해시 또는 (구버전) SHA-256 해시를 모두 검증한다.

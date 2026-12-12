@@ -30,8 +30,11 @@ jobs:
           targets: ${{ matrix.target }}
       - uses: Swatinem/rust-cache@v2
 
+      - name: Run unit tests
+        run: cargo test --locked --bin chost
+
       - name: Build release binary
-        run: cargo build --release --bin chost --target ${{ matrix.target }}
+        run: cargo build --release --locked --bin chost --target ${{ matrix.target }}
 
       - name: Package archive
         run: |

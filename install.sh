@@ -42,10 +42,13 @@ if [ -n "$DOWNLOAD_URL" ]; then
     echo "Verifying SHA256 checksum..."
     EXPECTED_SHA=$(curl -sSL "$SHA_URL" | awk '{print $1}')
     ACTUAL_SHA=$(sha256sum "$TMP_DIR/chost.tar.gz" | awk '{print $1}')
-    if [ -n "$EXPECTED_SHA" ] && [ "$EXPECTED_SHA" != "$ACTUAL_SHA" ]; then
+    if [ -z "$EXPECTED_SHA" ] || [ "$EXPECTED_SHA" != "$ACTUAL_SHA" ]; then
       echo "Error: SHA256 checksum mismatch!"
       exit 1
     fi
+  else
+    echo "Error: SHA256 checksum asset not found!"
+    exit 1
   fi
   tar -xzf "$TMP_DIR/chost.tar.gz" -C "$INSTALL_DIR"
 else
