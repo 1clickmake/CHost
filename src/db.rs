@@ -572,7 +572,7 @@ impl Database {
     ) -> Result<i64> {
         let conn = self.conn.lock().unwrap();
         let now = OffsetDateTime::now_utc().format(&Rfc3339).unwrap_or_default();
-        let pw_hash = hash_secret(password);
+        let pw_hash = hash_password(password);
         conn.execute(
             "INSERT INTO forum_posts (category, title, author, password_hash, content, views, likes, is_pinned, created_at, updated_at)
              VALUES (?1, ?2, ?3, ?4, ?5, 0, 0, ?6, ?7, ?7)",
@@ -594,7 +594,10 @@ impl Database {
             params![id],
             |r| r.get(0),
         )?;
-        if password == admin_pw || hash_secret(password) == stored {
+        let admin_ok = !admin_pw.is_empty()
+            && admin_pw.len() == password.len()
+            && admin_pw.as_bytes().iter().zip(password.as_bytes()).fold(0u8, |a, (x, y)| a | (x ^ y)) == 0;
+        if admin_ok || verify_password(&stored, password) {
             conn.execute("DELETE FROM forum_comments WHERE post_id = ?1", params![id])?;
             conn.execute("DELETE FROM forum_posts WHERE id = ?1", params![id])?;
             Ok(true)
@@ -612,7 +615,7 @@ impl Database {
     ) -> Result<i64> {
         let conn = self.conn.lock().unwrap();
         let now = OffsetDateTime::now_utc().format(&Rfc3339).unwrap_or_default();
-        let pw_hash = hash_secret(password);
+        let pw_hash = hash_password(password);
         conn.execute(
             "INSERT INTO forum_comments (post_id, author, password_hash, content, created_at)
              VALUES (?1, ?2, ?3, ?4, ?5)",
