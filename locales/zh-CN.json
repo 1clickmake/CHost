@@ -133,7 +133,7 @@
   "ph_app_dir": "工作目录",
   "ph_app_cmd": "启动命令",
   "ph_app_port": "端口",
-  "ph_db_path": "数据库路径 (例: data/chost.db)",
+  "ph_db_path": "数据库路径 (例: /www/wwwroot/example/data.db)",
   "ph_db_sql": "SQL 查询语句",
   "ph_file_path": "文件路径",
   "ph_term_cmd": "Linux 命令",

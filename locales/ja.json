@@ -133,7 +133,7 @@
   "ph_app_dir": "作業ディレクトリ",
   "ph_app_cmd": "実行コマンド",
   "ph_app_port": "ポート",
-  "ph_db_path": "DBパス (例: data/chost.db)",
+  "ph_db_path": "DBパス (例: /www/wwwroot/example/data.db)",
   "ph_db_sql": "SQLクエリ",
   "ph_file_path": "ファイルパス",
   "ph_term_cmd": "シェルコマンド",

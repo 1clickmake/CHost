@@ -5324,7 +5324,7 @@ async fn handle_sqlite_files(State(state): State<Arc<AppState>>, headers: Header
     if !is_authed(&state, &headers) {
         return unauthorized();
     }
-    let mut roots = vec![state.data_dir.clone()];
+    let mut roots: Vec<PathBuf> = Vec::new();
     let www = PathBuf::from("/www/wwwroot");
     if www.exists() {
         roots.push(www);
@@ -5348,7 +5348,7 @@ async fn handle_sqlite_files(State(state): State<Arc<AppState>>, headers: Header
             }
             let p = entry.path();
             let fname = p.file_name().and_then(|s| s.to_str()).unwrap_or("");
-            if fname.eq_ignore_ascii_case("Thumbs.db") {
+            if fname.eq_ignore_ascii_case("Thumbs.db") || fname.eq_ignore_ascii_case("chost.db") {
                 continue;
             }
             let ext = p.extension().and_then(|s| s.to_str()).unwrap_or("").to_lowercase();

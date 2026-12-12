@@ -133,7 +133,7 @@
   "ph_app_dir": "Directorio de trabajo",
   "ph_app_cmd": "Comando",
   "ph_app_port": "Puerto",
-  "ph_db_path": "Ruta DB (ej: data/chost.db)",
+  "ph_db_path": "Ruta DB (ej: /www/wwwroot/example/data.db)",
   "ph_db_sql": "Consulta SQL",
   "ph_file_path": "Ruta de archivo",
   "ph_term_cmd": "Comando shell",
