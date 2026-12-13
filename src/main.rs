@@ -2927,7 +2927,7 @@ self.addEventListener('push', (e) => {
     self.registration.showNotification(data.title || 'CHost Panel', {
       body: data.body || '',
       icon: '/pwa-icon-192.png',
-      badge: '/pwa-icon-192.png',
+      badge: '/pwa-badge-96.png',
       tag: 'chost-alert-' + Date.now(),
       renotify: true,
       data: { url: data.url || '/' }
@@ -2980,6 +2980,19 @@ async fn serve_pwa_icon_512() -> Response {
             (header::CACHE_CONTROL, "public, max-age=86400"),
         ],
         PNG_512,
+    )
+        .into_response()
+}
+
+async fn serve_pwa_badge_96() -> Response {
+    const BADGE_96: &[u8] = include_bytes!("../panel/pwa-badge-96.png");
+    (
+        StatusCode::OK,
+        [
+            (header::CONTENT_TYPE, "image/png"),
+            (header::CACHE_CONTROL, "public, max-age=86400"),
+        ],
+        BADGE_96,
     )
         .into_response()
 }
@@ -8068,6 +8081,7 @@ async fn main() {
         .route("/pwa-icon.svg", get(serve_pwa_icon))
         .route("/pwa-icon-192.png", get(serve_pwa_icon_192))
         .route("/pwa-icon-512.png", get(serve_pwa_icon_512))
+        .route("/pwa-badge-96.png", get(serve_pwa_badge_96))
         .route("/api/auth/me", get(handle_auth_me))
         .route("/api/auth/login", post(handle_login))
         .route("/api/auth/change-password", post(handle_change_password))
