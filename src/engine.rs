@@ -30,10 +30,7 @@ fn make_symlink(_src: &Path, _dst: &Path) -> io::Result<()> {
 
 pub fn validate_git_url(url: &str) -> bool {
     let u = url.trim();
-    if u.len() > 300 || !(u.starts_with("https://") || u.starts_with("http://")) {
-        return false;
-    }
-    !u.chars().any(|c| c.is_whitespace() || matches!(c, ';' | '|' | '&' | '`' | '$' | '<' | '>' | '"' | '\'' | '\\'))
+    u.len() <= 300 && crate::ops::is_safe_public_http_url(u).is_ok()
 }
 
 pub fn git_clone(url: &str, dest: &str) -> Result<(), String> {

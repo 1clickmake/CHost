@@ -467,6 +467,7 @@ pub async fn test_remote_backup(cfg: &RemoteBackupCfg) -> Result<String, String>
         return Err("Remote backup is disabled.".into());
     }
     let client = reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
         .timeout(Duration::from_secs(15))
         .build()
         .map_err(|e| e.to_string())?;
@@ -485,6 +486,7 @@ pub async fn upload_backup_dir(cfg: &RemoteBackupCfg, dir_name: &str) -> Result<
         return Err("Backup folder not found.".into());
     }
     let client = reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
         .timeout(Duration::from_secs(180))
         .build()
         .map_err(|e| e.to_string())?;

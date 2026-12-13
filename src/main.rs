@@ -91,7 +91,7 @@ fn spawn_security_alert(db: &Database, msg: String) {
     }
 }
 
-fn client_ip(addr: &std::net::SocketAddr, headers: &HeaderMap) -> String {
+pub(crate) fn client_ip(addr: &std::net::SocketAddr, headers: &HeaderMap) -> String {
     let peer = addr.ip();
     if peer.is_loopback() {
         if let Some(v) = headers.get("x-real-ip").and_then(|v| v.to_str().ok()) {
@@ -3093,9 +3093,10 @@ async fn handle_sqlite_csv(State(state): State<Arc<AppState>>, headers: HeaderMa
     let Ok(safe_path) = resolve_safe_sqlite_path(q.path.trim(), false) else {
         return bad_req("Access denied: invalid or restricted SQLite path.");
     };
-    let Ok(conn) = Connection::open_with_flags(&safe_path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY) else {
+    let Ok(mut conn) = Connection::open_with_flags(&safe_path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY) else {
         return bad_req("Cannot open SQLite file.");
     };
+    install_sqlite_sandbox_authorizer(&mut conn, true);
     let Ok(mut stmt) = conn.prepare(&format!("SELECT * FROM \"{}\"", q.table)) else {
         return bad_req("Table not found.");
     };
@@ -5409,9 +5410,10 @@ async fn handle_sqlite_tables(
         Err(e) => return Json(json!({ "success": false, "error": e })).into_response(),
     };
     let db_path = safe_path.to_string_lossy().to_string();
-    let Ok(conn) = Connection::open_with_flags(&safe_path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY) else {
+    let Ok(mut conn) = Connection::open_with_flags(&safe_path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY) else {
         return Json(json!({ "success": false, "error": "Cannot open SQLite database." })).into_response();
     };
+    install_sqlite_sandbox_authorizer(&mut conn, true);
     let Ok(mut stmt) = conn.prepare("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name") else {
         return Json(json!({ "success": false, "error": "Failed to query tables." })).into_response();
     };
@@ -5487,6 +5489,9 @@ async fn handle_sqlite_query(
         Err(e) => return Json(json!({ "success": false, "error": e })).into_response(),
     };
     let sql = req.sql.trim();
+    if sql.to_ascii_lowercase().contains("vacuum") {
+        return Json(json!({ "success": false, "error": "VACUUM is restricted in DB Studio." })).into_response();
+    }
     let is_ro = sql.to_lowercase().starts_with("select") || sql.to_lowercase().starts_with("pragma");
     let flags = if is_ro {
         rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY
@@ -5609,9 +5614,10 @@ async fn handle_db_browse(
                 Ok(p) => p,
                 Err(e) => return Json(json!({ "success": false, "error": e })).into_response(),
             };
-            let Ok(conn) = Connection::open_with_flags(&safe_path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY) else {
+            let Ok(mut conn) = Connection::open_with_flags(&safe_path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY) else {
                 return Json(json!({ "success": false, "error": "Failed to open SQLite database." })).into_response();
             };
+            install_sqlite_sandbox_authorizer(&mut conn, true);
             let pragma_sql = format!("PRAGMA table_info(\"{}\")", table);
             let mut cols: Vec<Value> = Vec::new();
             let mut pk_col = String::new();
@@ -5866,9 +5872,10 @@ async fn handle_db_row_insert(
                 Ok(p) => p,
                 Err(e) => return Json(json!({ "success": false, "error": e })).into_response(),
             };
-            let Ok(conn) = Connection::open_with_flags(&safe_path, rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE) else {
+            let Ok(mut conn) = Connection::open_with_flags(&safe_path, rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE) else {
                 return Json(json!({ "success": false, "error": "Cannot open SQLite DB." })).into_response();
             };
+            install_sqlite_sandbox_authorizer(&mut conn, false);
             let col_list = cols.iter().map(|c| format!("\"{}\"", c)).collect::<Vec<_>>().join(", ");
             let ph_list = (1..=cols.len()).map(|i| format!("?{}", i)).collect::<Vec<_>>().join(", ");
             let sql = format!("INSERT INTO \"{}\" ({}) VALUES ({})", table, col_list, ph_list);
@@ -5982,9 +5989,10 @@ async fn handle_db_row_update(
                 Ok(p) => p,
                 Err(e) => return Json(json!({ "success": false, "error": e })).into_response(),
             };
-            let Ok(conn) = Connection::open_with_flags(&safe_path, rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE) else {
+            let Ok(mut conn) = Connection::open_with_flags(&safe_path, rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE) else {
                 return Json(json!({ "success": false, "error": "Cannot open SQLite DB." })).into_response();
             };
+            install_sqlite_sandbox_authorizer(&mut conn, false);
             let set_clause = cols.iter().enumerate().map(|(i, c)| format!("\"{}\" = ?{}", c, i + 1)).collect::<Vec<_>>().join(", ");
             let sql = format!("UPDATE \"{}\" SET {} WHERE \"{}\" = ?{}", table, set_clause, pk_col, cols.len() + 1);
             let mut params: Vec<rusqlite::types::Value> = raw_vals
@@ -6072,9 +6080,10 @@ async fn handle_db_row_delete(
                 Ok(p) => p,
                 Err(e) => return Json(json!({ "success": false, "error": e })).into_response(),
             };
-            let Ok(conn) = Connection::open_with_flags(&safe_path, rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE) else {
+            let Ok(mut conn) = Connection::open_with_flags(&safe_path, rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE) else {
                 return Json(json!({ "success": false, "error": "Cannot open SQLite DB." })).into_response();
             };
+            install_sqlite_sandbox_authorizer(&mut conn, false);
             let sql = format!("DELETE FROM \"{}\" WHERE \"{}\" = ?1", table, pk_col);
             match conn.execute(&sql, [pk_val.as_str()]) {
                 Ok(n) => {
@@ -7487,12 +7496,24 @@ async fn main() {
             .collect();
         let _ = db.set_setting("admin_pw_hash", &hash_password(&init_pw));
         let pw_file = data_dir.join("init_password.txt");
-        let _ = fs::write(&pw_file, format!("{}\n", init_pw));
         #[cfg(unix)]
         {
-            use std::os::unix::fs::PermissionsExt;
+            use std::io::Write;
+            use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
             let _ = fs::set_permissions(&data_dir, fs::Permissions::from_mode(0o700));
-            let _ = fs::set_permissions(&pw_file, fs::Permissions::from_mode(0o600));
+            if let Ok(mut f) = fs::OpenOptions::new()
+                .write(true)
+                .create(true)
+                .truncate(true)
+                .mode(0o600)
+                .open(&pw_file)
+            {
+                let _ = f.write_all(format!("{}\n", init_pw).as_bytes());
+            }
+        }
+        #[cfg(not(unix))]
+        {
+            let _ = fs::write(&pw_file, format!("{}\n", init_pw));
         }
         println!("Initial CHost password saved to {}", pw_file.display());
     }

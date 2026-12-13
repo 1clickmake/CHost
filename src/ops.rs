@@ -10,11 +10,104 @@ use std::{
 
 // ───────────── 알림 발송 (Webhook / Telegram) ─────────────
 
+pub fn is_forbidden_ip(ip: std::net::IpAddr) -> bool {
+    let is_forbidden_v4 = |v4: std::net::Ipv4Addr| -> bool {
+        v4.is_loopback()
+            || v4.is_private()
+            || v4.is_link_local()
+            || v4.is_unspecified()
+            || v4.is_multicast()
+            || v4.is_broadcast()
+            || (v4.octets()[0] == 100 && (v4.octets()[1] & 0xC0) == 64)
+    };
+    match ip {
+        std::net::IpAddr::V4(v4) => is_forbidden_v4(v4),
+        std::net::IpAddr::V6(v6) => {
+            if let Some(v4) = v6.to_ipv4_mapped() {
+                return is_forbidden_v4(v4);
+            }
+            if let Some(v4) = v6.to_ipv4() {
+                return is_forbidden_v4(v4);
+            }
+            v6.is_loopback()
+                || v6.is_unspecified()
+                || v6.is_multicast()
+                || (v6.segments()[0] & 0xfe00) == 0xfc00
+                || (v6.segments()[0] & 0xffc0) == 0xfe80
+        }
+    }
+}
+
+pub fn is_safe_public_http_url_opts(raw: &str, verify_dns: bool) -> Result<(), String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed.len() > 400 {
+        return Err("URL must be non-empty and under 400 characters.".into());
+    }
+    if trimmed
+        .chars()
+        .any(|c| c.is_whitespace() || matches!(c, '"' | '\'' | '`' | '\\' | '<' | '>' | ';' | '|' | '&' | '$'))
+    {
+        return Err("URL contains invalid characters.".into());
+    }
+    let rest = trimmed
+        .strip_prefix("https://")
+        .or_else(|| trimmed.strip_prefix("http://"))
+        .ok_or_else(|| "URL must start with http:// or https://".to_string())?;
+    let authority = rest.split('/').next().unwrap_or("");
+    let host_port = authority.rsplit('@').next().unwrap_or("");
+    let (host, port) = if host_port.starts_with('[') {
+        let end = host_port.find(']').ok_or_else(|| "Invalid IPv6 host".to_string())?;
+        let h = &host_port[1..end];
+        let p = host_port[end + 1..]
+            .strip_prefix(':')
+            .and_then(|s| s.parse::<u16>().ok())
+            .unwrap_or(if trimmed.starts_with("https://") { 443 } else { 80 });
+        (h, p)
+    } else if let Some((h, ps)) = host_port.split_once(':') {
+        let p = ps.parse::<u16>().map_err(|_| "Invalid URL port".to_string())?;
+        (h, p)
+    } else {
+        let p = if trimmed.starts_with("https://") { 443 } else { 80 };
+        (host_port, p)
+    };
+    let hl = host.to_ascii_lowercase();
+    if hl.is_empty()
+        || hl == "localhost"
+        || hl.ends_with(".localhost")
+        || hl.ends_with(".local")
+        || hl.ends_with(".internal")
+    {
+        return Err("URL cannot target localhost or internal hostnames.".into());
+    }
+    if let Ok(ip) = host.parse::<std::net::IpAddr>() {
+        if is_forbidden_ip(ip) {
+            return Err("URL cannot target private, loopback, or metadata IP addresses.".into());
+        }
+        return Ok(());
+    }
+    if verify_dns {
+        let addrs = std::net::ToSocketAddrs::to_socket_addrs(&(host, port))
+            .map_err(|_| "Failed to resolve target hostname.".to_string())?;
+        let mut count = 0usize;
+        for addr in addrs {
+            count += 1;
+            if is_forbidden_ip(addr.ip()) {
+                return Err("Target hostname resolves to a restricted internal IP address.".into());
+            }
+        }
+        if count == 0 {
+            return Err("Target hostname resolved to no addresses.".into());
+        }
+    }
+    Ok(())
+}
+
+pub fn is_safe_public_http_url(raw: &str) -> Result<(), String> {
+    is_safe_public_http_url_opts(raw, !cfg!(test))
+}
+
 pub fn valid_http_url(u: &str) -> bool {
-    let u = u.trim();
-    u.len() < 400
-        && (u.starts_with("https://") || u.starts_with("http://"))
-        && !u.chars().any(|c| c.is_whitespace() || matches!(c, '"' | '\'' | '`' | '\\' | '<' | '>'))
+    is_safe_public_http_url(u).is_ok()
 }
 
 pub fn valid_tg_token(t: &str) -> bool {
@@ -31,7 +124,7 @@ pub fn valid_tg_chat(c: &str) -> bool {
 
 fn curl_post_json(url: &str, body: &str) -> Result<String, String> {
     let mut child = Command::new("curl")
-        .args(["-s", "-m", "10", "-o", "/dev/null", "-w", "%{http_code}", "-X", "POST", "-H", "Content-Type: application/json", "--data-binary", "@-", url])
+        .args(["-s", "--max-redirs", "0", "-m", "10", "-o", "/dev/null", "-w", "%{http_code}", "-X", "POST", "-H", "Content-Type: application/json", "--data-binary", "@-", url])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
