@@ -2272,10 +2272,18 @@ async fn handle_alerts_test(State(state): State<Arc<AppState>>, headers: HeaderM
         state.db.get_setting("alert_tg_chat", ""),
     );
     let host = System::host_name().unwrap_or_else(|| "server".into());
-    let res = tokio::task::spawn_blocking(move || ops::send_alert(&w, &t, &c, &format!("✅ [CHost] Test alert from {}", host)))
-        .await
-        .unwrap_or_default();
-    let ok = res.iter().any(|r| r.ends_with(":ok"));
+    let alert_text = format!("✅ [CHost] Test alert from {}", host);
+    let mut res = tokio::task::spawn_blocking({
+        let msg = alert_text.clone();
+        move || ops::send_alert(&w, &t, &c, &msg)
+    })
+    .await
+    .unwrap_or_default();
+    let (ps, pf) = send_web_push_all(&state.db, "CHost 알림", &alert_text, "/").await;
+    if ps + pf > 0 {
+        res.push(format!("webpush:sent={}:failed={}", ps, pf));
+    }
+    let ok = res.iter().any(|r| r.ends_with(":ok")) || ps > 0;
     Json(json!({ "success": ok, "results": res })).into_response()
 }
 
@@ -2763,7 +2771,7 @@ fn build_pwa_manifest_json(entry: &str) -> serde_json::Value {
     serde_json::json!({
         "name": "CHost Server Panel",
         "short_name": "CHost",
-        "description": "Ultra-lightweight Rust web server control panel",
+        "description": "Lightweight Rust web server control panel",
         "start_url": start_url,
         "scope": "/",
         "display": "standalone",
@@ -2771,10 +2779,48 @@ fn build_pwa_manifest_json(entry: &str) -> serde_json::Value {
         "theme_color": "#0b1120",
         "icons": [
             {
+                "src": "/pwa-icon-192.png",
+                "sizes": "192x192",
+                "type": "image/png",
+                "purpose": "any maskable"
+            },
+            {
+                "src": "/pwa-icon-512.png",
+                "sizes": "512x512",
+                "type": "image/png",
+                "purpose": "any maskable"
+            },
+            {
                 "src": "/pwa-icon.svg",
                 "sizes": "any",
                 "type": "image/svg+xml",
                 "purpose": "any maskable"
+            }
+        ],
+        "shortcuts": [
+            {
+                "name": "Sites & Domains",
+                "short_name": "Sites",
+                "url": format!("{}#sites", start_url),
+                "icons": [{ "src": "/pwa-icon-192.png", "sizes": "192x192", "type": "image/png" }]
+            },
+            {
+                "name": "Web Processes",
+                "short_name": "Apps",
+                "url": format!("{}#apps", start_url),
+                "icons": [{ "src": "/pwa-icon-192.png", "sizes": "192x192", "type": "image/png" }]
+            },
+            {
+                "name": "DB Studio",
+                "short_name": "DB",
+                "url": format!("{}#db", start_url),
+                "icons": [{ "src": "/pwa-icon-192.png", "sizes": "192x192", "type": "image/png" }]
+            },
+            {
+                "name": "CHost Pro",
+                "short_name": "Pro",
+                "url": format!("{}#pro", start_url),
+                "icons": [{ "src": "/pwa-icon-192.png", "sizes": "192x192", "type": "image/png" }]
             }
         ]
     })
@@ -2800,7 +2846,41 @@ async fn serve_pwa_manifest(State(state): State<Arc<AppState>>, headers: HeaderM
 }
 
 async fn serve_pwa_sw() -> Response {
-    const SW_JS: &str = "self.addEventListener('install', () => { self.skipWaiting(); });\nself.addEventListener('activate', (e) => { e.waitUntil(self.clients.claim()); });\nself.addEventListener('fetch', () => {});\n";
+    const SW_JS: &str = r#"self.addEventListener('install', () => { self.skipWaiting(); });
+self.addEventListener('activate', (e) => { e.waitUntil(self.clients.claim()); });
+self.addEventListener('fetch', () => {});
+self.addEventListener('push', (e) => {
+  let data = { title: 'CHost Panel', body: '새 서버 알림이 도착했습니다.', url: '/' };
+  try {
+    if (e.data) {
+      const parsed = e.data.json();
+      if (parsed && typeof parsed === 'object') data = { ...data, ...parsed };
+    }
+  } catch (_) {
+    if (e.data) data.body = e.data.text();
+  }
+  e.waitUntil(
+    self.registration.showNotification(data.title || 'CHost Panel', {
+      body: data.body || '',
+      icon: '/pwa-icon-192.png',
+      badge: '/pwa-icon-192.png',
+      data: { url: data.url || '/' }
+    })
+  );
+});
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const target = (e.notification.data && e.notification.data.url) || '/';
+  e.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
+      for (const c of list) {
+        if ('focus' in c) return c.focus();
+      }
+      if (self.clients.openWindow) return self.clients.openWindow(target);
+    })
+  );
+});
+"#;
     (
         StatusCode::OK,
         [
@@ -2810,6 +2890,253 @@ async fn serve_pwa_sw() -> Response {
         SW_JS,
     )
         .into_response()
+}
+
+async fn serve_pwa_icon_192() -> Response {
+    const PNG_192: &[u8] = include_bytes!("../panel/pwa-icon-192.png");
+    (
+        StatusCode::OK,
+        [
+            (header::CONTENT_TYPE, "image/png"),
+            (header::CACHE_CONTROL, "public, max-age=86400"),
+        ],
+        PNG_192,
+    )
+        .into_response()
+}
+
+async fn serve_pwa_icon_512() -> Response {
+    const PNG_512: &[u8] = include_bytes!("../panel/pwa-icon-512.png");
+    (
+        StatusCode::OK,
+        [
+            (header::CONTENT_TYPE, "image/png"),
+            (header::CACHE_CONTROL, "public, max-age=86400"),
+        ],
+        PNG_512,
+    )
+        .into_response()
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct PushSubRecord {
+    endpoint: String,
+    p256dh: String,
+    auth: String,
+    #[serde(default)]
+    label: String,
+    #[serde(default)]
+    created_at: i64,
+}
+
+#[derive(Debug, Deserialize)]
+struct PushSubKeys {
+    p256dh: String,
+    auth: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct PushSubscribeReq {
+    endpoint: String,
+    keys: PushSubKeys,
+    #[serde(default)]
+    label: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct PushUnsubscribeReq {
+    endpoint: String,
+}
+
+fn ensure_vapid_keys(db: &Database) -> Result<(String, String), String> {
+    let priv_pem = db.get_setting("pwa_vapid_private_pem", "");
+    let pub_b64 = db.get_setting("pwa_vapid_public_b64", "");
+    if !priv_pem.is_empty() && !pub_b64.is_empty() {
+        return Ok((priv_pem, pub_b64));
+    }
+    use p256::elliptic_curve::sec1::ToEncodedPoint;
+    use p256::pkcs8::EncodePrivateKey;
+    use base64::Engine;
+    let sk = p256::SecretKey::random(&mut rand::rngs::OsRng);
+    let pem = sk
+        .to_pkcs8_pem(p256::pkcs8::LineEnding::LF)
+        .map_err(|e| e.to_string())?
+        .to_string();
+    let pub_bytes = sk.public_key().to_encoded_point(false);
+    let pub_enc = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(pub_bytes.as_bytes());
+    let _ = db.set_setting("pwa_vapid_private_pem", &pem);
+    let _ = db.set_setting("pwa_vapid_public_b64", &pub_enc);
+    Ok((pem, pub_enc))
+}
+
+fn load_push_subs(db: &Database) -> Vec<PushSubRecord> {
+    let raw = db.get_setting("pwa_push_subs", "[]");
+    serde_json::from_str(&raw).unwrap_or_default()
+}
+
+fn save_push_subs(db: &Database, subs: &[PushSubRecord]) {
+    if let Ok(s) = serde_json::to_string(subs) {
+        let _ = db.set_setting("pwa_push_subs", &s);
+    }
+}
+
+async fn send_web_push_all(db: &Database, title: &str, body: &str, url: &str) -> (usize, usize) {
+    let subs = load_push_subs(db);
+    if subs.is_empty() {
+        return (0, 0);
+    }
+    let Ok((priv_pem, _)) = ensure_vapid_keys(db) else {
+        return (0, subs.len());
+    };
+    let payload_str = serde_json::json!({
+        "title": title,
+        "body": body,
+        "url": url,
+    })
+    .to_string();
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(8))
+        .build()
+        .unwrap_or_else(|_| reqwest::Client::new());
+    let mut sent = 0usize;
+    let mut failed = 0usize;
+    let mut active_subs = Vec::with_capacity(subs.len());
+
+    for sub in subs {
+        let sub_info = web_push::SubscriptionInfo::new(&sub.endpoint, &sub.p256dh, &sub.auth);
+        let sig_builder = match web_push::VapidSignatureBuilder::from_pem(
+            priv_pem.as_bytes(),
+            &sub_info,
+        ) {
+            Ok(mut b) => {
+                b.add_claim("sub", "mailto:admin@chost.local");
+                match b.build() {
+                    Ok(s) => s,
+                    Err(_) => {
+                        failed += 1;
+                        active_subs.push(sub);
+                        continue;
+                    }
+                }
+            }
+            Err(_) => {
+                failed += 1;
+                active_subs.push(sub);
+                continue;
+            }
+        };
+        let mut msg_builder = web_push::WebPushMessageBuilder::new(&sub_info);
+        msg_builder.set_payload(web_push::ContentEncoding::Aes128Gcm, payload_str.as_bytes());
+        msg_builder.set_vapid_signature(sig_builder);
+        let msg = match msg_builder.build() {
+            Ok(m) => m,
+            Err(_) => {
+                failed += 1;
+                active_subs.push(sub);
+                continue;
+            }
+        };
+        let mut req = client
+            .post(msg.endpoint.to_string())
+            .header("TTL", msg.ttl.to_string())
+            .header("Urgency", "high");
+        if let Some(pl) = msg.payload {
+            for (k, v) in pl.crypto_headers {
+                req = req.header(k, v);
+            }
+            req = req.body(pl.content);
+        }
+        match req.send().await {
+            Ok(resp) if resp.status().is_success() => {
+                sent += 1;
+                active_subs.push(sub);
+            }
+            Ok(resp) if resp.status().as_u16() == 404 || resp.status().as_u16() == 410 => {
+                failed += 1;
+            }
+            _ => {
+                failed += 1;
+                active_subs.push(sub);
+            }
+        }
+    }
+    save_push_subs(db, &active_subs);
+    (sent, failed)
+}
+
+async fn handle_push_vapid_key(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Response {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    match ensure_vapid_keys(&state.db) {
+        Ok((_, pub_b64)) => {
+            let count = load_push_subs(&state.db).len();
+            Json(json!({ "success": true, "public_key": pub_b64, "subscribed_count": count })).into_response()
+        }
+        Err(e) => Json(json!({ "success": false, "error": e })).into_response(),
+    }
+}
+
+async fn handle_push_subscribe(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Json(req): Json<PushSubscribeReq>,
+) -> Response {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    let ep = req.endpoint.trim().to_string();
+    if !ep.starts_with("https://") || req.keys.p256dh.trim().is_empty() || req.keys.auth.trim().is_empty() {
+        return (StatusCode::BAD_REQUEST, Json(json!({ "success": false, "error": "Invalid push subscription" }))).into_response();
+    }
+    let mut subs = load_push_subs(&state.db);
+    subs.retain(|s| s.endpoint != ep);
+    if subs.len() >= 32 {
+        subs.remove(0);
+    }
+    subs.push(PushSubRecord {
+        endpoint: ep,
+        p256dh: req.keys.p256dh.trim().to_string(),
+        auth: req.keys.auth.trim().to_string(),
+        label: req.label.trim().chars().take(60).collect(),
+        created_at: std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs() as i64)
+            .unwrap_or(0),
+    });
+    save_push_subs(&state.db, &subs);
+    Json(json!({ "success": true, "subscribed_count": subs.len() })).into_response()
+}
+
+async fn handle_push_unsubscribe(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Json(req): Json<PushUnsubscribeReq>,
+) -> Response {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    let mut subs = load_push_subs(&state.db);
+    subs.retain(|s| s.endpoint != req.endpoint.trim());
+    save_push_subs(&state.db, &subs);
+    Json(json!({ "success": true, "subscribed_count": subs.len() })).into_response()
+}
+
+async fn handle_push_test(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Response {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    let entry = state.db.get_setting("secure_path", "");
+    let url = if entry.is_empty() { "/".to_string() } else { format!("/{}", entry.trim_start_matches('/')) };
+    let host = System::host_name().unwrap_or_else(|| "server".into());
+    let (sent, failed) = send_web_push_all(
+        &state.db,
+        "CHost Panel",
+        &format!("✅ [{}] Web Push 알림이 정상 연결되었습니다!", host),
+        &url,
+    )
+    .await;
+    Json(json!({ "success": sent > 0, "sent": sent, "failed": failed })).into_response()
 }
 
 async fn serve_pwa_icon() -> Response {
@@ -7654,6 +7981,8 @@ async fn main() {
         .route("/manifest.webmanifest", get(serve_pwa_manifest))
         .route("/sw.js", get(serve_pwa_sw))
         .route("/pwa-icon.svg", get(serve_pwa_icon))
+        .route("/pwa-icon-192.png", get(serve_pwa_icon_192))
+        .route("/pwa-icon-512.png", get(serve_pwa_icon_512))
         .route("/api/auth/me", get(handle_auth_me))
         .route("/api/auth/login", post(handle_login))
         .route("/api/auth/change-password", post(handle_change_password))
@@ -7685,6 +8014,10 @@ async fn main() {
     .route("/mcp", post(mcp::handle_mcp_rpc))
     .route("/api/alerts/settings", get(handle_alerts_get).post(handle_alerts_save))
     .route("/api/alerts/test", post(handle_alerts_test))
+    .route("/api/push/vapid-key", get(handle_push_vapid_key))
+    .route("/api/push/subscribe", post(handle_push_subscribe))
+    .route("/api/push/unsubscribe", post(handle_push_unsubscribe))
+    .route("/api/push/test", post(handle_push_test))
     .route("/api/settings/smtp", get(handle_smtp_get).post(handle_smtp_save))
     .route("/api/settings/smtp/test", post(handle_smtp_test))
     .route("/api/firewall/status", get(handle_firewall_status))
@@ -7900,5 +8233,20 @@ mod tests {
 
         let sec_no_slash = build_pwa_manifest_json("2nabueidso");
         assert_eq!(sec_no_slash["start_url"], "/2nabueidso");
+        assert!(sec_no_slash["shortcuts"].as_array().unwrap().len() >= 4);
+    }
+
+    #[test]
+    fn vapid_keypair_generation_and_persistence() {
+        let tmp = std::env::temp_dir().join(format!("chost_vapid_test_{}.db", std::process::id()));
+        let _ = fs::remove_file(&tmp);
+        let db = Database::open(&tmp.to_string_lossy()).unwrap();
+        let (priv1, pub1) = ensure_vapid_keys(&db).unwrap();
+        assert!(priv1.contains("BEGIN PRIVATE KEY"));
+        assert!(!pub1.is_empty());
+        let (priv2, pub2) = ensure_vapid_keys(&db).unwrap();
+        assert_eq!(priv1, priv2);
+        assert_eq!(pub1, pub2);
+        let _ = fs::remove_file(&tmp);
     }
 }
