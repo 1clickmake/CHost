@@ -2928,6 +2928,8 @@ self.addEventListener('push', (e) => {
       body: data.body || '',
       icon: '/pwa-icon-192.png',
       badge: '/pwa-icon-192.png',
+      tag: 'chost-alert-' + Date.now(),
+      renotify: true,
       data: { url: data.url || '/' }
     })
   );
@@ -3073,7 +3075,7 @@ pub(crate) async fn send_web_push_all(db: &Database, title: &str, body: &str, ur
             &sub_info,
         ) {
             Ok(mut b) => {
-                b.add_claim("sub", "mailto:admin@chost.local");
+                b.add_claim("sub", "mailto:info@cmake.work");
                 match b.build() {
                     Ok(s) => s,
                     Err(_) => {
@@ -3105,8 +3107,15 @@ pub(crate) async fn send_web_push_all(db: &Database, title: &str, body: &str, ur
             .header("TTL", msg.ttl.to_string())
             .header("Urgency", "high");
         if let Some(pl) = msg.payload {
+            let mut has_ct = false;
             for (k, v) in pl.crypto_headers {
+                if k.eq_ignore_ascii_case("content-type") {
+                    has_ct = true;
+                }
                 req = req.header(k, v);
+            }
+            if !has_ct {
+                req = req.header("Content-Type", "application/octet-stream");
             }
             req = req.body(pl.content);
         }
@@ -3134,8 +3143,18 @@ async fn handle_push_vapid_key(State(state): State<Arc<AppState>>, headers: Head
     }
     match ensure_vapid_keys(&state.db) {
         Ok((_, pub_b64)) => {
-            let count = load_push_subs(&state.db).len();
-            Json(json!({ "success": true, "public_key": pub_b64, "subscribed_count": count })).into_response()
+            let subs = load_push_subs(&state.db);
+            let devices: Vec<serde_json::Value> = subs
+                .iter()
+                .map(|s| json!({ "label": s.label, "created_at": s.created_at }))
+                .collect();
+            Json(json!({
+                "success": true,
+                "public_key": pub_b64,
+                "subscribed_count": subs.len(),
+                "devices": devices
+            }))
+            .into_response()
         }
         Err(e) => Json(json!({ "success": false, "error": e })).into_response(),
     }

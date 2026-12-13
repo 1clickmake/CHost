@@ -169,7 +169,7 @@
       </div>
       <button class="nav-btn active" onclick="showTab('dashboard', this)"><span class="nav-ico">📊</span><span data-i18n="nav_dashboard">대시보드</span></button>
       <button class="nav-btn" onclick="showTab('settings', this)"><span class="nav-ico">⚙️</span><span data-i18n="nav_settings">설정</span></button>
-      <button class="nav-btn" onclick="showTab('alerts', this)"><span class="nav-ico">🔔</span><span>알림 센터</span></button>
+      <button class="nav-btn" onclick="showTab('alerts', this)"><span class="nav-ico">🔔</span><span data-i18n="nav_alerts">알림 센터</span></button>
       <button class="nav-btn" onclick="showTab('mcp', this)"><span class="nav-ico">🤖</span><span data-i18n="nav_mcp">MCP</span></button>
       <button class="nav-btn" onclick="showTab('sites', this)"><span class="nav-ico">🌐</span><span data-i18n="nav_sites">사이트 및 도메인</span></button>
       <button class="nav-btn" onclick="showTab('apps', this)"><span class="nav-ico">⚙️</span><span data-i18n="nav_apps">앱 프로세스</span></button>
@@ -484,17 +484,17 @@
         <section id="tab-alerts" class="hidden">
           <div class="card" style="margin-bottom:14px">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px">
-              <h3 style="margin:0;font-size:16px">🔔 알림 센터</h3>
-              <span style="font-size:12px;color:var(--muted)">장애·리소스·MCP AI 작업·Web Push 알림을 통합 관리합니다</span>
+              <h3 style="margin:0;font-size:16px" data-i18n="alerts_center_title">🔔 알림 센터</h3>
+              <span style="font-size:12px;color:var(--muted)" data-i18n="alerts_center_sub">장애·리소스·MCP AI 작업·Web Push 알림을 통합 관리합니다</span>
             </div>
-            <div style="display:flex;gap:6px;border-bottom:1px solid var(--border);padding-bottom:10px;overflow-x:auto">
-              <button class="conf-tab-btn active" data-atab="config" onclick="switchAlertTab('config')">⚙️ 알림 설정 &amp; 푸시</button>
-              <button class="conf-tab-btn" data-atab="logs" onclick="switchAlertTab('logs')">📜 알림 내역</button>
+            <div class="conf-tabs" style="display:flex;gap:6px;border-bottom:1px solid var(--border);padding-bottom:10px;overflow-x:auto">
+              <button class="conf-tab-btn active" data-atab="config" onclick="switchAlertTab('config')" data-i18n="alerts_tab_config">⚙️ 알림 설정 &amp; 푸시</button>
+              <button class="conf-tab-btn" data-atab="logs" onclick="switchAlertTab('logs')" data-i18n="alerts_tab_logs">📜 알림 내역</button>
             </div>
           </div>
 
           <div id="alert-pane-config" class="alert-pane">
-            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px;margin-bottom:16px">
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px;margin-bottom:16px">
               <div class="card" style="margin-bottom:0">
                 <h3 style="margin-bottom:10px;font-size:15px" data-i18n="alert_title">🔔 공용 알림 채널 (장애 · 리소스 · MCP)</h3>
                 <div class="guide-sky" data-i18n="guide_alert">💡 디스크 <strong>90% 초과</strong>, <strong>사이트 다운</strong>, <strong>SSL 만료 14일 전</strong> 및 <strong>MCP AI 작업 알림</strong>이 아래 채널로 함께 발송됩니다.</div>
@@ -504,9 +504,9 @@
                   <input id="al-tg-token" type="password" data-i18n-ph="ph_alert_tg_token" placeholder="Telegram Bot Token (123456:ABC...)" />
                   <input id="al-tg-chat" data-i18n-ph="ph_alert_tg_chat" placeholder="Telegram Chat ID (-100123... / @channel)" />
                   <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-                    <label for="al-retention-days" style="font-size:12.5px;color:var(--muted);white-space:nowrap">알림 내역 자동 보관(일):</label>
+                    <label for="al-retention-days" style="font-size:12.5px;color:var(--muted);white-space:nowrap" data-i18n="alert_retention_lbl">알림 내역 자동 보관(일):</label>
                     <input id="al-retention-days" type="number" min="1" max="90" value="3" style="width:90px" />
-                    <span style="font-size:12px;color:var(--muted)">(기본 3일, 1~90일)</span>
+                    <span style="font-size:12px;color:var(--muted)" data-i18n="alert_retention_hint">(기본 3일, 1~90일)</span>
                   </div>
                 </div>
                 <div id="al-msg" style="font-size:12px;margin-top:8px;min-height:16px"></div>
@@ -517,18 +517,19 @@
               </div>
 
               <div class="card" style="margin-bottom:0">
-                <h3 style="margin-bottom:10px;font-size:15px">📲 PWA 브라우저 푸시 알림 (VAPID)</h3>
-                <div class="guide-sky">💡 별도 파이어베이스 키 없이 서버가 자동 생성한 VAPID 키로 PC·모바일 브라우저 푸시를 보냅니다. <strong>HTTPS 도메인</strong>(예: <code>https://chost.work</code>) 접속 시 활성화됩니다.</div>
+                <h3 style="margin-bottom:10px;font-size:15px" data-i18n="push_card_title">📲 PWA 브라우저 푸시 알림 (VAPID)</h3>
+                <div class="guide-sky" data-i18n="push_card_guide">💡 별도 파이어베이스 키 없이 서버가 자동 생성한 VAPID 키로 PC·모바일 브라우저 푸시를 보냅니다. <strong>HTTPS 도메인</strong> 접속 시 활성화됩니다.</div>
                 <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px">
-                  <span style="font-size:13px;font-weight:600">현재 기기 상태</span>
-                  <span id="push-sub-status" class="badge" style="font-size:11px">확인 중...</span>
+                  <span style="font-size:13px;font-weight:600" data-i18n="push_device_status">현재 기기 상태</span>
+                  <span id="push-sub-status" class="badge" style="font-size:11px">...</span>
                 </div>
                 <div style="display:flex;gap:8px;flex-wrap:wrap">
-                  <button id="btn-push-enable" class="btn btn-primary btn-sm" type="button" onclick="enableWebPush()">🔔 푸시 켜기</button>
-                  <button id="btn-push-disable" class="btn btn-sm hidden" type="button" onclick="disableWebPush()">🔕 해제</button>
-                  <button id="btn-push-test" class="btn btn-sm" type="button" onclick="testWebPush()">🧪 푸시 테스트</button>
+                  <button id="btn-push-enable" class="btn btn-primary btn-sm" type="button" onclick="enableWebPush()" data-i18n="push_enable_btn">🔔 푸시 켜기</button>
+                  <button id="btn-push-disable" class="btn btn-sm hidden" type="button" onclick="disableWebPush()" data-i18n="push_disable_btn">🔕 해제</button>
+                  <button id="btn-push-test" class="btn btn-sm" type="button" onclick="testWebPush()" data-i18n="push_test_btn">🧪 푸시 테스트</button>
                 </div>
                 <div id="push-sub-msg" style="font-size:12px;margin-top:8px;min-height:16px;color:var(--muted)"></div>
+                <div id="push-devices-list" style="font-size:11.5px;margin-top:6px;color:var(--muted)"></div>
               </div>
             </div>
           </div>
@@ -537,20 +538,22 @@
             <div class="card">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px">
                 <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-                  <h3 style="margin:0;font-size:15px">📜 알림 발송 내역</h3>
-                  <span id="al-logs-retention-badge" class="badge" style="font-size:11px">자동 보관 3일</span>
-                  <button class="btn btn-sm" type="button" onclick="loadAlertLogs()">🔄 새로고침</button>
+                  <h3 style="margin:0;font-size:15px" data-i18n="alert_logs_title">📜 알림 발송 내역</h3>
+                  <span id="al-logs-retention-badge" class="badge" style="font-size:11px">3d</span>
+                  <button class="btn btn-sm" type="button" onclick="loadAlertLogs()">🔄 <span data-i18n="btn_refresh">새로고침</span></button>
                 </div>
-                <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
-                  <input type="date" id="al-purge-date" style="width:auto;padding:5px 8px;font-size:12px" />
-                  <button class="btn btn-sm btn-danger" type="button" onclick="purgeAlertLogsBefore()">🗑️ 기준일 이전 삭제</button>
+                <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;width:auto">
+                  <input type="date" id="al-purge-date" style="width:auto;max-width:155px;padding:5px 8px;font-size:12px" />
+                  <button class="btn btn-sm btn-danger" type="button" onclick="purgeAlertLogsBefore()" data-i18n="alert_purge_btn">🗑️ 기준일 이전 삭제</button>
                 </div>
               </div>
               <div id="al-logs-msg" style="font-size:12px;margin-bottom:8px;min-height:14px"></div>
-              <table>
-                <thead><tr><th>시간</th><th>구분</th><th>제목</th><th>내용</th><th>채널</th><th>상태</th></tr></thead>
-                <tbody id="alert-logs-tbody"></tbody>
-              </table>
+              <div class="table-wrap">
+                <table>
+                  <thead><tr><th data-i18n="th_time">시간</th><th data-i18n="th_kind">구분</th><th data-i18n="th_title">제목</th><th data-i18n="th_message">내용</th><th data-i18n="th_channel">채널</th><th data-i18n="th_status">상태</th></tr></thead>
+                  <tbody id="alert-logs-tbody"></tbody>
+                </table>
+              </div>
             </div>
           </div>
         </section>
@@ -611,7 +614,7 @@
                   <span data-i18n="mcp_notify_enable">Send alert when AI runs a task</span>
                 </label>
               </div>
-              <div class="guide-sky" style="margin-bottom:10px">💡 알림 채널(텔레그램 · 웹훅 · PWA 푸시)은 <strong>🔔 알림 센터</strong>에 등록된 공용 채널을 함께 사용합니다. <button type="button" class="btn btn-sm" style="margin-left:6px" onclick="showTab('alerts', document.querySelector(&quot;.nav-btn[onclick*='alerts']&quot;))">🔔 알림 센터 열기</button></div>
+              <div class="guide-sky" style="margin-bottom:10px"><span data-i18n="mcp_shared_guide">💡 알림 채널(텔레그램 · 웹훅 · PWA 푸시)은 <strong>🔔 알림 센터</strong>에 등록된 공용 채널을 함께 사용합니다.</span> <button type="button" class="btn btn-sm" style="margin-left:6px" onclick="showTab('alerts', document.querySelector(&quot;.nav-btn[onclick*='alerts']&quot;))" data-i18n="mcp_open_alerts">🔔 알림 센터 열기</button></div>
               <input type="hidden" id="mcp-tg-token" />
               <input type="hidden" id="mcp-tg-chat" />
               <input type="hidden" id="mcp-webhook-url" />
@@ -1553,6 +1556,7 @@ function switchAlertTab(tab) {
   if (cfg) cfg.classList.toggle('hidden', tab !== 'config');
   if (logs) logs.classList.toggle('hidden', tab !== 'logs');
   if (tab === 'logs') loadAlertLogs();
+  ensureTableWraps();
 }
 async function loadAlertLogs() {
   const tb = document.getElementById('alert-logs-tbody');
@@ -1560,42 +1564,43 @@ async function loadAlertLogs() {
   if (!tb) return;
   const r = await api('/api/alerts/logs');
   if (!r || !r.success) return;
-  if (badge) badge.textContent = `자동 보관 ${r.retention_days || 3}일`;
+  if (badge) badge.textContent = `${t('alert_auto_keep', '자동 보관')} ${r.retention_days || 3}${t('unit_days', '일')}`;
   const logs = r.logs || [];
   if (!logs.length) {
-    tb.innerHTML = '<tr><td colspan="6" style="color:var(--muted);text-align:center;padding:18px">저장된 알림 내역이 없습니다.</td></tr>';
+    tb.innerHTML = `<tr><td colspan="6" style="color:var(--muted);text-align:center;padding:18px">${escHtml(t('alert_logs_empty', '저장된 알림 내역이 없습니다.'))}</td></tr>`;
     return;
   }
   tb.innerHTML = logs.map(l => {
     const stBadge = l.status === 'sent'
-      ? '<span class="badge badge-ok">성공</span>'
-      : '<span class="badge badge-warn">실패</span>';
+      ? `<span class="badge badge-ok">${escHtml(t('status_sent', '성공'))}</span>`
+      : `<span class="badge badge-warn">${escHtml(t('status_failed', '실패'))}</span>`;
     const tm = String(l.created_at || '').replace('T', ' ').replace(/\.\d+Z$/, 'Z').slice(0, 19);
     return `<tr>
       <td>${escHtml(tm)}</td>
       <td><span class="badge">${escHtml(l.kind)}</span></td>
       <td>${escHtml(l.title)}</td>
-      <td style="max-width:280px;white-space:normal;word-break:break-word">${escHtml(l.message)}</td>
+      <td style="min-width:200px;max-width:280px;white-space:normal;word-break:break-word">${escHtml(l.message)}</td>
       <td>${escHtml(l.channel)}</td>
       <td>${stBadge}</td>
     </tr>`;
   }).join('');
+  ensureTableWraps();
 }
 async function purgeAlertLogsBefore() {
   const dt = document.getElementById('al-purge-date');
   const msg = document.getElementById('al-logs-msg');
   const val = dt ? dt.value.trim() : '';
   if (!val) {
-    if (msg) msg.textContent = '⚠️ 삭제 기준 날짜를 먼저 선택해 주세요.';
+    if (msg) msg.textContent = t('alert_purge_pick', '⚠️ 삭제 기준 날짜를 먼저 선택해 주세요.');
     return;
   }
-  if (!confirm(`${val} 이전의 모든 알림 내역을 삭제할까요?`)) return;
+  if (!confirm(`${val} ${t('alert_purge_confirm', '이전의 모든 알림 내역을 삭제할까요?')}`)) return;
   const r = await api('/api/alerts/logs/purge', { method: 'POST', body: JSON.stringify({ before_date: val }) });
   if (r && r.success) {
-    if (msg) msg.textContent = `✅ ${val} 이전 알림 내역 ${r.deleted}건을 삭제했습니다.`;
+    if (msg) msg.textContent = `✅ ${val} ${t('alert_purge_done', '이전 알림 내역 삭제 완료')}: ${r.deleted}`;
     loadAlertLogs();
   } else {
-    if (msg) msg.textContent = '❌ ' + ((r && r.error) || '삭제 실패');
+    if (msg) msg.textContent = '❌ ' + ((r && r.error) || 'Failed');
   }
 }
 async function testAlert() {
@@ -4745,7 +4750,7 @@ function dismissIosPwaHint() {
 (function initPwaStage1() {
   const isHttps = location.protocol === 'https:';
   if (isHttps && 'serviceWorker' in navigator) {
-    navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {});
+    navigator.serviceWorker.register('/sw.js', { scope: '/' }).then(reg => { reg.update().catch(() => {}); }).catch(() => {});
   }
   const ua = navigator.userAgent || '';
   const isIos = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -4789,31 +4794,38 @@ async function refreshPushStatus() {
   const st = document.getElementById('push-sub-status');
   const enBtn = document.getElementById('btn-push-enable');
   const disBtn = document.getElementById('btn-push-disable');
+  const devEl = document.getElementById('push-devices-list');
   if (!st) return;
   if (location.protocol !== 'https:' || !('serviceWorker' in navigator) || !('PushManager' in window)) {
-    st.textContent = 'HTTPS 도메인에서 사용 가능';
+    st.textContent = t('push_https_only', 'HTTPS 도메인에서 사용 가능');
     st.className = 'badge badge-warn';
     if (enBtn) enBtn.disabled = true;
     return;
   }
   try {
     const reg = await navigator.serviceWorker.ready;
+    reg.update().catch(() => {});
     const sub = await reg.pushManager.getSubscription();
     const info = await api('/api/push/vapid-key');
     const cnt = (info && info.subscribed_count) || 0;
+    if (devEl && info && Array.isArray(info.devices) && info.devices.length) {
+      devEl.textContent = `${t('push_devices_lbl', '등록 기기')}: ` + info.devices.map(d => d.label || 'browser').join(', ');
+    } else if (devEl) {
+      devEl.textContent = '';
+    }
     if (sub) {
-      st.textContent = `구독 중 (${cnt}대)`;
+      st.textContent = `${t('push_subscribed', '구독 중')} (${cnt})`;
       st.className = 'badge badge-ok';
       if (enBtn) enBtn.classList.add('hidden');
       if (disBtn) disBtn.classList.remove('hidden');
     } else {
-      st.textContent = cnt > 0 ? `미구독 (서버 ${cnt}대)` : '미구독';
+      st.textContent = cnt > 0 ? `${t('push_unsubscribed', '미구독')} (${cnt})` : t('push_unsubscribed', '미구독');
       st.className = 'badge';
       if (enBtn) enBtn.classList.remove('hidden');
       if (disBtn) disBtn.classList.add('hidden');
     }
   } catch {
-    st.textContent = '확인 실패';
+    st.textContent = '-';
   }
 }
 
