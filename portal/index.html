@@ -172,6 +172,7 @@
       <div class="card"><h3 data-i18n="f4_t">언어 프리셋 앱 매니저</h3><p data-i18n="f4_d">Rust, Python, Node.js, PHP 앱을 systemd 서비스로 등록해 패널 부하 증가 없이 안정적으로 실행합니다.</p></div>
       <div class="card"><h3 data-i18n="f5_t">내장 멀티 DB 스튜디오</h3><p data-i18n="f5_d">phpMyAdmin 설치 없이 패널 내부에서 SQLite와 MySQL/MariaDB 테이블 조회, SQL 실행, 백업을 수행합니다.</p></div>
       <div class="card"><h3 data-i18n="f6_t">안전한 로그 및 저장 공간 관리</h3><p data-i18n="f6_d">보관 기간별 로그 로테이션(copytruncate), 예상 확보 용량 미리보기, DB 및 업로드 폴더 보호 화이트리스트를 제공합니다.</p></div>
+      <div class="card" style="border-color:rgba(99,102,241,.45)"><h3 data-i18n="f7_t">PWA 앱 설치 &amp; 실시간 Web Push</h3><p data-i18n="f7_d">모바일·태블릿·데스크톱 홈 화면 앱 설치(PWA)와 외부 키 없는 자체 VAPID 브라우저 푸시, 통합 알림 센터(3일 자동 보관)를 기본 내장합니다.</p></div>
     </div>
   </section>
 
@@ -454,6 +455,7 @@ const I18N = {
     f4_t:"언어 프리셋 앱 매니저", f4_d:"Rust, Python, Node.js, PHP 앱을 systemd 서비스로 등록해 패널 부하 증가 없이 안정적으로 실행합니다.",
     f5_t:"내장 멀티 DB 스튜디오", f5_d:"phpMyAdmin 설치 없이 패널 내부에서 SQLite와 MySQL/MariaDB 테이블 조회, SQL 실행, 백업을 수행합니다.",
     f6_t:"안전한 로그 및 저장 공간 관리", f6_d:"보관 기간별 로그 로테이션(copytruncate), 예상 확보 용량 미리보기, DB 및 업로드 폴더 보호 화이트리스트를 제공합니다.",
+    f7_t:"PWA 앱 설치 & 실시간 Web Push", f7_d:"모바일·태블릿·데스크톱 홈 화면 앱 설치(PWA)와 외부 키 없는 자체 VAPID 브라우저 푸시, 통합 알림 센터(3일 자동 보관)를 기본 내장합니다.",
     sol_title:"원클릭 웹 프레임워크 & 커뮤니티 솔루션 지원",
     sol_sub:"전통의 그누보드부터 차세대 초고속 Rust 포럼까지, 복잡한 설정 없이 원클릭으로 즉시 설치하고 완벽하게 제어합니다.",
     sol_gnuboard5_t:"그누보드5 (Gnuboard 5)",
@@ -489,6 +491,7 @@ const I18N = {
     f4_t:"Language Preset Manager", f4_d:"Run Rust, Python, Node.js, and PHP services natively via systemd without adding panel overhead.",
     f5_t:"Built-in Multi-DB Studio", f5_d:"Query SQLite and MySQL/MariaDB tables, execute SQL, and download backups without phpMyAdmin.",
     f6_t:"Safe Log & Storage Cleaner", f6_d:"Log rotation with copytruncate, preview mode, and strict protection for databases and uploads.",
+    f7_t:"Installable PWA & Built-in Web Push", f7_d:"Responsive mobile/tablet/desktop PWA installation, zero-Firebase auto-VAPID browser push notifications, and unified Notification Center.",
     sol_title:"One-Click Web Solutions & Framework Support",
     sol_sub:"From legacy Gnuboard to next-generation high-speed Rust forums, install and manage solutions effortlessly in one click.",
     sol_gnuboard5_t:"Gnuboard 5",
@@ -522,6 +525,7 @@ const I18N = {
     f4_t:"言語プリセット管理", f4_d:"Rust、Python、Node.js、PHPアプリをsystemd経由で安定稼働させます。",
     f5_t:"内蔵マルチDBスタジオ", f5_d:"phpMyAdminなしでSQLiteやMySQL/MariaDBの参照・SQL実行・バックアップが可能です。",
     f6_t:"安全なログ・容量管理", f6_d:"copytruncateによるログローテーション、削除前プレビュー、DB保護ホワイトリストを備えています。",
+    f7_t:"PWAアプリ対応 & リアルタイムWeb Push", f7_d:"スマホ・タブレット・PCへのPWAインストール、Firebase不要の自動VAPID通知、統合通知センター（3日間自動保存）を標準搭載しています。",
     cmp_title:"主要パネルとの比較", cmp_sub:"aaPanel、1Panel、cPanelと比較したCHostの構造的な強みです。",
     c_col_item:"比較項目",
     c_r1_k:"コアとメモリ", c_r1_ch:"Rust単一バイナリ (20MB未満)", c_r1_aa:"Python常駐 (150MB以上)", c_r1_1p:"Go + Docker必須 (200MB以上)", c_r1_cp:"Perl/商用 (500MB以上)",
@@ -545,6 +549,7 @@ const I18N = {
     f4_t:"多语言应用预设", f4_d:"通过 systemd 托管 Rust、Python、Node.js 和 PHP 应用，零额外面板负担。",
     f5_t:"内置多数据库工作室", f5_d:"无需安装 phpMyAdmin，直接在面板内管理 SQLite 与 MySQL/MariaDB。",
     f6_t:"安全日志与存储清理", f6_d:"支持 copytruncate 日志轮转、清理前容量预览及数据库/上传目录白名单保护。",
+    f7_t:"PWA 应用安装 & 实时 Web Push", f7_d:"支持手机/平板/桌面 PWA 安装、免 Firebase 自动 VAPID 浏览器推送以及统一通知中心（默认保留 3 天）。",
     cmp_title:"与主流面板对比", cmp_sub:"相比 aaPanel、1Panel 和 cPanel，CHost 的核心结构优势如下。",
     c_col_item:"对比项",
     c_r1_k:"核心引擎与内存", c_r1_ch:"Rust 单一二进制 (< 20MB)", c_r1_aa:"Python 守护进程 (150MB+)", c_r1_1p:"Go + 依赖 Docker (200MB+)", c_r1_cp:"Perl / 商业版 (500MB+)",
@@ -568,6 +573,7 @@ const I18N = {
     f4_t:"Gestor de Apps Multi-Lenguaje", f4_d:"Ejecuta aplicaciones Rust, Python, Node.js y PHP mediante systemd sin sobrecargar el panel.",
     f5_t:"Estudio Multi-DB Integrado", f5_d:"Consulta tablas SQLite y MySQL/MariaDB, ejecuta SQL y descarga copias sin phpMyAdmin.",
     f6_t:"Limpieza Segura de Logs", f6_d:"Rotación copytruncate, vista previa de espacio y protección estricta de bases de datos.",
+    f7_t:"PWA Instalable y Web Push Integrado", f7_d:"Instalación PWA responsive en móvil/tablet/PC, notificaciones push VAPID automáticas sin Firebase y Centro de Notificaciones unificado.",
     cmp_title:"Comparación con Otros Paneles", cmp_sub:"Ventajas estructurales de CHost frente a aaPanel, 1Panel y cPanel.",
     c_col_item:"Característica",
     c_r1_k:"Motor y Memoria", c_r1_ch:"Binario único Rust (< 20MB)", c_r1_aa:"Demonio Python (150MB+)", c_r1_1p:"Go + Docker (200MB+)", c_r1_cp:"Perl / Comercial (500MB+)",
