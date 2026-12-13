@@ -1117,12 +1117,20 @@ fn provision_proxy_app(domain: &str, root_path: &str, language: &str, framework:
             }
             let root_owned = root_path.to_string();
             let svc_owned = svc.clone();
-            tokio::spawn(async move {
-                let build_cmd = format!(
-                    "export PATH=\"/root/.cargo/bin:$PATH\"; cd '{}' && cargo build --release && systemctl daemon-reload && systemctl enable '{}' && systemctl restart '{}'",
-                    root_owned, svc_owned, svc_owned
-                );
-                let _ = Command::new("sh").args(["-c", &build_cmd]).output();
+            tokio::task::spawn_blocking(move || {
+                let path_env = format!("/root/.cargo/bin:{}", std::env::var("PATH").unwrap_or_default());
+                let ok = Command::new("cargo")
+                    .args(["build", "--release"])
+                    .current_dir(&root_owned)
+                    .env("PATH", path_env)
+                    .status()
+                    .map(|s| s.success())
+                    .unwrap_or(false);
+                if ok {
+                    let _ = Command::new("systemctl").arg("daemon-reload").output();
+                    let _ = Command::new("systemctl").args(["enable", &svc_owned]).output();
+                    let _ = Command::new("systemctl").args(["restart", &svc_owned]).output();
+                }
             });
             return (Some(svc), true);
         }
@@ -1136,11 +1144,19 @@ fn provision_proxy_app(domain: &str, root_path: &str, language: &str, framework:
             let root_owned = root_path.to_string();
             let svc_owned = svc.clone();
             tokio::task::spawn_blocking(move || {
-                let cmd = format!(
-                    "export PATH=\"/root/.cargo/bin:$PATH\"; cd '{}' && cargo build --release && systemctl daemon-reload && systemctl enable '{}' && systemctl restart '{}'",
-                    root_owned, svc_owned, svc_owned
-                );
-                let _ = Command::new("sh").args(["-c", &cmd]).output();
+                let path_env = format!("/root/.cargo/bin:{}", std::env::var("PATH").unwrap_or_default());
+                let ok = Command::new("cargo")
+                    .args(["build", "--release"])
+                    .current_dir(&root_owned)
+                    .env("PATH", path_env)
+                    .status()
+                    .map(|s| s.success())
+                    .unwrap_or(false);
+                if ok {
+                    let _ = Command::new("systemctl").arg("daemon-reload").output();
+                    let _ = Command::new("systemctl").args(["enable", &svc_owned]).output();
+                    let _ = Command::new("systemctl").args(["restart", &svc_owned]).output();
+                }
             });
             return (Some(svc), true);
         }
@@ -3813,7 +3829,10 @@ fn same_origin(headers: &HeaderMap) -> bool {
     if let Some(referer) = headers.get(header::REFERER).and_then(|v| v.to_str().ok()) {
         return !host.is_empty() && extract_authority(referer) == Some(host);
     }
-    true
+    if let Some(sfs) = headers.get("sec-fetch-site").and_then(|v| v.to_str().ok()) {
+        return sfs.eq_ignore_ascii_case("same-origin") || sfs.eq_ignore_ascii_case("none");
+    }
+    false
 }
 
 async fn handle_terminal_ws(
@@ -5403,6 +5422,58 @@ async fn handle_sqlite_tables(
     Json(json!({ "success": true, "db_path": db_path, "tables": tables })).into_response()
 }
 
+fn install_sqlite_sandbox_authorizer(conn: &mut Connection, read_only: bool) {
+    use rusqlite::hooks::{AuthAction, AuthContext, Authorization};
+    conn.authorizer(Some(move |ctx: AuthContext<'_>| -> Authorization {
+        match ctx.action {
+            AuthAction::Attach { .. }
+            | AuthAction::Detach { .. }
+            | AuthAction::CreateVtable { .. }
+            | AuthAction::DropVtable { .. } => Authorization::Deny,
+            AuthAction::Function { function_name }
+                if function_name.eq_ignore_ascii_case("load_extension") =>
+            {
+                Authorization::Deny
+            }
+            AuthAction::Pragma { pragma_name, .. } => {
+                let allowed = matches!(
+                    pragma_name.to_ascii_lowercase().as_str(),
+                    "table_info"
+                        | "table_xinfo"
+                        | "index_list"
+                        | "index_info"
+                        | "foreign_key_list"
+                        | "database_list"
+                        | "collation_list"
+                );
+                if allowed {
+                    Authorization::Allow
+                } else {
+                    Authorization::Deny
+                }
+            }
+            AuthAction::Insert { .. }
+            | AuthAction::Update { .. }
+            | AuthAction::Delete { .. }
+            | AuthAction::CreateTable { .. }
+            | AuthAction::DropTable { .. }
+            | AuthAction::AlterTable { .. }
+            | AuthAction::CreateIndex { .. }
+            | AuthAction::DropIndex { .. }
+            | AuthAction::CreateTrigger { .. }
+            | AuthAction::DropTrigger { .. }
+            | AuthAction::CreateView { .. }
+            | AuthAction::DropView { .. }
+            | AuthAction::Reindex { .. }
+                if read_only =>
+            {
+                Authorization::Deny
+            }
+            _ => Authorization::Allow,
+        }
+    }));
+}
+
 async fn handle_sqlite_query(
     State(state): State<Arc<AppState>>,
     headers: HeaderMap,
@@ -5422,9 +5493,10 @@ async fn handle_sqlite_query(
     } else {
         rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE
     };
-    let Ok(conn) = Connection::open_with_flags(&safe_path, flags) else {
+    let Ok(mut conn) = Connection::open_with_flags(&safe_path, flags) else {
         return Json(json!({ "success": false, "error": "Cannot open SQLite file." })).into_response();
     };
+    install_sqlite_sandbox_authorizer(&mut conn, is_ro);
     if is_ro {
         let Ok(mut stmt) = conn.prepare(sql) else {
             return Json(json!({ "success": false, "error": "Invalid SQL." })).into_response();
@@ -7340,21 +7412,35 @@ case "$ARCH" in
   aarch64) TAG="linux-arm64" ;;
   *) echo "Unsupported arch: $ARCH"; exit 1 ;;
 esac
-URL=$(python3 -c '
+read -r URL SHA_URL <<EOF
+$(python3 -c '
 import urllib.request, json, sys
 tag = sys.argv[1]
 req = urllib.request.Request("https://api.github.com/repos/1clickmake/CHost/releases/latest", headers={"User-Agent": "CHost-Updater"})
 with urllib.request.urlopen(req, timeout=15) as r:
     data = json.loads(r.read().decode("utf-8"))
+tar_u = ""
+sha_u = ""
 for a in data.get("assets", []):
-    if tag in a.get("name", ""):
-        print(a.get("browser_download_url", ""))
-        break
+    n = a.get("name", "")
+    u = a.get("browser_download_url", "")
+    if tag in n and n.endswith(".sha256"):
+        sha_u = u
+    elif tag in n and not n.endswith(".sha256"):
+        tar_u = u
+print(tar_u, sha_u)
 ' "$TAG")
+EOF
 echo "Download URL: $URL"
-[ -z "$URL" ] && exit 1
+[ -z "$URL" ] || [ -z "$SHA_URL" ] && { echo "Missing release binary or sha256 asset"; exit 1; }
 rm -rf /tmp/chost_upd && mkdir -p /tmp/chost_upd
 curl -fsSL "$URL" -o /tmp/chost_upd/chost.tar.gz || exit 1
+EXPECTED_SHA=$(curl -fsSL "$SHA_URL" | awk '{print $1}')
+ACTUAL_SHA=$(sha256sum /tmp/chost_upd/chost.tar.gz | awk '{print $1}')
+if [ -z "$EXPECTED_SHA" ] || [ "$EXPECTED_SHA" != "$ACTUAL_SHA" ]; then
+  echo "SHA256 verification failed!"
+  exit 1
+fi
 tar -xzf /tmp/chost_upd/chost.tar.gz -C /tmp/chost_upd || exit 1
 [ -f /tmp/chost_upd/chost ] || exit 1
 [ -f /opt/chost/chost ] && cp -f /opt/chost/chost /opt/chost/chost.bak
@@ -7402,6 +7488,12 @@ async fn main() {
         let _ = db.set_setting("admin_pw_hash", &hash_password(&init_pw));
         let pw_file = data_dir.join("init_password.txt");
         let _ = fs::write(&pw_file, format!("{}\n", init_pw));
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = fs::set_permissions(&data_dir, fs::Permissions::from_mode(0o700));
+            let _ = fs::set_permissions(&pw_file, fs::Permissions::from_mode(0o600));
+        }
         println!("Initial CHost password saved to {}", pw_file.display());
     }
 
@@ -7665,6 +7757,15 @@ mod tests {
         assert!(resolve_safe_sqlite_path("/var/lib/chost/chost.db", false).is_err());
         assert!(resolve_safe_sqlite_path("/www/wwwroot/../../../var/lib/chost/chost.db", false).is_err());
         assert!(resolve_safe_sqlite_path("/etc/passwd", false).is_err());
+    }
+
+    #[test]
+    fn sqlite_authorizer_blocks_attach_and_load_extension() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        install_sqlite_sandbox_authorizer(&mut conn, true);
+        assert!(conn.execute("ATTACH DATABASE ':memory:' AS extra", []).is_err());
+        assert!(conn.execute("CREATE TABLE t(x INT)", []).is_err());
+        assert!(conn.query_row("SELECT 1", [], |r| r.get::<_, i64>(0)).is_ok());
     }
 
     #[test]

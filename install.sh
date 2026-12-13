@@ -25,6 +25,7 @@ mkdir -p "$INSTALL_DIR" "$DATA_DIR" /www/wwwroot
 DOWNLOAD_URL=$(curl -sSL "https://api.github.com/repos/1clickmake/CHost/releases/latest" \
   | grep "browser_download_url" \
   | grep "$ASSET_TAG" \
+  | grep -v '\.sha256$' \
   | head -n 1 \
   | cut -d '"' -f 4 || true)
 
@@ -59,6 +60,8 @@ fi
 chmod +x "$INSTALL_DIR/chost"
 
 # 접속 포트: 기존 설치면 유지, 새 설치면 사용 중이 아닌 랜덤 포트(20000-39999)
+mkdir -p "$DATA_DIR"
+chmod 700 "$DATA_DIR"
 FRESH=0
 [ -f "$DATA_DIR/chost.db" ] || FRESH=1
 PORT=""

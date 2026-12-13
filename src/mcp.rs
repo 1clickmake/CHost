@@ -77,6 +77,68 @@ pub async fn handle_mcp_settings_get(
     .into_response()
 }
 
+pub(crate) fn is_safe_webhook_url(raw: &str) -> Result<(), String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Ok(());
+    }
+    let rest = trimmed
+        .strip_prefix("https://")
+        .or_else(|| trimmed.strip_prefix("http://"))
+        .ok_or_else(|| "Webhook URL must start with http:// or https://".to_string())?;
+    let authority = rest.split('/').next().unwrap_or("");
+    let host_port = authority.rsplit('@').next().unwrap_or("");
+    let (host, port) = if host_port.starts_with('[') {
+        let end = host_port.find(']').ok_or_else(|| "Invalid IPv6 host".to_string())?;
+        let h = &host_port[1..end];
+        let p = host_port[end + 1..].strip_prefix(':').and_then(|s| s.parse::<u16>().ok()).unwrap_or(443);
+        (h, p)
+    } else if let Some((h, ps)) = host_port.split_once(':') {
+        let p = ps.parse::<u16>().map_err(|_| "Invalid webhook port".to_string())?;
+        (h, p)
+    } else {
+        let p = if trimmed.starts_with("https://") { 443 } else { 80 };
+        (host_port, p)
+    };
+    let hl = host.to_ascii_lowercase();
+    if hl.is_empty() || hl == "localhost" || hl.ends_with(".localhost") || hl.ends_with(".local") || hl.ends_with(".internal") {
+        return Err("Webhook URL cannot target localhost or internal hostnames.".into());
+    }
+    let is_forbidden_ip = |ip: std::net::IpAddr| -> bool {
+        match ip {
+            std::net::IpAddr::V4(v4) => {
+                v4.is_loopback()
+                    || v4.is_private()
+                    || v4.is_link_local()
+                    || v4.is_unspecified()
+                    || v4.is_multicast()
+                    || v4.octets()[0] == 100 && (v4.octets()[1] & 0xC0) == 64
+            }
+            std::net::IpAddr::V6(v6) => {
+                v6.is_loopback()
+                    || v6.is_unspecified()
+                    || v6.is_multicast()
+                    || (v6.segments()[0] & 0xfe00) == 0xfc00
+                    || (v6.segments()[0] & 0xffc0) == 0xfe80
+            }
+        }
+    };
+    if let Ok(ip) = host.parse::<std::net::IpAddr>() {
+        if is_forbidden_ip(ip) {
+            return Err("Webhook URL cannot target private, loopback, or metadata IP addresses.".into());
+        }
+        return Ok(());
+    }
+    if let Ok(addrs) = std::net::ToSocketAddrs::to_socket_addrs(&(host, port)) {
+        for addr in addrs {
+            if is_forbidden_ip(addr.ip()) {
+                return Err("Webhook hostname resolves to a restricted internal IP address.".into());
+            }
+        }
+    }
+    Ok(())
+}
+
 pub async fn handle_mcp_settings_save(
     State(state): State<Arc<AppState>>,
     headers: HeaderMap,
@@ -84,6 +146,13 @@ pub async fn handle_mcp_settings_save(
 ) -> Response {
     if !is_authed(&state, &headers) {
         return unauthorized();
+    }
+    if let Err(e) = is_safe_webhook_url(req.webhook_url.trim()) {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "success": false, "error": e })),
+        )
+            .into_response();
     }
     let _ = state.db.set_setting("mcp_enabled", if req.enabled { "1" } else { "0" });
     let _ = state.db.set_setting("mcp_perm_read", if req.perm_read { "1" } else { "0" });
@@ -185,6 +254,9 @@ pub(crate) async fn send_notify_channels(
 
     if !webhook_url.trim().is_empty() {
         let wurl = webhook_url.trim();
+        if let Err(e) = is_safe_webhook_url(wurl) {
+            return Err(e);
+        }
         let is_discord = wurl.contains("discord.com/api/webhooks")
             || wurl.contains("discordapp.com/api/webhooks");
         let payload = if is_discord {
@@ -449,6 +521,46 @@ fn build_tools_list(p: McpPerms) -> Vec<Value> {
     tools
 }
 
+static MCP_FAIL_LIMITER: std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<String, Vec<i64>>>> =
+    std::sync::OnceLock::new();
+
+fn mcp_auth_rate_limited(headers: &HeaderMap) -> bool {
+    let key = headers
+        .get("x-real-ip")
+        .or_else(|| headers.get("x-forwarded-for"))
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("mcp")
+        .trim()
+        .to_string();
+    let now = time::OffsetDateTime::now_utc().unix_timestamp();
+    let lock = MCP_FAIL_LIMITER.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()));
+    let map = lock.lock().unwrap();
+    if let Some(hits) = map.get(&key) {
+        hits.iter().filter(|&&t| now - t < 60).count() >= 10
+    } else {
+        false
+    }
+}
+
+fn mcp_record_auth_fail(headers: &HeaderMap) {
+    let key = headers
+        .get("x-real-ip")
+        .or_else(|| headers.get("x-forwarded-for"))
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("mcp")
+        .trim()
+        .to_string();
+    let now = time::OffsetDateTime::now_utc().unix_timestamp();
+    let lock = MCP_FAIL_LIMITER.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()));
+    let mut map = lock.lock().unwrap();
+    if map.len() > 1024 {
+        map.retain(|_, v| v.iter().any(|&t| now - t < 60));
+    }
+    let hits = map.entry(key).or_default();
+    hits.retain(|&t| now - t < 60);
+    hits.push(now);
+}
+
 pub async fn handle_mcp_rpc(
     State(state): State<Arc<AppState>>,
     headers: HeaderMap,
@@ -466,7 +578,20 @@ pub async fn handle_mcp_rpc(
             .into_response();
     }
 
+    if mcp_auth_rate_limited(&headers) {
+        return (
+            StatusCode::TOO_MANY_REQUESTS,
+            Json(json!({
+                "jsonrpc": "2.0",
+                "id": req.get("id").cloned().unwrap_or(Value::Null),
+                "error": { "code": -32003, "message": "Too many failed MCP authentication attempts." }
+            })),
+        )
+            .into_response();
+    }
+
     if !check_mcp_bearer(&state, &headers) {
+        mcp_record_auth_fail(&headers);
         return (
             StatusCode::UNAUTHORIZED,
             Json(json!({
@@ -784,5 +909,16 @@ mod tests {
         assert!(should_notify_tool("issue_ssl", false));
         assert!(should_notify_tool("delete_site", false));
         assert!(should_notify_tool("get_server_stats", true));
+    }
+
+    #[test]
+    fn mcp_webhook_ssrf_guard() {
+        assert!(is_safe_webhook_url("").is_ok());
+        assert!(is_safe_webhook_url("https://hooks.slack.com/services/T00/B00/XXX").is_ok());
+        assert!(is_safe_webhook_url("http://127.0.0.1:8080/hook").is_err());
+        assert!(is_safe_webhook_url("http://169.254.169.254/latest/meta-data/").is_err());
+        assert!(is_safe_webhook_url("http://10.0.0.5/admin").is_err());
+        assert!(is_safe_webhook_url("http://localhost:3000/").is_err());
+        assert!(is_safe_webhook_url("file:///etc/passwd").is_err());
     }
 }

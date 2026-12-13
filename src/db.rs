@@ -105,7 +105,10 @@ pub fn verify_password(stored: &str, raw: &str) -> bool {
             .map(|p| Argon2::default().verify_password(raw.as_bytes(), &p).is_ok())
             .unwrap_or(false)
     } else {
-        hash_secret(raw) == stored
+        let calc = hash_secret(raw);
+        let a = calc.as_bytes();
+        let b = stored.as_bytes();
+        a.len() == b.len() && a.iter().zip(b.iter()).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
     }
 }
 
@@ -438,7 +441,7 @@ impl Database {
             return Ok(());
         }
         let now = OffsetDateTime::now_utc().format(&Rfc3339).unwrap_or_default();
-        let admin_hash = hash_secret("cmake2026!");
+        let admin_hash = hash_password(&uuid::Uuid::new_v4().to_string());
         conn.execute(
             "INSERT INTO forum_posts (category, title, author, password_hash, content, views, likes, is_pinned, created_at, updated_at)
              VALUES (?1, ?2, ?3, ?4, ?5, 42, 7, 1, ?6, ?6)",
