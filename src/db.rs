@@ -42,6 +42,18 @@ pub struct AppRecord {
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct AlertLogRecord {
+    pub id: i64,
+    pub kind: String,
+    pub title: String,
+    pub message: String,
+    pub channel: String,
+    pub status: String,
+    pub created_ts: i64,
+    pub created_at: String,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct AuditRecord {
     pub id: i64,
     pub actor: String,
@@ -157,6 +169,17 @@ impl Database {
                 detail TEXT NOT NULL,
                 created_at TEXT NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS alert_logs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                kind TEXT NOT NULL,
+                title TEXT NOT NULL,
+                message TEXT NOT NULL,
+                channel TEXT NOT NULL,
+                status TEXT NOT NULL,
+                created_ts INTEGER NOT NULL,
+                created_at TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_alert_logs_ts ON alert_logs(created_ts);
             CREATE TABLE IF NOT EXISTS forum_posts (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 category TEXT NOT NULL,
@@ -229,6 +252,59 @@ impl Database {
             "INSERT INTO audit_logs (actor, action, target, detail, created_at) VALUES (?1, ?2, ?3, ?4, ?5)",
             params![actor, action, target, detail, now],
         );
+    }
+
+    pub fn get_alert_retention_days(&self) -> i64 {
+        let v: i64 = self.get_setting("alert_retention_days", "3").parse().unwrap_or(3);
+        v.clamp(1, 90)
+    }
+
+    pub fn set_alert_retention_days(&self, days: i64) {
+        let d = days.clamp(1, 90);
+        let _ = self.set_setting("alert_retention_days", &d.to_string());
+    }
+
+    pub fn log_alert(&self, kind: &str, title: &str, message: &str, channel: &str, status: &str) {
+        let days = self.get_alert_retention_days();
+        let conn = self.conn.lock().unwrap();
+        let dt = OffsetDateTime::now_utc();
+        let ts = dt.unix_timestamp();
+        let now = dt.format(&Rfc3339).unwrap_or_default();
+        let _ = conn.execute(
+            "INSERT INTO alert_logs (kind, title, message, channel, status, created_ts, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            params![kind, title, message, channel, status, ts, now],
+        );
+        let cutoff = ts.saturating_sub(days * 86400);
+        let _ = conn.execute("DELETE FROM alert_logs WHERE created_ts < ?1", params![cutoff]);
+    }
+
+    pub fn list_alert_logs(&self, limit: i64) -> Result<Vec<AlertLogRecord>> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn.prepare(
+            "SELECT id, kind, title, message, channel, status, created_ts, created_at FROM alert_logs ORDER BY id DESC LIMIT ?1",
+        )?;
+        let rows = stmt.query_map(params![limit.clamp(1, 500)], |r| {
+            Ok(AlertLogRecord {
+                id: r.get(0)?,
+                kind: r.get(1)?,
+                title: r.get(2)?,
+                message: r.get(3)?,
+                channel: r.get(4)?,
+                status: r.get(5)?,
+                created_ts: r.get(6)?,
+                created_at: r.get(7)?,
+            })
+        })?;
+        let mut out = Vec::new();
+        for row in rows {
+            out.push(row?);
+        }
+        Ok(out)
+    }
+
+    pub fn purge_alert_logs_before_ts(&self, cutoff_ts: i64) -> usize {
+        let conn = self.conn.lock().unwrap();
+        conn.execute("DELETE FROM alert_logs WHERE created_ts < ?1", params![cutoff_ts]).unwrap_or(0)
     }
 
     pub fn list_audits(&self, limit: i64, offset: i64) -> Result<Vec<AuditRecord>> {

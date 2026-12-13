@@ -2004,6 +2004,8 @@ struct AlertSettingsReq {
     webhook_url: String,
     telegram_token: String,
     telegram_chat: String,
+    #[serde(default)]
+    retention_days: Option<i64>,
 }
 
 #[derive(Deserialize)]
@@ -2219,13 +2221,25 @@ async fn handle_alerts_get(State(state): State<Arc<AppState>>, headers: HeaderMa
     if !is_authed(&state, &headers) {
         return unauthorized();
     }
-    let tok = state.db.get_setting("alert_tg_token", "");
+    let tok = {
+        let t = state.db.get_setting("alert_tg_token", "");
+        if t.is_empty() { state.db.get_setting("mcp_tg_token", "") } else { t }
+    };
+    let chat = {
+        let c = state.db.get_setting("alert_tg_chat", "");
+        if c.is_empty() { state.db.get_setting("mcp_tg_chat_id", "") } else { c }
+    };
+    let wh = {
+        let w = state.db.get_setting("alert_webhook_url", "");
+        if w.is_empty() { state.db.get_setting("mcp_webhook_url", "") } else { w }
+    };
     Json(json!({
         "success": true,
         "enabled": state.db.get_setting("alert_enabled", "0") == "1",
-        "webhook_url": state.db.get_setting("alert_webhook_url", ""),
+        "webhook_url": wh,
         "telegram_token": if tok.is_empty() { "".to_string() } else { "********".to_string() },
-        "telegram_chat": state.db.get_setting("alert_tg_chat", "")
+        "telegram_chat": chat,
+        "retention_days": state.db.get_alert_retention_days()
     }))
     .into_response()
 }
@@ -2258,6 +2272,9 @@ async fn handle_alerts_save(
     let _ = state.db.set_setting("alert_webhook_url", &url);
     let _ = state.db.set_setting("alert_tg_token", &token);
     let _ = state.db.set_setting("alert_tg_chat", &chat);
+    if let Some(days) = req.retention_days {
+        state.db.set_alert_retention_days(days);
+    }
     state.db.log_audit("admin", "ALERT_SETTINGS", "panel", &format!("enabled={}", req.enabled));
     Json(json!({ "success": true })).into_response()
 }
@@ -2284,7 +2301,54 @@ async fn handle_alerts_test(State(state): State<Arc<AppState>>, headers: HeaderM
         res.push(format!("webpush:sent={}:failed={}", ps, pf));
     }
     let ok = res.iter().any(|r| r.ends_with(":ok")) || ps > 0;
+    let ch = if res.is_empty() { "none".to_string() } else { res.join(", ") };
+    state.db.log_alert("system", "장애·리소스 테스트 알림", &alert_text, &ch, if ok { "sent" } else { "failed" });
     Json(json!({ "success": ok, "results": res })).into_response()
+}
+
+#[derive(Deserialize)]
+struct AlertPurgeReq {
+    before_date: String,
+}
+
+fn parse_yyyy_mm_dd_cutoff_ts(date_str: &str) -> Option<i64> {
+    let fmt = time::format_description::parse_borrowed::<2>("[year]-[month]-[day]").ok()?;
+    let d = time::Date::parse(date_str.trim(), &fmt).ok()?;
+    let dt = d.with_hms(0, 0, 0).ok()?.assume_utc();
+    Some(dt.unix_timestamp())
+}
+
+async fn handle_alerts_logs(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Response {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    let logs = state.db.list_alert_logs(200).unwrap_or_default();
+    Json(json!({
+        "success": true,
+        "retention_days": state.db.get_alert_retention_days(),
+        "logs": logs
+    }))
+    .into_response()
+}
+
+async fn handle_alerts_logs_purge(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Json(req): Json<AlertPurgeReq>,
+) -> Response {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    let Some(cutoff) = parse_yyyy_mm_dd_cutoff_ts(&req.before_date) else {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "success": false, "error": "날짜 형식이 올바르지 않습니다 (YYYY-MM-DD)." })),
+        )
+            .into_response();
+    };
+    let deleted = state.db.purge_alert_logs_before_ts(cutoff);
+    state.db.log_audit("admin", "ALERT_LOGS_PURGE", "panel", &format!("before={} deleted={}", req.before_date, deleted));
+    Json(json!({ "success": true, "deleted": deleted })).into_response()
 }
 
 fn is_valid_smtp_host(s: &str) -> bool {
@@ -2980,7 +3044,7 @@ fn save_push_subs(db: &Database, subs: &[PushSubRecord]) {
     }
 }
 
-async fn send_web_push_all(db: &Database, title: &str, body: &str, url: &str) -> (usize, usize) {
+pub(crate) async fn send_web_push_all(db: &Database, title: &str, body: &str, url: &str) -> (usize, usize) {
     let subs = load_push_subs(db);
     if subs.is_empty() {
         return (0, 0);
@@ -3129,13 +3193,15 @@ async fn handle_push_test(State(state): State<Arc<AppState>>, headers: HeaderMap
     let entry = state.db.get_setting("secure_path", "");
     let url = if entry.is_empty() { "/".to_string() } else { format!("/{}", entry.trim_start_matches('/')) };
     let host = System::host_name().unwrap_or_else(|| "server".into());
-    let (sent, failed) = send_web_push_all(
-        &state.db,
-        "CHost Panel",
-        &format!("✅ [{}] Web Push 알림이 정상 연결되었습니다!", host),
-        &url,
-    )
-    .await;
+    let body_msg = format!("✅ [{}] Web Push 알림이 정상 연결되었습니다!", host);
+    let (sent, failed) = send_web_push_all(&state.db, "CHost Panel", &body_msg, &url).await;
+    state.db.log_alert(
+        "webpush",
+        "Web Push 테스트",
+        &body_msg,
+        &format!("webpush(sent={},failed={})", sent, failed),
+        if sent > 0 { "sent" } else { "failed" },
+    );
     Json(json!({ "success": sent > 0, "sent": sent, "failed": failed })).into_response()
 }
 
@@ -8014,6 +8080,8 @@ async fn main() {
     .route("/mcp", post(mcp::handle_mcp_rpc))
     .route("/api/alerts/settings", get(handle_alerts_get).post(handle_alerts_save))
     .route("/api/alerts/test", post(handle_alerts_test))
+    .route("/api/alerts/logs", get(handle_alerts_logs))
+    .route("/api/alerts/logs/purge", post(handle_alerts_logs_purge))
     .route("/api/push/vapid-key", get(handle_push_vapid_key))
     .route("/api/push/subscribe", post(handle_push_subscribe))
     .route("/api/push/unsubscribe", post(handle_push_unsubscribe))
@@ -8247,6 +8315,26 @@ mod tests {
         let (priv2, pub2) = ensure_vapid_keys(&db).unwrap();
         assert_eq!(priv1, priv2);
         assert_eq!(pub1, pub2);
+        let _ = fs::remove_file(&tmp);
+    }
+
+    #[test]
+    fn alert_logs_retention_and_purge_before_date() {
+        let tmp = std::env::temp_dir().join(format!("chost_alert_log_test_{}.db", std::process::id()));
+        let _ = fs::remove_file(&tmp);
+        let db = Database::open(&tmp.to_string_lossy()).unwrap();
+        assert_eq!(db.get_alert_retention_days(), 3);
+        db.set_alert_retention_days(7);
+        assert_eq!(db.get_alert_retention_days(), 7);
+
+        db.log_alert("system", "Test", "Body", "webpush", "sent");
+        let logs = db.list_alert_logs(10).unwrap();
+        assert_eq!(logs.len(), 1);
+
+        let cutoff = parse_yyyy_mm_dd_cutoff_ts("2099-01-01").unwrap();
+        let deleted = db.purge_alert_logs_before_ts(cutoff);
+        assert_eq!(deleted, 1);
+        assert!(db.list_alert_logs(10).unwrap().is_empty());
         let _ = fs::remove_file(&tmp);
     }
 }

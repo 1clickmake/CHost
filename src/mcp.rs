@@ -244,9 +244,18 @@ fn spawn_mcp_notification(
     if !should_notify_tool(tool_name, notify_on_read) {
         return;
     }
-    let tg_token = state.db.get_setting("mcp_tg_token", "");
-    let tg_chat_id = state.db.get_setting("mcp_tg_chat_id", "");
-    let webhook_url = state.db.get_setting("mcp_webhook_url", "");
+    let tg_token = {
+        let a = state.db.get_setting("alert_tg_token", "");
+        if a.trim().is_empty() { state.db.get_setting("mcp_tg_token", "") } else { a }
+    };
+    let tg_chat_id = {
+        let a = state.db.get_setting("alert_tg_chat", "");
+        if a.trim().is_empty() { state.db.get_setting("mcp_tg_chat_id", "") } else { a }
+    };
+    let webhook_url = {
+        let a = state.db.get_setting("alert_webhook_url", "");
+        if a.trim().is_empty() { state.db.get_setting("mcp_webhook_url", "") } else { a }
+    };
     if (tg_token.trim().is_empty() || tg_chat_id.trim().is_empty()) && webhook_url.trim().is_empty()
     {
         return;
@@ -274,9 +283,19 @@ fn spawn_mcp_notification(
         args_str,
         truncate_str(summary.trim(), 280)
     );
-
+    let state_clone = state.clone();
+    let title_str = format!("MCP · {}", tool_name);
+    let msg_clone = msg.clone();
     tokio::spawn(async move {
-        let _ = send_notify_channels(&tg_token, &tg_chat_id, &webhook_url, &msg).await;
+        let ch_res = send_notify_channels(&tg_token, &tg_chat_id, &webhook_url, &msg_clone).await;
+        let (ps, _) = crate::send_web_push_all(&state_clone.db, &title_str, &msg_clone, "/#alerts").await;
+        let mut ch_list: Vec<String> = ch_res.unwrap_or_default().into_iter().map(|s| s.to_string()).collect();
+        if ps > 0 {
+            ch_list.push(format!("webpush({})", ps));
+        }
+        let status = if !ch_list.is_empty() { "sent" } else { "failed" };
+        let ch_str = if ch_list.is_empty() { "none".to_string() } else { ch_list.join(", ") };
+        state_clone.db.log_alert("mcp", &title_str, &msg_clone, &ch_str, status);
     });
 }
 
@@ -300,13 +319,25 @@ pub async fn handle_mcp_notify_test(
     }
     let tg_token = req
         .tg_token
-        .unwrap_or_else(|| state.db.get_setting("mcp_tg_token", ""));
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| {
+            let a = state.db.get_setting("alert_tg_token", "");
+            if a.trim().is_empty() { state.db.get_setting("mcp_tg_token", "") } else { a }
+        });
     let tg_chat_id = req
         .tg_chat_id
-        .unwrap_or_else(|| state.db.get_setting("mcp_tg_chat_id", ""));
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| {
+            let a = state.db.get_setting("alert_tg_chat", "");
+            if a.trim().is_empty() { state.db.get_setting("mcp_tg_chat_id", "") } else { a }
+        });
     let webhook_url = req
         .webhook_url
-        .unwrap_or_else(|| state.db.get_setting("mcp_webhook_url", ""));
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| {
+            let a = state.db.get_setting("alert_webhook_url", "");
+            if a.trim().is_empty() { state.db.get_setting("mcp_webhook_url", "") } else { a }
+        });
 
     let host_label = {
         let d = state.db.get_setting("panel_domain", "");
@@ -321,9 +352,22 @@ pub async fn handle_mcp_notify_test(
         host_label
     );
 
-    match send_notify_channels(&tg_token, &tg_chat_id, &webhook_url, &msg).await {
-        Ok(channels) => Json(json!({ "success": true, "channels": channels })).into_response(),
-        Err(e) => Json(json!({ "success": false, "error": e })).into_response(),
+    let res = send_notify_channels(&tg_token, &tg_chat_id, &webhook_url, &msg).await;
+    let (ps, _) = crate::send_web_push_all(&state.db, "CHost · MCP", &msg, "/#alerts").await;
+    let mut channels: Vec<String> = res
+        .unwrap_or_default()
+        .into_iter()
+        .map(|s| s.to_string())
+        .collect();
+    if ps > 0 {
+        channels.push(format!("webpush({})", ps));
+    }
+    if !channels.is_empty() {
+        state.db.log_alert("mcp", "MCP 테스트 알림", &msg, &channels.join(", "), "sent");
+        Json(json!({ "success": true, "channels": channels })).into_response()
+    } else {
+        state.db.log_alert("mcp", "MCP 테스트 알림", &msg, "none", "failed");
+        Json(json!({ "success": false, "error": "알림 채널(텔레그램/웹훅/Web Push)이 설정되지 않았습니다." })).into_response()
     }
 }
 
