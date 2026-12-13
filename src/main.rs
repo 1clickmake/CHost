@@ -2753,6 +2753,89 @@ async fn serve_root(State(state): State<Arc<AppState>>) -> Response {
     serve_panel().await
 }
 
+fn build_pwa_manifest_json(entry: &str) -> serde_json::Value {
+    let trimmed = entry.trim().trim_start_matches('/');
+    let start_url = if trimmed.is_empty() {
+        "/".to_string()
+    } else {
+        format!("/{}", trimmed)
+    };
+    serde_json::json!({
+        "name": "CHost Server Panel",
+        "short_name": "CHost",
+        "description": "Ultra-lightweight Rust web server control panel",
+        "start_url": start_url,
+        "scope": "/",
+        "display": "standalone",
+        "background_color": "#0b1120",
+        "theme_color": "#0b1120",
+        "icons": [
+            {
+                "src": "/pwa-icon.svg",
+                "sizes": "any",
+                "type": "image/svg+xml",
+                "purpose": "any maskable"
+            }
+        ]
+    })
+}
+
+async fn serve_pwa_manifest(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Response {
+    let entry = state.db.get_setting("secure_path", "");
+    if !entry.is_empty()
+        && cookie_val(&headers, "chost_entry").as_deref()
+            != Some(security::entry_token(&state.jwt_secret, &entry).as_str())
+    {
+        return not_found_page();
+    }
+    (
+        StatusCode::OK,
+        [
+            (header::CONTENT_TYPE, "application/manifest+json; charset=utf-8"),
+            (header::CACHE_CONTROL, "no-store"),
+        ],
+        build_pwa_manifest_json(&entry).to_string(),
+    )
+        .into_response()
+}
+
+async fn serve_pwa_sw() -> Response {
+    const SW_JS: &str = "self.addEventListener('install', () => { self.skipWaiting(); });\nself.addEventListener('activate', (e) => { e.waitUntil(self.clients.claim()); });\nself.addEventListener('fetch', () => {});\n";
+    (
+        StatusCode::OK,
+        [
+            (header::CONTENT_TYPE, "application/javascript; charset=utf-8"),
+            (header::CACHE_CONTROL, "no-cache, no-store, must-revalidate"),
+        ],
+        SW_JS,
+    )
+        .into_response()
+}
+
+async fn serve_pwa_icon() -> Response {
+    const ICON_SVG: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="g" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#6366f1"/>
+      <stop offset="100%" stop-color="#22d3ee"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="#0b1120"/>
+  <rect x="36" y="36" width="440" height="440" rx="92" fill="#111827" stroke="#243047" stroke-width="8"/>
+  <path d="M164 176h184v44H208v72h140v44H164V176z" fill="url(#g)"/>
+  <circle cx="336" cy="256" r="20" fill="#22c55e"/>
+</svg>"##;
+    (
+        StatusCode::OK,
+        [
+            (header::CONTENT_TYPE, "image/svg+xml; charset=utf-8"),
+            (header::CACHE_CONTROL, "public, max-age=86400"),
+        ],
+        ICON_SVG,
+    )
+        .into_response()
+}
+
 async fn handle_fallback(State(state): State<Arc<AppState>>, uri: Uri) -> Response {
     let entry = state.db.get_setting("secure_path", "");
     let p = uri.path().trim_end_matches('/');
@@ -7568,6 +7651,9 @@ async fn main() {
 
     let app = Router::new()
         .route("/", get(serve_root))
+        .route("/manifest.webmanifest", get(serve_pwa_manifest))
+        .route("/sw.js", get(serve_pwa_sw))
+        .route("/pwa-icon.svg", get(serve_pwa_icon))
         .route("/api/auth/me", get(handle_auth_me))
         .route("/api/auth/login", post(handle_login))
         .route("/api/auth/change-password", post(handle_change_password))
@@ -7801,5 +7887,18 @@ mod tests {
 
         let pub_addr: std::net::SocketAddr = "192.0.2.55:12345".parse().unwrap();
         assert_eq!(client_ip(&pub_addr, &h), "192.0.2.55");
+    }
+
+    #[test]
+    fn pwa_manifest_reflects_secure_path() {
+        let root_m = build_pwa_manifest_json("");
+        assert_eq!(root_m["start_url"], "/");
+        assert_eq!(root_m["display"], "standalone");
+
+        let sec_m = build_pwa_manifest_json("/2nabueidso");
+        assert_eq!(sec_m["start_url"], "/2nabueidso");
+
+        let sec_no_slash = build_pwa_manifest_json("2nabueidso");
+        assert_eq!(sec_no_slash["start_url"], "/2nabueidso");
     }
 }
