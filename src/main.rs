@@ -2658,7 +2658,21 @@ fn spawn_alert_monitor(state: Arc<AppState>) {
                 if let Some(m) = msg {
                     let (w2, t2, c2, key) = (w.clone(), t.clone(), c.clone(), ck.key.clone());
                     let m2 = m.clone();
-                    let res = tokio::task::spawn_blocking(move || ops::send_alert(&w2, &t2, &c2, &m2)).await.unwrap_or_default();
+                    let mut res = tokio::task::spawn_blocking(move || ops::send_alert(&w2, &t2, &c2, &m2)).await.unwrap_or_default();
+                    let (kind, title) = if key.starts_with("ssl:") {
+                        ("ssl", if bad { "SSL 만료 임박" } else { "SSL 갱신 복구" })
+                    } else if key.starts_with("site:") {
+                        ("site", if bad { "사이트 장애" } else { "사이트 복구" })
+                    } else {
+                        ("system", if bad { "리소스 경고" } else { "리소스 정상화" })
+                    };
+                    let (ps, pf) = send_web_push_all(&state.db, title, &m, "/#alerts").await;
+                    if ps + pf > 0 {
+                        res.push(format!("webpush:sent={}:failed={}", ps, pf));
+                    }
+                    let sent_ok = res.iter().any(|r| r.ends_with(":ok")) || ps > 0;
+                    let ch = if res.is_empty() { "none".to_string() } else { res.join(", ") };
+                    state.db.log_alert(kind, title, &m, &ch, if sent_ok { "sent" } else { "failed" });
                     state.db.log_audit("system", if bad { "ALERT_SENT" } else { "ALERT_RECOVERED" }, &key, &format!("{} :: {}", m, res.join(",")));
                 }
             }
@@ -3906,7 +3920,15 @@ fn start_backup(state: Arc<AppState>, actor: &'static str) -> bool {
             );
             let host = System::host_name().unwrap_or_else(|| "server".into());
             let msg = format!("🚨 [CHost:{}] Backup failed: {}", host, rep["errors"]);
-            let _ = tokio::task::spawn_blocking(move || ops::send_alert(&w, &t, &c, &msg)).await;
+            let msg_clone = msg.clone();
+            let mut res = tokio::task::spawn_blocking(move || ops::send_alert(&w, &t, &c, &msg_clone)).await.unwrap_or_default();
+            let (ps, pf) = send_web_push_all(&state.db, "예약 백업 실패", &msg, "/#alerts").await;
+            if ps + pf > 0 {
+                res.push(format!("webpush:sent={}:failed={}", ps, pf));
+            }
+            let sent_ok = res.iter().any(|r| r.ends_with(":ok")) || ps > 0;
+            let ch = if res.is_empty() { "none".to_string() } else { res.join(", ") };
+            state.db.log_alert("backup", "예약 백업 실패", &msg, &ch, if sent_ok { "sent" } else { "failed" });
         }
     });
     true
