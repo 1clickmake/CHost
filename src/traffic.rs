@@ -960,6 +960,41 @@ fn read_service_tail_diagnose(svc_name: &str, lang: &str) -> String {
     "서비스 로그에서 설정 또는 포트 오류를 확인해 주세요.".to_string()
 }
 
+fn find_existing_app_unit(candidates: &[String]) -> Option<String> {
+    if !cfg!(unix) {
+        return None;
+    }
+    for raw in candidates {
+        let unit = if raw.ends_with(".service") {
+            raw.clone()
+        } else {
+            format!("{}.service", raw)
+        };
+        if FsPath::new(&format!("/etc/systemd/system/{}", unit)).exists()
+            || FsPath::new(&format!("/lib/systemd/system/{}", unit)).exists()
+            || FsPath::new(&format!("/usr/lib/systemd/system/{}", unit)).exists()
+        {
+            return Some(unit);
+        }
+    }
+    None
+}
+
+fn is_systemd_unit_down(unit: &str) -> bool {
+    if !cfg!(unix) {
+        return false;
+    }
+    Command::new("systemctl")
+        .args(["is-active", unit])
+        .output()
+        .map(|o| {
+            let st = String::from_utf8_lossy(&o.stdout);
+            let s = st.trim();
+            s != "active" && s != "activating"
+        })
+        .unwrap_or(false)
+}
+
 pub fn collect_live_inputs(
     state: &AppState,
     admin_ip: &str,
@@ -1053,16 +1088,12 @@ pub fn collect_live_inputs(
 
     for s in &sites {
         let key = format!("site:{}", s.domain);
-        let svc_down = if cfg!(unix) && s.site_type == "proxy" {
-            let svc = crate::app_service_name(&s.domain);
-            Command::new("systemctl")
-                .args(["is-active", &svc])
-                .output()
-                .map(|o| String::from_utf8_lossy(&o.stdout).trim() != "active")
-                .unwrap_or(false)
+        let unit_opt = if s.site_type == "proxy" {
+            find_existing_app_unit(&[crate::app_service_name(&s.domain)])
         } else {
-            false
+            None
         };
+        let svc_down = unit_opt.as_deref().map(is_systemd_unit_down).unwrap_or(false);
         let streak = if probe_http_live && cfg!(unix) {
             let port = if s.site_type == "proxy" { s.proxy_port } else { 80 };
             let ok_http = matches!(engine::probe_http(port, &s.domain), Some(c) if c < 500);
@@ -1085,8 +1116,11 @@ pub fn collect_live_inputs(
                 .map(|ts| now_ts - *ts < 60)
                 .unwrap_or(false)
         };
-        let diagnose_hint = if (svc_down || streak >= 3) && recently_restarted && s.site_type == "proxy" {
-            read_service_tail_diagnose(&crate::app_service_name(&s.domain), "rust")
+        let diagnose_hint = if (svc_down || streak >= 3) && recently_restarted {
+            unit_opt
+                .as_deref()
+                .map(|u| read_service_tail_diagnose(u, "rust"))
+                .unwrap_or_default()
         } else {
             String::new()
         };
@@ -1104,16 +1138,14 @@ pub fn collect_live_inputs(
         if a.status != "running" {
             continue;
         }
-        let svc = format!("chost-app-{}", a.name);
-        let svc_down = if cfg!(unix) {
-            Command::new("systemctl")
-                .args(["is-active", &svc])
-                .output()
-                .map(|o| String::from_utf8_lossy(&o.stdout).trim() != "active")
-                .unwrap_or(false)
-        } else {
-            false
+        let Some(svc) = find_existing_app_unit(&[
+            format!("chost-app-{}.service", a.name),
+            crate::app_service_name(&a.name),
+        ]) else {
+            // DB 전용 샘플/메타 레코드(실제 systemd 유닛 없음)는 허위 장애로 판정하지 않음
+            continue;
         };
+        let svc_down = is_systemd_unit_down(&svc);
         let recently_restarted = {
             let rt = state.traffic_rt.lock().unwrap();
             rt.recent_restarts
@@ -1461,7 +1493,11 @@ pub async fn handle_traffic_fix(
             let tgt = req.target.trim().to_string();
             let (kind, name) = tgt.split_once(':').unwrap_or(("site", &tgt));
             let svc = if kind == "app" {
-                format!("chost-app-{}", name)
+                find_existing_app_unit(&[
+                    format!("chost-app-{}.service", name),
+                    crate::app_service_name(name),
+                ])
+                .unwrap_or_else(|| crate::app_service_name(name))
             } else {
                 crate::app_service_name(name)
             };
