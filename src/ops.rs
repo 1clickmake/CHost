@@ -254,6 +254,72 @@ pub fn ufw_disable() -> Result<String, String> {
     if ok { Ok("disabled".to_string()) } else { Err(out) }
 }
 
+/// IPv4/IPv6 모두 에러 없이 최상단에 차단 규칙을 꽂는 `ufw prepend` + 만료 시각 주석 기록
+pub fn ufw_prepend_temp_ban(ip: &str, expires_ts: i64) -> Result<(), String> {
+    let parsed: std::net::IpAddr = ip.trim().parse().map_err(|_| "Invalid IP address".to_string())?;
+    if parsed.is_loopback() {
+        return Err("Refusing to ban loopback IP".to_string());
+    }
+    let ip_s = parsed.to_string();
+    let (has_ufw, _) = sh("command -v ufw >/dev/null 2>&1");
+    if !has_ufw {
+        return Ok(());
+    }
+    let cmd = format!(
+        "ufw prepend deny from {} to any comment 'chost-temp-ban:{}'",
+        ip_s, expires_ts
+    );
+    let (ok, out) = sh(&cmd);
+    if ok {
+        Ok(())
+    } else {
+        // 구버전 UFW에서 prepend 미지원 시 IPv4에 한해 insert 1 폴백
+        if parsed.is_ipv4() {
+            let (ok2, out2) = sh(&format!(
+                "ufw insert 1 deny from {} to any comment 'chost-temp-ban:{}'",
+                ip_s, expires_ts
+            ));
+            if ok2 {
+                return Ok(());
+            }
+            return Err(out2);
+        }
+        Err(out)
+    }
+}
+
+pub fn ufw_delete_ban(ip: &str) {
+    if let Ok(parsed) = ip.trim().parse::<std::net::IpAddr>() {
+        let _ = sh(&format!("ufw delete deny from {} to any", parsed));
+        let _ = sh(&format!("ufw delete deny from {}", parsed));
+    }
+}
+
+/// 부팅 또는 주기 점검 시 UFW 주석(`chost-temp-ban:<ts>`)을 스캔해 만료된 규칙을 교차 정리
+pub fn ufw_cleanup_expired_comments(now_ts: i64) {
+    let (ok, out) = sh("command -v ufw >/dev/null 2>&1 && ufw status");
+    if !ok || out.is_empty() {
+        return;
+    }
+    for line in out.lines() {
+        if let Some(idx) = line.find("chost-temp-ban:") {
+            let after = &line[idx + "chost-temp-ban:".len()..];
+            let ts_str: String = after.chars().take_while(|c| c.is_ascii_digit()).collect();
+            if let Ok(exp) = ts_str.parse::<i64>() {
+                if exp <= now_ts {
+                    // line format: "Anywhere DENY 203.0.113.5 # chost-temp-ban:..."
+                    for tok in line.split_whitespace() {
+                        if let Ok(ip) = tok.parse::<std::net::IpAddr>() {
+                            ufw_delete_ban(&ip.to_string());
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 // ───────────── php.ini 핵심 옵션 ─────────────
 
 pub const PHP_INI_KEYS: [&str; 4] = ["upload_max_filesize", "post_max_size", "memory_limit", "max_execution_time"];

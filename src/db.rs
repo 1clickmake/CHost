@@ -51,6 +51,21 @@ pub struct AlertLogRecord {
     pub status: String,
     pub created_ts: i64,
     pub created_at: String,
+    #[serde(default)]
+    pub issue_key: String,
+    #[serde(default)]
+    pub repeat_count: i64,
+    #[serde(default)]
+    pub last_sent_at: String,
+    #[serde(default)]
+    pub resolved_at: String,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct TempBanRecord {
+    pub ip: String,
+    pub expires_ts: i64,
+    pub created_ts: i64,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -177,7 +192,11 @@ impl Database {
                 channel TEXT NOT NULL,
                 status TEXT NOT NULL,
                 created_ts INTEGER NOT NULL,
-                created_at TEXT NOT NULL
+                created_at TEXT NOT NULL,
+                issue_key TEXT NOT NULL DEFAULT '',
+                repeat_count INTEGER NOT NULL DEFAULT 1,
+                last_sent_at TEXT NOT NULL DEFAULT '',
+                resolved_at TEXT NOT NULL DEFAULT ''
             );
             CREATE INDEX IF NOT EXISTS idx_alert_logs_ts ON alert_logs(created_ts);
             CREATE TABLE IF NOT EXISTS forum_posts (
@@ -218,6 +237,26 @@ impl Database {
         }
         let _ = conn.execute(
             "ALTER TABLE apps ADD COLUMN description TEXT NOT NULL DEFAULT ''",
+            [],
+        );
+        let _ = conn.execute(
+            "ALTER TABLE alert_logs ADD COLUMN issue_key TEXT NOT NULL DEFAULT ''",
+            [],
+        );
+        let _ = conn.execute(
+            "ALTER TABLE alert_logs ADD COLUMN repeat_count INTEGER NOT NULL DEFAULT 1",
+            [],
+        );
+        let _ = conn.execute(
+            "ALTER TABLE alert_logs ADD COLUMN last_sent_at TEXT NOT NULL DEFAULT ''",
+            [],
+        );
+        let _ = conn.execute(
+            "ALTER TABLE alert_logs ADD COLUMN resolved_at TEXT NOT NULL DEFAULT ''",
+            [],
+        );
+        let _ = conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_alert_logs_issue ON alert_logs(issue_key, resolved_at)",
             [],
         );
         Ok(Self {
@@ -271,17 +310,89 @@ impl Database {
         let ts = dt.unix_timestamp();
         let now = dt.format(&Rfc3339).unwrap_or_default();
         let _ = conn.execute(
-            "INSERT INTO alert_logs (kind, title, message, channel, status, created_ts, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            "INSERT INTO alert_logs (kind, title, message, channel, status, created_ts, created_at, issue_key, repeat_count, last_sent_at, resolved_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, '', 1, ?7, ?7)",
             params![kind, title, message, channel, status, ts, now],
         );
         let cutoff = ts.saturating_sub(days * 86400);
-        let _ = conn.execute("DELETE FROM alert_logs WHERE created_ts < ?1", params![cutoff]);
+        let _ = conn.execute("DELETE FROM alert_logs WHERE created_ts < ?1 AND resolved_at != ''", params![cutoff]);
+    }
+
+    pub fn upsert_repeating_alert(
+        &self,
+        issue_key: &str,
+        kind: &str,
+        title: &str,
+        message: &str,
+        channel: &str,
+        status: &str,
+    ) -> i64 {
+        let days = self.get_alert_retention_days();
+        let conn = self.conn.lock().unwrap();
+        let dt = OffsetDateTime::now_utc();
+        let ts = dt.unix_timestamp();
+        let now = dt.format(&Rfc3339).unwrap_or_default();
+        let existing: Option<(i64, i64)> = conn
+            .query_row(
+                "SELECT id, repeat_count FROM alert_logs WHERE issue_key = ?1 AND resolved_at = '' ORDER BY id DESC LIMIT 1",
+                params![issue_key],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .ok();
+        if let Some((id, cnt)) = existing {
+            let next = cnt + 1;
+            let _ = conn.execute(
+                "UPDATE alert_logs SET title = ?1, message = ?2, channel = ?3, status = ?4, repeat_count = ?5, last_sent_at = ?6 WHERE id = ?7",
+                params![title, message, channel, status, next, now, id],
+            );
+            return next;
+        }
+        let _ = conn.execute(
+            "INSERT INTO alert_logs (kind, title, message, channel, status, created_ts, created_at, issue_key, repeat_count, last_sent_at, resolved_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 1, ?7, '')",
+            params![kind, title, message, channel, status, ts, now, issue_key],
+        );
+        let cutoff = ts.saturating_sub(days * 86400);
+        let _ = conn.execute("DELETE FROM alert_logs WHERE created_ts < ?1 AND resolved_at != ''", params![cutoff]);
+        1
+    }
+
+    pub fn resolve_active_alert(&self, issue_key: &str) -> bool {
+        let conn = self.conn.lock().unwrap();
+        let now = OffsetDateTime::now_utc().format(&Rfc3339).unwrap_or_default();
+        conn.execute(
+            "UPDATE alert_logs SET resolved_at = ?1 WHERE issue_key = ?2 AND resolved_at = ''",
+            params![now, issue_key],
+        )
+        .unwrap_or(0)
+            > 0
+    }
+
+    pub fn load_active_alert_cooldowns(&self) -> Vec<(String, i64, i64)> {
+        let conn = self.conn.lock().unwrap();
+        let Ok(mut stmt) = conn.prepare(
+            "SELECT issue_key, repeat_count, last_sent_at, created_ts FROM alert_logs WHERE resolved_at = '' AND issue_key != ''",
+        ) else {
+            return Vec::new();
+        };
+        let Ok(rows) = stmt.query_map([], |r| {
+            let key: String = r.get(0)?;
+            let cnt: i64 = r.get(1)?;
+            let last_str: String = r.get(2)?;
+            let cts: i64 = r.get(3)?;
+            let last_ts = OffsetDateTime::parse(&last_str, &Rfc3339)
+                .map(|d| d.unix_timestamp())
+                .unwrap_or(cts);
+            Ok((key, cnt, last_ts))
+        }) else {
+            return Vec::new();
+        };
+        rows.flatten().collect()
     }
 
     pub fn list_alert_logs(&self, limit: i64) -> Result<Vec<AlertLogRecord>> {
         let conn = self.conn.lock().unwrap();
         let mut stmt = conn.prepare(
-            "SELECT id, kind, title, message, channel, status, created_ts, created_at FROM alert_logs ORDER BY id DESC LIMIT ?1",
+            "SELECT id, kind, title, message, channel, status, created_ts, created_at, issue_key, repeat_count, last_sent_at, resolved_at FROM alert_logs ORDER BY id DESC LIMIT ?1",
         )?;
         let rows = stmt.query_map(params![limit.clamp(1, 500)], |r| {
             Ok(AlertLogRecord {
@@ -293,6 +404,10 @@ impl Database {
                 status: r.get(5)?,
                 created_ts: r.get(6)?,
                 created_at: r.get(7)?,
+                issue_key: r.get(8).unwrap_or_default(),
+                repeat_count: r.get(9).unwrap_or(1),
+                last_sent_at: r.get(10).unwrap_or_default(),
+                resolved_at: r.get(11).unwrap_or_default(),
             })
         })?;
         let mut out = Vec::new();
@@ -732,5 +847,75 @@ impl Database {
     pub fn clear_all_login_guards(&self) -> Result<usize> {
         let conn = self.conn.lock().unwrap();
         conn.execute("DELETE FROM login_guards", [])
+    }
+
+    pub fn recent_login_attack_summary(&self, now_ts: i64, exclude_ip: &str) -> (u32, Option<String>) {
+        let conn = self.conn.lock().unwrap();
+        let cutoff = now_ts.saturating_sub(3600);
+        let Ok(mut stmt) = conn.prepare(
+            "SELECT ip, fails FROM login_guards WHERE window_start >= ?1 AND fails > 0 ORDER BY fails DESC",
+        ) else {
+            return (0, None);
+        };
+        let Ok(rows) = stmt.query_map(params![cutoff], |r| {
+            Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?.max(0) as u32))
+        }) else {
+            return (0, None);
+        };
+        let mut total: u32 = 0;
+        let mut top_ip: Option<String> = None;
+        for (ip, f) in rows.flatten() {
+            total = total.saturating_add(f);
+            if top_ip.is_none() && ip != exclude_ip && !ip.is_empty() && ip != "127.0.0.1" && ip != "::1" {
+                top_ip = Some(ip);
+            }
+        }
+        (total, top_ip)
+    }
+
+    pub fn list_temp_bans(&self) -> Vec<TempBanRecord> {
+        let raw = self.get_setting("security_temp_bans", "[]");
+        serde_json::from_str(&raw).unwrap_or_default()
+    }
+
+    pub fn is_ip_temp_banned(&self, ip: &str, now_ts: i64) -> Option<i64> {
+        self.list_temp_bans()
+            .into_iter()
+            .find(|b| b.ip == ip && b.expires_ts > now_ts)
+            .map(|b| b.expires_ts - now_ts)
+    }
+
+    pub fn add_temp_ban(&self, ip: &str, now_ts: i64, duration_secs: i64) -> i64 {
+        let mut list = self.list_temp_bans();
+        list.retain(|b| b.ip != ip && b.expires_ts > now_ts);
+        let exp = now_ts.saturating_add(duration_secs);
+        list.push(TempBanRecord {
+            ip: ip.to_string(),
+            expires_ts: exp,
+            created_ts: now_ts,
+        });
+        if let Ok(s) = serde_json::to_string(&list) {
+            let _ = self.set_setting("security_temp_bans", &s);
+        }
+        exp
+    }
+
+    pub fn take_expired_temp_bans(&self, now_ts: i64) -> Vec<String> {
+        let list = self.list_temp_bans();
+        let mut expired = Vec::new();
+        let mut active = Vec::new();
+        for b in list {
+            if b.expires_ts <= now_ts {
+                expired.push(b.ip);
+            } else {
+                active.push(b);
+            }
+        }
+        if !expired.is_empty() {
+            if let Ok(s) = serde_json::to_string(&active) {
+                let _ = self.set_setting("security_temp_bans", &s);
+            }
+        }
+        expired
     }
 }

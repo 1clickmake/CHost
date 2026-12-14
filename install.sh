@@ -87,6 +87,7 @@ WorkingDirectory=/opt/chost
 ExecStart=/opt/chost/chost
 Restart=always
 RestartSec=3
+OOMScoreAdjust=-500
 PrivateTmp=true
 NoNewPrivileges=true
 ProtectKernelTunables=true

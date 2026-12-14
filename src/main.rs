@@ -5,6 +5,7 @@ mod security;
 mod dbtools;
 mod pro;
 mod mcp;
+mod traffic;
 
 use axum::{
     extract::Request,
@@ -37,11 +38,12 @@ use sysinfo::{Disks, System};
 use walkdir::WalkDir;
 
 pub(crate) struct AppState {
-    db: Database,
-    jwt_secret: String,
-    jwt_version: std::sync::atomic::AtomicU64,
-    data_dir: PathBuf,
-    install_running: AtomicBool,
+    pub(crate) db: Database,
+    pub(crate) jwt_secret: String,
+    pub(crate) jwt_version: std::sync::atomic::AtomicU64,
+    pub(crate) data_dir: PathBuf,
+    pub(crate) install_running: AtomicBool,
+    pub(crate) traffic_rt: std::sync::Mutex<traffic::TrafficRuntime>,
 }
 
 const LOGIN_MAX_FAILS: u32 = 3;
@@ -360,6 +362,18 @@ async fn handle_login(
     let entry = state.db.get_setting("secure_path", "");
     if !entry.is_empty() && cookie_val(&headers, "chost_entry").as_deref() != Some(security::entry_token(&state.jwt_secret, &entry).as_str()) {
         return (StatusCode::NOT_FOUND, Json(json!({ "success": false, "error": "Not found" }))).into_response();
+    }
+    if let Some(rem) = state.db.is_ip_temp_banned(&ip, now) {
+        return (
+            StatusCode::FORBIDDEN,
+            Json(json!({
+                "success": false,
+                "code": "ip_temp_banned",
+                "retry_after": rem,
+                "error": format!("IP temporarily blocked ({} min remaining).", (rem + 59) / 60)
+            })),
+        )
+            .into_response();
     }
     let (_, _, locked_until) = state.db.get_login_guard(&ip);
     if locked_until > now {
@@ -2552,6 +2566,7 @@ async fn handle_smtp_test(
     }
 }
 
+#[allow(dead_code)]
 struct AlertCheck {
     key: String,
     bad: Option<bool>,
@@ -2560,6 +2575,7 @@ struct AlertCheck {
     need: u32,
 }
 
+#[allow(dead_code)]
 fn collect_alert_checks(db: &Database, check_ssl: bool) -> Vec<AlertCheck> {
     let host = System::host_name().unwrap_or_else(|| "server".into());
     let mut out: Vec<AlertCheck> = Vec::new();
@@ -2619,6 +2635,7 @@ fn collect_alert_checks(db: &Database, check_ssl: bool) -> Vec<AlertCheck> {
     out
 }
 
+#[allow(dead_code)]
 fn spawn_alert_monitor(state: Arc<AppState>) {
     tokio::spawn(async move {
         let mut seen: std::collections::HashMap<String, (u32, bool)> = std::collections::HashMap::new();
@@ -2708,6 +2725,7 @@ async fn handle_firewall_apply(
         .unwrap_or_else(|e| Err(e.to_string()));
     match res {
         Ok(msg) => {
+            state.traffic_rt.lock().unwrap().ufw_cache = (OffsetDateTime::now_utc().unix_timestamp(), enable);
             state.db.log_audit("admin", if enable { "UFW_ENABLE" } else { "UFW_DISABLE" }, "firewall", &msg);
             Json(json!({ "success": true, "message": msg })).into_response()
         }
@@ -3880,7 +3898,7 @@ async fn handle_pg_password(State(state): State<Arc<AppState>>, headers: HeaderM
 
 // ───────────── 예약 자동 백업 ─────────────
 
-fn start_backup(state: Arc<AppState>, actor: &'static str) -> bool {
+pub(crate) fn start_backup(state: Arc<AppState>, actor: &'static str) -> bool {
     if dbtools::BACKUP_RUNNING.swap(true, std::sync::atomic::Ordering::SeqCst) {
         return false;
     }
@@ -4503,7 +4521,7 @@ async fn terminal_session(socket: axum::extract::ws::WebSocket, state: Arc<AppSt
     state.db.log_audit("admin", "TERMINAL_CLOSE", "pty", "interactive web terminal closed");
 }
 
-fn run_storage_clean(days: u64, compress: bool) -> (usize, u64) {
+pub(crate) fn run_storage_clean(days: u64, compress: bool) -> (usize, u64) {
     let cutoff = SystemTime::now()
         .checked_sub(std::time::Duration::from_secs(days * 86400))
         .unwrap_or(SystemTime::UNIX_EPOCH);
@@ -7884,7 +7902,7 @@ async fn handle_panel_reset(
     Json(json!({ "success": true, "mode": req.mode })).into_response()
 }
 
-fn parse_ver_tuple(v: &str) -> (u32, u32, u32) {
+pub(crate) fn parse_ver_tuple(v: &str) -> (u32, u32, u32) {
     let clean = v.trim().trim_start_matches('v');
     let mut parts = clean.split('.').map(|s| s.parse::<u32>().unwrap_or(0));
     (
@@ -8084,15 +8102,17 @@ async fn main() {
         .unwrap_or(1)
         .max(1);
 
+    let traffic_rt = std::sync::Mutex::new(traffic::TrafficRuntime::new(&db));
     let state = Arc::new(AppState {
         db,
         jwt_secret,
         jwt_version: std::sync::atomic::AtomicU64::new(jwt_ver),
         data_dir,
         install_running: AtomicBool::new(false),
+        traffic_rt,
     });
 
-    spawn_alert_monitor(state.clone());
+    traffic::spawn_traffic_monitor(state.clone());
     spawn_backup_scheduler(state.clone());
     spawn_log_policy_scheduler(state.clone());
 
@@ -8127,6 +8147,9 @@ async fn main() {
         .route("/api/sites/{id}/php", post(handle_switch_site_php))
     .route("/api/sites/{id}/health", get(handle_site_health))
     .route("/api/dashboard/sites", get(handle_dashboard_sites))
+    .route("/api/traffic-light", get(traffic::handle_traffic_get))
+    .route("/api/traffic-light/fix", post(traffic::handle_traffic_fix))
+    .route("/api/traffic-light/snooze", post(traffic::handle_traffic_snooze))
     .route("/api/settings/panel-domain", get(handle_panel_domain_get).post(handle_panel_domain_save))
     .route("/api/settings/default-lang", get(handle_default_lang_get).post(handle_default_lang_save))
     .route("/api/mcp/settings", get(mcp::handle_mcp_settings_get).post(mcp::handle_mcp_settings_save))

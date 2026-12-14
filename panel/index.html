@@ -144,6 +144,320 @@
     @media (max-width: 460px) {
       .grid-4 { grid-template-columns: 1fr; }
     }
+    /* ── Gestalt Traffic Light System ── */
+    .tl-card {
+      --tl-accent: #22c55e;
+      position: relative;
+      margin-bottom: 14px;
+      padding: 11px 16px;
+      border-radius: 14px;
+      border: 1px solid rgba(148, 163, 184, 0.16);
+      border-left: 4px solid var(--tl-accent);
+      background: linear-gradient(180deg, rgba(17, 25, 40, 0.96), rgba(13, 20, 33, 0.96));
+      box-shadow: 0 8px 24px rgba(2, 6, 23, 0.32);
+      transition: border-color 0.28s ease, box-shadow 0.28s ease, background 0.28s ease;
+    }
+    .tl-card[data-tier="green"]  { --tl-accent: #22c55e; }
+    .tl-card[data-tier="blue"]   { --tl-accent: #38bdf8; }
+    .tl-card[data-tier="yellow"] { --tl-accent: #facc15; border-color: rgba(250, 204, 21, 0.28); }
+    .tl-card[data-tier="orange"] { --tl-accent: #f97316; border-color: rgba(249, 115, 22, 0.36); }
+    .tl-card[data-tier="red"]    { --tl-accent: #ef4444; border-color: rgba(239, 68, 68, 0.48); box-shadow: 0 8px 28px rgba(239, 68, 68, 0.14); }
+    .tl-card.tl-flash-up { animation: tlGreenFlash 1.2s ease; }
+    @keyframes tlGreenFlash {
+      0%   { box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.85), 0 0 26px rgba(34, 197, 94, 0.38); }
+      100% { box-shadow: 0 8px 24px rgba(2, 6, 23, 0.32); }
+    }
+    .tl-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      min-height: 32px;
+      flex-wrap: wrap;
+    }
+    .tl-head-left {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      flex-wrap: wrap;
+      min-width: 0;
+      flex: 1 1 auto;
+    }
+    .tl-head-right {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      flex-wrap: wrap;
+      flex-shrink: 0;
+    }
+    .tl-capsule {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 10px;
+      border-radius: 999px;
+      background: #060a12;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.65);
+      flex-shrink: 0;
+    }
+    .tl-bulb {
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      opacity: 0.16;
+      transition: opacity 0.25s ease, transform 0.25s ease, box-shadow 0.25s ease;
+    }
+    .tl-bulb.b-red    { background: #ef4444; }
+    .tl-bulb.b-orange { background: #f97316; }
+    .tl-bulb.b-yellow { background: #facc15; }
+    .tl-bulb.b-blue   { background: #38bdf8; }
+    .tl-bulb.b-green  { background: #22c55e; }
+    .tl-bulb.active { opacity: 1; transform: scale(1.2); }
+    .tl-bulb.b-green.active  { box-shadow: 0 0 10px #22c55e; }
+    .tl-bulb.b-blue.active   { box-shadow: 0 0 10px #38bdf8; }
+    .tl-bulb.b-yellow.active { box-shadow: 0 0 10px #facc15; }
+    .tl-bulb.b-orange.active { box-shadow: 0 0 11px #f97316; }
+    .tl-bulb.b-red.active    { box-shadow: 0 0 13px #ef4444; animation: tlRedPulse 2.8s ease-in-out infinite; }
+    @keyframes tlRedPulse {
+      0%, 100% { box-shadow: 0 0 9px rgba(239, 68, 68, 0.75); }
+      50%      { box-shadow: 0 0 16px rgba(239, 68, 68, 1), 0 0 4px #fecaca; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .tl-bulb.b-red.active, .tl-card.tl-flash-up { animation: none !important; }
+    }
+    .tl-score-box {
+      display: inline-flex;
+      align-items: baseline;
+      gap: 3px;
+      font-variant-numeric: tabular-nums;
+      flex-shrink: 0;
+    }
+    .tl-score-num {
+      font-size: 21px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      color: #f8fafc;
+      line-height: 1;
+    }
+    .tl-score-max {
+      font-size: 11.5px;
+      color: var(--muted);
+      font-weight: 600;
+    }
+    .tl-tier-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .tl-tier-pill.t-green  { background: rgba(34, 197, 94, 0.15); color: #4ade80; border: 1px solid rgba(34, 197, 94, 0.32); }
+    .tl-tier-pill.t-blue   { background: rgba(56, 189, 248, 0.15); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.32); }
+    .tl-tier-pill.t-yellow { background: rgba(250, 204, 21, 0.14); color: #fde047; border: 1px solid rgba(250, 204, 21, 0.34); }
+    .tl-tier-pill.t-orange { background: rgba(249, 115, 22, 0.16); color: #fdba74; border: 1px solid rgba(249, 115, 22, 0.38); }
+    .tl-tier-pill.t-red    { background: rgba(239, 68, 68, 0.18); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.44); }
+    .tl-summary {
+      font-size: 13px;
+      color: #cbd5e1;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .tl-rec-chip {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 600;
+      color: #7dd3fc;
+      background: rgba(56, 189, 248, 0.11);
+      border: 1px solid rgba(56, 189, 248, 0.26);
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .tl-rec-chip:hover { background: rgba(56, 189, 248, 0.2); }
+    .tl-delta-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 9px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 800;
+      color: #bbf7d0;
+      background: rgba(34, 197, 94, 0.24);
+      border: 1px solid rgba(34, 197, 94, 0.5);
+      white-space: nowrap;
+    }
+    .tl-off-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px 9px;
+      border-radius: 8px;
+      font-size: 11.5px;
+      font-weight: 600;
+      color: #fde68a;
+      background: rgba(250, 204, 21, 0.1);
+      border: 1px solid rgba(250, 204, 21, 0.3);
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .tl-off-badge:hover { background: rgba(250, 204, 21, 0.18); }
+    .tl-msg-bar {
+      margin-top: 8px;
+      padding: 6px 10px;
+      border-radius: 8px;
+      font-size: 12px;
+      background: rgba(15, 23, 42, 0.78);
+      border: 1px solid rgba(148, 163, 184, 0.2);
+    }
+    .tl-issues {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-top: 10px;
+    }
+    .tl-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      min-height: 43px;
+      padding: 6px 10px 6px 12px;
+      border-radius: 10px;
+      background: rgba(9, 14, 26, 0.72);
+      border: 1px solid rgba(148, 163, 184, 0.13);
+      border-left: 3px solid #facc15;
+    }
+    .tl-row.r-red    { border-left-color: #ef4444; background: rgba(239, 68, 68, 0.06); }
+    .tl-row.r-orange { border-left-color: #f97316; background: rgba(249, 115, 22, 0.05); }
+    .tl-row.r-yellow { border-left-color: #facc15; }
+    .tl-row-main {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      min-width: 0;
+      flex: 1 1 auto;
+      flex-wrap: wrap;
+    }
+    .tl-row-title {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 13px;
+      font-weight: 700;
+      color: #f1f5f9;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .tl-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      display: inline-block;
+      flex-shrink: 0;
+    }
+    .tl-dot.d-red    { background: #ef4444; box-shadow: 0 0 6px #ef4444; }
+    .tl-dot.d-orange { background: #f97316; box-shadow: 0 0 6px #f97316; }
+    .tl-dot.d-yellow { background: #facc15; }
+    .tl-dot.d-blue   { background: #38bdf8; }
+    .tl-dot.d-green  { background: #22c55e; }
+    .tl-row-reason {
+      font-size: 12.5px;
+      color: #cbd5e1;
+      min-width: 0;
+      word-break: keep-all;
+    }
+    .tl-row-pts {
+      font-size: 11px;
+      font-variant-numeric: tabular-nums;
+      color: var(--muted);
+      padding: 1px 6px;
+      border-radius: 6px;
+      background: rgba(148, 163, 184, 0.1);
+      white-space: nowrap;
+    }
+    .tl-act-btn {
+      min-width: 138px;
+      justify-content: center;
+      white-space: nowrap;
+      flex-shrink: 0;
+      font-weight: 600;
+    }
+    .tl-good-zone {
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px dashed rgba(148, 163, 184, 0.16);
+    }
+    .tl-good-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 7px;
+    }
+    .tl-good-cell {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 7px 10px;
+      border-radius: 9px;
+      background: rgba(9, 14, 26, 0.52);
+      border: 1px solid rgba(148, 163, 184, 0.11);
+      min-width: 0;
+    }
+    .tl-good-cell.c-blue { border-color: rgba(56, 189, 248, 0.26); background: rgba(56, 189, 248, 0.05); }
+    .tl-good-left {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+      font-size: 12.5px;
+      color: #e2e8f0;
+      font-weight: 600;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .tl-good-right {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+      font-size: 11.5px;
+      font-variant-numeric: tabular-nums;
+      color: #94a3b8;
+    }
+    .tl-mini-act {
+      padding: 2px 7px;
+      font-size: 11px;
+      border-radius: 6px;
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      background: rgba(56, 189, 248, 0.12);
+      color: #7dd3fc;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .tl-mini-act:hover { background: rgba(56, 189, 248, 0.22); }
+    @media (max-width: 1024px) {
+      .tl-good-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .tl-summary { white-space: normal; }
+    }
+    @media (max-width: 640px) {
+      .tl-card { padding: 11px 12px; }
+      .tl-header { gap: 8px; }
+      .tl-head-left { width: 100%; gap: 8px; }
+      .tl-summary { width: 100%; font-size: 12px; white-space: normal; }
+      .tl-head-right { width: 100%; justify-content: space-between; }
+      .tl-row { flex-direction: column; align-items: stretch; gap: 7px; padding: 9px 11px; }
+      .tl-row-main { flex-direction: column; align-items: flex-start; gap: 4px; }
+      .tl-act-btn { width: 100%; min-height: 38px; font-size: 12.5px; }
+      .tl-good-grid { grid-template-columns: 1fr; }
+    }
   </style>
 </head>
 <body>
@@ -209,16 +523,35 @@
           <button type="button" class="btn btn-sm" onclick="dismissIosPwaHint()">닫기</button>
         </div>
         <section id="tab-dashboard">
-          <div id="dash-safety-banner" class="card hidden" style="margin-bottom:14px;border-color:rgba(245,158,11,.45);background:linear-gradient(135deg,rgba(245,158,11,.08),rgba(239,68,68,.06))">
-            <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap">
-              <div style="flex:1 1 420px">
-                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px">
-                  <strong style="font-size:13.5px;color:#fcd34d" data-i18n="safe_banner_title">🛡️ 개인 서버 권장 안전 점검</strong>
-                  <span style="font-size:12px;color:#cbd5e1" data-i18n="safe_banner_desc">꺼져 있으면 비인가 접속·데이터 유실 위험이 커집니다. 클릭해서 바로 설정하세요.</span>
+          <div id="dash-traffic-card" class="tl-card" data-tier="green">
+            <div class="tl-header">
+              <div class="tl-head-left">
+                <div class="tl-capsule" role="img" aria-label="Server Traffic Light">
+                  <span class="tl-bulb b-red" data-bulb="red"></span>
+                  <span class="tl-bulb b-orange" data-bulb="orange"></span>
+                  <span class="tl-bulb b-yellow" data-bulb="yellow"></span>
+                  <span class="tl-bulb b-blue" data-bulb="blue"></span>
+                  <span class="tl-bulb b-green active" data-bulb="green"></span>
                 </div>
-                <div id="dash-safety-items" style="display:flex;gap:6px;flex-wrap:wrap"></div>
+                <div class="tl-score-box">
+                  <span id="tl-score-num" class="tl-score-num">100</span>
+                  <span class="tl-score-max">/ 100</span>
+                </div>
+                <span id="tl-tier-pill" class="tl-tier-pill t-green">🟢 완벽 안전</span>
+                <span id="tl-delta-pill" class="tl-delta-pill hidden"></span>
+                <span id="tl-summary" class="tl-summary">모든 서비스와 보안 설정이 안전하게 작동 중입니다.</span>
+                <button id="tl-rec-chip" type="button" class="tl-rec-chip hidden" onclick="toggleTrafficAll()"></button>
               </div>
-              <button class="btn btn-sm" style="padding:2px 8px;font-size:11px" onclick="dismissSafetyBanner()" title="24h">✕</button>
+              <div class="tl-head-right">
+                <button id="tl-off-badge" type="button" class="tl-off-badge hidden" onclick="showTab('alerts', document.querySelectorAll('.nav-btn')[2])"></button>
+                <button id="tl-snooze-btn" type="button" class="btn btn-sm hidden" onclick="toggleTrafficSnooze()"></button>
+                <button id="tl-toggle-btn" type="button" class="btn btn-sm" onclick="toggleTrafficAll()">▾ 전체 9개 보기</button>
+              </div>
+            </div>
+            <div id="tl-msg-bar" class="tl-msg-bar hidden"></div>
+            <div id="tl-issues-wrap" class="tl-issues hidden"></div>
+            <div id="tl-good-zone" class="tl-good-zone hidden">
+              <div id="tl-good-grid" class="tl-good-grid"></div>
             </div>
           </div>
           <div class="grid-4">
@@ -358,6 +691,7 @@
                 <button class="btn btn-primary btn-sm" onclick="applyFirewall(true)" data-i18n="fw_enable">방화벽 켜기</button>
                 <button class="btn btn-sm btn-danger" onclick="applyFirewall(false)" data-i18n="fw_disable">방화벽 끄기</button>
               </div>
+              <div style="font-size:11.5px;color:var(--muted);margin-top:10px;line-height:1.45" data-i18n="fw_cloud_docker_hint">💡 참고: Docker 컨테이너 포트와 클라우드(AWS·카페24 등) 외부 방화벽은 별도 규칙이 적용됩니다.</div>
             </div>
           </div>
 
@@ -484,8 +818,11 @@
         <section id="tab-alerts" class="hidden">
           <div class="card" style="margin-bottom:14px">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px">
-              <h3 style="margin:0;font-size:16px" data-i18n="alerts_center_title">🔔 알림 센터</h3>
-              <span style="font-size:12px;color:var(--muted)" data-i18n="alerts_center_sub">장애·리소스·MCP AI 작업·Web Push 알림을 통합 관리합니다</span>
+              <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+                <h3 style="margin:0;font-size:16px" data-i18n="alerts_center_title">🔔 알림 센터</h3>
+                <span style="font-size:12px;color:var(--muted)" data-i18n="alerts_center_sub">장애·리소스·MCP AI 작업·Web Push 알림을 통합 관리합니다</span>
+              </div>
+              <button id="al-snooze-btn" type="button" class="btn btn-sm" onclick="toggleTrafficSnooze()">🔕 1시간 알림 멈춤</button>
             </div>
             <div style="display:flex;gap:6px;border-bottom:1px solid var(--border);padding-bottom:10px;overflow-x:auto;flex-wrap:nowrap">
               <button class="conf-tab-btn active" data-atab="config" onclick="switchAlertTab('config')" data-i18n="alerts_tab_config">⚙️ 알림 설정 &amp; 푸시</button>
@@ -1341,14 +1678,16 @@ async function loadLocale(lang) {
     loadRuntimes(false);
     loadSites();
     checkPanelVersion();
-    loadSafetyBanner();
+    if (window._lastTraffic) renderTrafficCard(window._lastTraffic, false);
+    else loadTrafficLight(true);
   }
 }
 function showTab(name, btn) {
+  if (name === 'dashboard') loadTrafficLight(true);
   if (name === 'storage') loadLogPolicy();
   if (name === 'db') { loadBackupPanel(); loadMariaUsers(); loadRemoteBackup(); }
   if (name === 'settings') { updateTimezonePreview(); loadPanelDomainSetting(); loadSmtpSettings(); loadFirewall(); loadSecurity(); loadAiSettings(); initPanelResetQuiz(); }
-  if (name === 'alerts') { loadAlertSettings(); loadAlertLogs(); refreshPushStatus(); }
+  if (name === 'alerts') { loadAlertSettings(); loadAlertLogs(); refreshPushStatus(); loadTrafficLight(false); }
   if (name === 'mcp') { loadMcpSettings(); }
   if (name === 'pro') { loadProTab(); }
   document.querySelectorAll('main > section').forEach(s => s.classList.add('hidden'));
@@ -1575,11 +1914,19 @@ async function loadAlertLogs() {
     const stBadge = l.status === 'sent'
       ? `<span class="badge badge-ok">${escHtml(t('status_sent', '성공'))}</span>`
       : `<span class="badge badge-warn">${escHtml(t('status_failed', '실패'))}</span>`;
-    const tm = String(l.created_at || '').replace('T', ' ').replace(/\.\d+Z$/, 'Z').slice(0, 19);
+    const repCnt = Number(l.repeat_count || 1);
+    const repBadge = repCnt > 1
+      ? ` <span class="badge badge-warn" style="font-size:10.5px">${escHtml(t('tl_repeat_badge', 'x{n}회 반복').replace('{n}', String(repCnt)))}</span>`
+      : '';
+    const resBadge = (l.resolved_at && String(l.resolved_at).trim() !== '')
+      ? ` <span class="badge badge-ok" style="font-size:10.5px">${escHtml(t('tl_resolved_badge', '해결됨'))}</span>`
+      : '';
+    const tmRaw = (l.last_sent_at && String(l.last_sent_at).trim() !== '') ? l.last_sent_at : l.created_at;
+    const tm = String(tmRaw || '').replace('T', ' ').replace(/\.\d+Z$/, 'Z').slice(0, 19);
     return `<tr>
       <td>${escHtml(tm)}</td>
       <td><span class="badge">${escHtml(l.kind)}</span></td>
-      <td>${escHtml(l.title)}</td>
+      <td>${escHtml(l.title)}${repBadge}${resBadge}</td>
       <td style="min-width:200px;max-width:280px;white-space:normal;word-break:break-word">${escHtml(l.message)}</td>
       <td>${escHtml(l.channel)}</td>
       <td>${stBadge}</td>
@@ -1822,66 +2169,344 @@ async function loadDashSites(force) {
   });
   box.innerHTML = items.join('') || `<div style="font-size:13px;color:var(--muted)">${t('dash_sites_empty', '등록된 사이트가 없습니다.')}</div>`;
 }
-function dismissSafetyBanner() {
-  try { localStorage.setItem('chost_safety_dismiss_until', String(Date.now() + 86400000)); } catch (e) {}
-  const b = document.getElementById('dash-safety-banner');
-  if (b) b.classList.add('hidden');
-}
 function goSafetyTarget(tabName, targetId) {
-  showTab(tabName);
-  setTimeout(() => {
-    const el = document.getElementById(targetId);
-    const card = el ? (el.closest('.card') || el) : null;
-    if (card) {
-      card.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      const prevShadow = card.style.boxShadow;
-      card.style.boxShadow = '0 0 0 2px #f59e0b, 0 0 18px rgba(245,158,11,.35)';
-      setTimeout(() => { card.style.boxShadow = prevShadow; }, 2200);
-    }
-  }, 200);
+  const navMap = { dashboard: 0, settings: 1, alerts: 2, mcp: 3, sites: 4, apps: 5, db: 6, storage: 7, terminal: 8, security: 9, runtimes: 10, pro: 11 };
+  const btns = document.querySelectorAll('.nav-btn');
+  const idx = navMap[tabName];
+  showTab(tabName, idx !== undefined ? btns[idx] : null);
+  if (targetId) {
+    setTimeout(() => {
+      const el = document.getElementById(targetId);
+      const card = el ? (el.closest('.card') || el) : null;
+      if (card) {
+        card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        const prevShadow = card.style.boxShadow;
+        card.style.boxShadow = '0 0 0 2px #38bdf8, 0 0 18px rgba(56,189,248,.35)';
+        setTimeout(() => { card.style.boxShadow = prevShadow; }, 2200);
+      }
+    }, 220);
+  }
 }
-async function loadDashSafetyCheck() {
-  const banner = document.getElementById('dash-safety-banner');
-  const box = document.getElementById('dash-safety-items');
-  if (!banner || !box) return;
-  try {
-    const until = Number(localStorage.getItem('chost_safety_dismiss_until') || '0');
-    if (until > Date.now()) {
-      banner.classList.add('hidden');
-      return;
-    }
-  } catch (e) {}
-  try {
-    const [fw, sec, bk, al] = await Promise.all([
-      api('/api/firewall/status').catch(() => null),
-      api('/api/security/settings').catch(() => null),
-      api('/api/backup/settings').catch(() => null),
-      api('/api/alerts/settings').catch(() => null),
-    ]);
-    const warns = [];
-    if (fw && fw.success && fw.ufw && !fw.ufw.active) {
-      warns.push(`<button class="btn btn-sm" style="border-color:rgba(245,158,11,.5);color:#fde68a" onclick="goSafetyTarget('settings','fw-state')">${t('safe_ufw_off', '⚠️ UFW 방화벽 OFF')}</button>`);
-    }
-    if (sec && sec.success && !sec.totp_enabled) {
-      warns.push(`<button class="btn btn-sm" style="border-color:rgba(245,158,11,.5);color:#fde68a" onclick="goSafetyTarget('settings','tfa-state')">${t('safe_2fa_off', '⚠️ 2FA(OTP) 미설정')}</button>`);
-    }
-    if (bk && bk.success && !bk.enabled) {
-      warns.push(`<button class="btn btn-sm" style="border-color:rgba(245,158,11,.5);color:#fde68a" onclick="goSafetyTarget('db','bk-enabled')">${t('safe_bk_off', '⚠️ 예약 백업 OFF')}</button>`);
-    }
-    if (al && al.success && !al.enabled) {
-      warns.push(`<button class="btn btn-sm" style="border-color:rgba(245,158,11,.5);color:#fde68a" onclick="goSafetyTarget('alerts','al-enabled')">${t('safe_al_off', '⚠️ 장애/디스크 알림 OFF')}</button>`);
-    }
-    if (warns.length > 0) {
-      box.innerHTML = warns.join('');
-      banner.classList.remove('hidden');
+
+let _tlFetchTs = 0;
+let _tlShowAll = false;
+let _tlAnimScore = null;
+let _tlBusyIdx = -1;
+window._lastTraffic = null;
+
+function animateTrafficScore(target) {
+  const el = document.getElementById('tl-score-num');
+  if (!el) return;
+  const to = Math.max(0, Math.min(100, Number(target || 0)));
+  const from = _tlAnimScore === null ? 0 : _tlAnimScore;
+  _tlAnimScore = to;
+  if (from === to || (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)) {
+    el.textContent = String(to);
+    return;
+  }
+  const dur = 750;
+  const t0 = performance.now();
+  function step(now) {
+    const p = Math.min(1, (now - t0) / dur);
+    const eased = 1 - Math.pow(1 - p, 3);
+    el.textContent = String(Math.round(from + (to - from) * eased));
+    if (p < 1) requestAnimationFrame(step);
+  }
+  requestAnimationFrame(step);
+}
+
+function tlLang() {
+  try { return localStorage.getItem('chost_lang') || 'ko'; } catch (e) { return 'ko'; }
+}
+
+function formatTrafficReason(it) {
+  if (tlLang() === 'ko' && it.reason_fallback) return it.reason_fallback;
+  let s = t(it.reason_key, it.reason_fallback || '');
+  return s.replace('{p}', it.reason_param || '');
+}
+
+function formatTrafficBtnLabel(act) {
+  if (!act) return '';
+  if (act.kind === 'inline_push' && !(window.isSecureContext && location.protocol === 'https:')) {
+    return t('tl_btn_open_alerts', '🔔 알림 설정 열기');
+  }
+  if (tlLang() === 'ko' && act.label_fallback) return act.label_fallback;
+  let s = t(act.label_key, act.label_fallback || '');
+  return s.replace('{e}', act.extra || '');
+}
+
+function syncSnoozeButtons(ev) {
+  const rem = Number((ev && ev.snooze_remaining_sec) || 0);
+  const mins = Math.max(1, Math.ceil(rem / 60));
+  const label = rem > 0
+    ? t('tl_snooze_on', '⏳ 알림 멈춤 중 ({m}분 · 해제)').replace('{m}', String(mins))
+    : t('tl_snooze_btn', '🔕 1시간 알림 멈춤');
+  const dashBtn = document.getElementById('tl-snooze-btn');
+  if (dashBtn) {
+    const showOnDash = !!((ev && ev.has_dynamic_issue) || rem > 0);
+    dashBtn.classList.toggle('hidden', !showOnDash);
+    dashBtn.textContent = label;
+    dashBtn.style.borderColor = rem > 0 ? 'rgba(56,189,248,.45)' : '';
+    dashBtn.style.color = rem > 0 ? '#7dd3fc' : '';
+  }
+  const alBtn = document.getElementById('al-snooze-btn');
+  if (alBtn) {
+    alBtn.textContent = label;
+    alBtn.style.borderColor = rem > 0 ? 'rgba(56,189,248,.45)' : '';
+    alBtn.style.color = rem > 0 ? '#7dd3fc' : '';
+  }
+}
+
+function renderTrafficCard(ev, animate) {
+  const card = document.getElementById('dash-traffic-card');
+  if (!card || !ev) return;
+  window._lastTraffic = ev;
+
+  const tier = String(ev.final_tier || 'green').toLowerCase();
+  card.setAttribute('data-tier', tier);
+  card.querySelectorAll('.tl-bulb').forEach(b => {
+    b.classList.toggle('active', b.getAttribute('data-bulb') === tier);
+  });
+
+  if (animate) animateTrafficScore(ev.score);
+  else {
+    _tlAnimScore = Number(ev.score || 0);
+    const numEl = document.getElementById('tl-score-num');
+    if (numEl) numEl.textContent = String(_tlAnimScore);
+  }
+
+  const TIER_META = {
+    green:  ['🟢', 'tl_tier_green',  '완벽 안전', 'tl_sum_green',  '모든 서비스와 보안 설정이 안전하게 작동 중입니다.'],
+    blue:   ['🔵', 'tl_tier_blue',   '양호',     'tl_sum_blue',   '서버는 안전하게 작동 중입니다.'],
+    yellow: ['🟡', 'tl_tier_yellow', '주의',     'tl_sum_yellow', '서버는 정상이지만 켜두면 좋은 보호 설정이 꺼져 있어요.'],
+    orange: ['🟠', 'tl_tier_orange', '점검 요망', 'tl_sum_orange', '점검이 필요한 서버 이상 징후가 감지되었어요.'],
+    red:    ['🔴', 'tl_tier_red',    '위험',     'tl_sum_red',    '즉시 조치가 필요한 위험 항목이 감지되었어요!']
+  };
+  const tm = TIER_META[tier] || TIER_META.green;
+  const pill = document.getElementById('tl-tier-pill');
+  if (pill) {
+    pill.className = 'tl-tier-pill t-' + tier;
+    pill.textContent = `${tm[0]} ${t(tm[1], tm[2])}`;
+  }
+  const sumEl = document.getElementById('tl-summary');
+  if (sumEl) sumEl.textContent = t(tm[3], tm[4]);
+
+  const items = Array.isArray(ev.items) ? ev.items : [];
+  const ORDER = { red: 1, orange: 2, yellow: 3, blue: 4, green: 5 };
+  const indexed = items.map((it, idx) => ({ it, idx }));
+  const issueList = indexed
+    .filter(x => x.it.tier === 'red' || x.it.tier === 'orange' || x.it.tier === 'yellow')
+    .sort((a, b) => (ORDER[a.it.tier] || 9) - (ORDER[b.it.tier] || 9));
+  const blueList = indexed.filter(x => x.it.tier === 'blue');
+  const goodList = indexed
+    .filter(x => x.it.tier === 'blue' || x.it.tier === 'green')
+    .sort((a, b) => (ORDER[a.it.tier] || 9) - (ORDER[b.it.tier] || 9));
+
+  const recChip = document.getElementById('tl-rec-chip');
+  if (recChip) {
+    if (issueList.length === 0 && blueList.length > 0 && !_tlShowAll) {
+      recChip.textContent = t('tl_rec_chip', '권장 설정 {n}건').replace('{n}', String(blueList.length));
+      recChip.classList.remove('hidden');
     } else {
-      banner.classList.add('hidden');
+      recChip.classList.add('hidden');
+    }
+  }
+
+  const offBadge = document.getElementById('tl-off-badge');
+  if (offBadge) {
+    offBadge.textContent = t('tl_alerts_off_badge', '📵 외부 알림 꺼짐');
+    offBadge.classList.toggle('hidden', !ev.alerts_all_off);
+  }
+
+  syncSnoozeButtons(ev);
+
+  const togBtn = document.getElementById('tl-toggle-btn');
+  if (togBtn) {
+    if (_tlShowAll) {
+      togBtn.textContent = issueList.length > 0
+        ? t('tl_hide_all', '▴ 문제만 보기')
+        : t('tl_collapse', '▴ 접기');
+    } else {
+      togBtn.textContent = t('tl_show_all', '▾ 전체 9개 보기');
+    }
+  }
+
+  const issuesWrap = document.getElementById('tl-issues-wrap');
+  if (issuesWrap) {
+    if (issueList.length === 0) {
+      issuesWrap.innerHTML = '';
+      issuesWrap.classList.add('hidden');
+    } else {
+      const unitPts = t('tl_unit_pts', '점');
+      issuesWrap.innerHTML = issueList.map(({ it, idx }) => {
+        const tr = String(it.tier || 'yellow');
+        const nm = t(it.name_key, it.name_fallback);
+        const rs = formatTrafficReason(it);
+        const ptsHtml = _tlShowAll ? `<span class="tl-row-pts">${it.score}/${it.max_score}${escHtml(unitPts)}</span>` : '';
+        let btnHtml = '';
+        if (it.action) {
+          const busy = _tlBusyIdx === idx;
+          const lbl = busy ? t('tl_working', '⏳ 처리 중...') : formatTrafficBtnLabel(it.action);
+          const btnCls = (tr === 'red' || tr === 'orange') ? 'btn btn-sm btn-primary tl-act-btn' : 'btn btn-sm tl-act-btn';
+          btnHtml = `<button type="button" class="${btnCls}" ${busy ? 'disabled' : ''} onclick="runTrafficAction(${idx})">${escHtml(lbl)}</button>`;
+        }
+        return `<div class="tl-row r-${escAttr(tr)}">
+          <div class="tl-row-main">
+            <span class="tl-row-title"><span class="tl-dot d-${escAttr(tr)}"></span>${escHtml(nm)}</span>
+            <span class="tl-row-reason">${escHtml(rs)}</span>
+            ${ptsHtml}
+          </div>
+          ${btnHtml}
+        </div>`;
+      }).join('');
+      issuesWrap.classList.remove('hidden');
+    }
+  }
+
+  const goodZone = document.getElementById('tl-good-zone');
+  const goodGrid = document.getElementById('tl-good-grid');
+  if (goodZone && goodGrid) {
+    if (!_tlShowAll) {
+      goodZone.classList.add('hidden');
+      goodGrid.innerHTML = '';
+    } else {
+      const unitPts = t('tl_unit_pts', '점');
+      goodGrid.innerHTML = goodList.map(({ it, idx }) => {
+        const isBlue = it.tier === 'blue';
+        const nm = t(it.name_key, it.name_fallback);
+        const rs = formatTrafficReason(it);
+        const miniBtn = (isBlue && it.action)
+          ? `<button type="button" class="tl-mini-act" onclick="runTrafficAction(${idx})">${escHtml(formatTrafficBtnLabel(it.action))}</button>`
+          : '';
+        return `<div class="tl-good-cell ${isBlue ? 'c-blue' : ''}" title="${escAttr(rs)}">
+          <div class="tl-good-left">
+            <span class="tl-dot ${isBlue ? 'd-blue' : 'd-green'}"></span>
+            <span>${isBlue ? '' : '✓ '}${escHtml(nm)}</span>
+          </div>
+          <div class="tl-good-right">
+            ${miniBtn}
+            <span>${it.score}/${it.max_score}${escHtml(unitPts)}</span>
+          </div>
+        </div>`;
+      }).join('');
+      goodZone.classList.remove('hidden');
+    }
+  }
+}
+
+function toggleTrafficAll() {
+  _tlShowAll = !_tlShowAll;
+  if (window._lastTraffic) renderTrafficCard(window._lastTraffic, false);
+}
+
+function showTrafficMsg(ok, text) {
+  const bar = document.getElementById('tl-msg-bar');
+  if (!bar) return;
+  bar.style.color = ok ? '#86efac' : '#fde68a';
+  bar.style.borderColor = ok ? 'rgba(34,197,94,.35)' : 'rgba(250,204,21,.35)';
+  bar.textContent = text;
+  bar.classList.remove('hidden');
+  clearTimeout(window._tlMsgTimer);
+  window._tlMsgTimer = setTimeout(() => { bar.classList.add('hidden'); }, 5200);
+}
+
+function showTrafficDelta(delta) {
+  if (!(delta > 0)) return;
+  const dp = document.getElementById('tl-delta-pill');
+  const card = document.getElementById('dash-traffic-card');
+  if (dp) {
+    dp.textContent = t('tl_score_up', '+{n}점 상승!').replace('{n}', String(delta));
+    dp.classList.remove('hidden');
+    clearTimeout(window._tlDeltaTimer);
+    window._tlDeltaTimer = setTimeout(() => dp.classList.add('hidden'), 2600);
+  }
+  if (card) {
+    card.classList.remove('tl-flash-up');
+    void card.offsetWidth;
+    card.classList.add('tl-flash-up');
+  }
+}
+
+async function toggleTrafficSnooze() {
+  const cur = Number((window._lastTraffic && window._lastTraffic.snooze_remaining_sec) || 0);
+  const enable = !(cur > 0);
+  const r = await api('/api/traffic-light/snooze', { method: 'POST', body: JSON.stringify({ enable }) });
+  if (r && r.success) {
+    if (window._lastTraffic) {
+      window._lastTraffic.snooze_until = r.snooze_until || 0;
+      window._lastTraffic.snooze_remaining_sec = r.snooze_remaining_sec || 0;
+      syncSnoozeButtons(window._lastTraffic);
+    }
+    loadTrafficLight(true);
+  }
+}
+
+async function runTrafficAction(idx) {
+  const ev = window._lastTraffic;
+  if (!ev || !Array.isArray(ev.items) || !ev.items[idx] || !ev.items[idx].action) return;
+  const act = ev.items[idx].action;
+
+  if (act.kind === 'tab') {
+    const parts = String(act.target || '').split(':');
+    goSafetyTarget(parts[0] || 'settings', parts[1] || '');
+    return;
+  }
+  if (act.kind === 'inline_update') {
+    checkOrRunUpdate();
+    return;
+  }
+  if (act.kind === 'inline_push') {
+    if (window.isSecureContext && location.protocol === 'https:' && typeof enableWebPush === 'function') {
+      _tlBusyIdx = idx;
+      renderTrafficCard(ev, false);
+      const oldScore = Number(ev.score || 0);
+      try { await enableWebPush(); } catch (e) {}
+      _tlBusyIdx = -1;
+      await loadTrafficLight(true);
+      if (window._lastTraffic && window._lastTraffic.score > oldScore) {
+        showTrafficDelta(window._lastTraffic.score - oldScore);
+      }
+    } else {
+      goSafetyTarget('alerts', 'al-enabled');
+    }
+    return;
+  }
+
+  _tlBusyIdx = idx;
+  renderTrafficCard(ev, false);
+  try {
+    const r = await api('/api/traffic-light/fix', {
+      method: 'POST',
+      body: JSON.stringify({ action_id: act.action_id, target: act.target || '' })
+    });
+    _tlBusyIdx = -1;
+    if (r && r.traffic) {
+      renderTrafficCard(r.traffic, true);
+    } else {
+      await loadTrafficLight(true);
+    }
+    if (r && r.message) showTrafficMsg(!!r.success, r.message);
+    if (r && Number(r.delta_score || 0) > 0) showTrafficDelta(Number(r.delta_score));
+  } catch (e) {
+    _tlBusyIdx = -1;
+    renderTrafficCard(ev, false);
+  }
+}
+
+async function loadTrafficLight(force) {
+  const now = Date.now();
+  if (!force && now - _tlFetchTs < 8000) return;
+  _tlFetchTs = now;
+  try {
+    const r = await api('/api/traffic-light');
+    if (r && r.success && r.traffic) {
+      renderTrafficCard(r.traffic, _tlAnimScore === null);
     }
   } catch (e) {}
 }
 async function refreshAll() {
   loadDashSites(false);
-  loadDashSafetyCheck();
+  loadTrafficLight(false);
   const s = await api('/api/system/stats');
   if (s.success) {
     const cpuPct = Number(s.cpu_percent || 0).toFixed(1);
