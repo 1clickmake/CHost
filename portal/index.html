@@ -309,6 +309,48 @@
         </div>
       </div>
     </div>
+
+    <!-- 패널 내장 원클릭 지원 전체 프레임워크 라인업 -->
+    <div style="margin-top:18px;padding:16px 18px;border-radius:14px;border:1px solid rgba(148,163,184,0.18);background:rgba(15,23,42,0.72)">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px">
+        <strong style="font-size:14.5px;color:#f1f5f9" data-i18n="fw_all_title">🧩 패널 사이트 생성 마법사 — 전체 원클릭 프레임워크 지원 (11종)</strong>
+        <span style="font-size:12px;color:#94a3b8" data-i18n="fw_all_sub">도메인/서브도메인 생성 시 런타임·SSL·DB·리버스 프록시까지 한 번에 자동 구성</span>
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(235px,1fr));gap:10px">
+        <div style="padding:11px 13px;border-radius:10px;background:rgba(9,14,26,0.65);border:1px solid rgba(59,130,246,0.28)">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px"><strong style="color:#93c5fd;font-size:13.5px">WordPress</strong><span style="font-size:11px;color:#60a5fa;background:rgba(59,130,246,0.12);padding:2px 7px;border-radius:6px">PHP 7.4~8.4</span></div>
+          <div style="font-size:12px;color:#94a3b8;line-height:1.5" data-i18n="fw_wp_d">최신 워드프레스 자동 다운로드, 퍼머링크 Nginx rewrite, MariaDB 자동 연동.</div>
+        </div>
+        <div style="padding:11px 13px;border-radius:10px;background:rgba(9,14,26,0.65);border:1px solid rgba(239,68,68,0.28)">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px"><strong style="color:#fca5a5;font-size:13.5px">Laravel</strong><span style="font-size:11px;color:#f87171;background:rgba(239,68,68,0.12);padding:2px 7px;border-radius:6px">PHP · 공용 vendor</span></div>
+          <div style="font-size:12px;color:#94a3b8;line-height:1.5" data-i18n="fw_laravel_d">Composer 공용 vendor 캐싱으로 초고속 설치, public 루트·Nginx try_files 자동 설정.</div>
+        </div>
+        <div style="padding:11px 13px;border-radius:10px;background:rgba(9,14,26,0.65);border:1px solid rgba(16,185,129,0.28)">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px"><strong style="color:#6ee7b7;font-size:13.5px">Django</strong><span style="font-size:11px;color:#34d399;background:rgba(16,185,129,0.12);padding:2px 7px;border-radius:6px">Python 3.12 · :8000</span></div>
+          <div style="font-size:12px;color:#94a3b8;line-height:1.5" data-i18n="fw_django_d">Python 웹 앱 프로젝트 생성 및 systemd 데몬·Nginx 리버스 프록시 자동 연결.</div>
+        </div>
+        <div style="padding:11px 13px;border-radius:10px;background:rgba(9,14,26,0.65);border:1px solid rgba(132,204,22,0.28)">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px"><strong style="color:#bef264;font-size:13.5px">Express</strong><span style="font-size:11px;color:#a3e635;background:rgba(132,204,22,0.12);padding:2px 7px;border-radius:6px">Node.js 22 · :3000</span></div>
+          <div style="font-size:12px;color:#94a3b8;line-height:1.5" data-i18n="fw_express_d">초경량 Node.js API·웹 서버 엔트리 구성 및 포트 프록시·무중단 서비스 등록.</div>
+        </div>
+        <div style="padding:11px 13px;border-radius:10px;background:rgba(9,14,26,0.65);border:1px solid rgba(226,232,240,0.25)">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px"><strong style="color:#f8fafc;font-size:13.5px">Next.js</strong><span style="font-size:11px;color:#cbd5e1;background:rgba(148,163,184,0.15);padding:2px 7px;border-radius:6px">React / TS · :3000</span></div>
+          <div style="font-size:12px;color:#94a3b8;line-height:1.5" data-i18n="fw_nextjs_d">React·TypeScript 풀스택 SSR 앱 빌드·실행 및 도메인 HTTPS 리버스 프록시 연결.</div>
+        </div>
+        <div style="padding:11px 13px;border-radius:10px;background:rgba(9,14,26,0.65);border:1px solid rgba(249,115,22,0.28)">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px"><strong style="color:#fdba74;font-size:13.5px">Spring Boot</strong><span style="font-size:11px;color:#fb923c;background:rgba(249,115,22,0.12);padding:2px 7px;border-radius:6px">Java 21 · .jar :8080</span></div>
+          <div style="font-size:12px;color:#94a3b8;line-height:1.5" data-i18n="fw_spring_d">Java JAR 실행 스크립트·systemd 서비스 자동 등록 및 Nginx 프록시 연동.</div>
+        </div>
+        <div style="padding:11px 13px;border-radius:10px;background:rgba(9,14,26,0.65);border:1px solid rgba(148,163,184,0.22)">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px"><strong style="color:#e2e8f0;font-size:13.5px">Static HTML / Blank</strong><span style="font-size:11px;color:#94a3b8;background:rgba(148,163,184,0.14);padding:2px 7px;border-radius:6px">HTML · PHP</span></div>
+          <div style="font-size:12px;color:#94a3b8;line-height:1.5" data-i18n="fw_blank_d">랜딩 페이지·정적 사이트·직접 업로드/Git 배포를 위한 깔끔한 기본 가상호스트 생성.</div>
+        </div>
+        <div style="padding:11px 13px;border-radius:10px;background:rgba(9,14,26,0.65);border:1px solid rgba(99,102,241,0.28)">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px"><strong style="color:#c7d2fe;font-size:13.5px">CRust · CBoard · Gnuboard 5/7</strong><span style="font-size:11px;color:#a5b4fc;background:rgba(99,102,241,0.14);padding:2px 7px;border-radius:6px">Community</span></div>
+          <div style="font-size:12px;color:#94a3b8;line-height:1.5" data-i18n="fw_comm_d">상단 4종 대표 커뮤니티·포럼 솔루션도 사이트 생성 마법사에서 동일하게 원클릭 설치.</div>
+        </div>
+      </div>
+    </div>
   </section>
 
   <section class="section">
@@ -504,7 +546,17 @@ const I18N = {
     sol_crust_t:"CRust (씨러스트)",
     sol_crust_d:"단일 바이너리로 구동되는 차세대 고성능 Rust 게시판 프레임워크! FTS5 실시간 전문 검색, 메모리 15MB 초절약, CHost Supervisor 데몬 자동 등록으로 무중단 서비스가 가능합니다.",
     sol_cboard_t:"CBoard (씨보드)",
-    sol_cboard_d:"모던 감성의 UI와 다크/화이트 모드 완벽 대응! 모던 커뮤니티 솔루션을 CHost 가상호스트와 MariaDB 자동 연동을 통해 클릭 몇 번으로 즉시 개통합니다.", 
+    sol_cboard_d:"모던 감성의 UI와 다크/화이트 모드 완벽 대응! 모던 커뮤니티 솔루션을 CHost 가상호스트와 MariaDB 자동 연동을 통해 클릭 몇 번으로 즉시 개통합니다.",
+    fw_all_title:"🧩 패널 사이트 생성 마법사 — 전체 원클릭 프레임워크 지원 (11종)",
+    fw_all_sub:"도메인/서브도메인 생성 시 런타임·SSL·DB·리버스 프록시까지 한 번에 자동 구성",
+    fw_wp_d:"최신 워드프레스 자동 다운로드, 퍼머링크 Nginx rewrite, MariaDB 자동 연동.",
+    fw_laravel_d:"Composer 공용 vendor 캐싱으로 초고속 설치, public 루트·Nginx try_files 자동 설정.",
+    fw_django_d:"Python 웹 앱 프로젝트 생성 및 systemd 데몬·Nginx 리버스 프록시 자동 연결.",
+    fw_express_d:"초경량 Node.js API·웹 서버 엔트리 구성 및 포트 프록시·무중단 서비스 등록.",
+    fw_nextjs_d:"React·TypeScript 풀스택 SSR 앱 빌드·실행 및 도메인 HTTPS 리버스 프록시 연결.",
+    fw_spring_d:"Java JAR 실행 스크립트·systemd 서비스 자동 등록 및 Nginx 프록시 연동.",
+    fw_blank_d:"랜딩 페이지·정적 사이트·직접 업로드/Git 배포를 위한 깔끔한 기본 가상호스트 생성.",
+    fw_comm_d:"상단 4종 대표 커뮤니티·포럼 솔루션도 사이트 생성 마법사에서 동일하게 원클릭 설치.", 
     cmp_title:"유명 서버 패널과의 차이점 비교", cmp_sub:"기존 대표 패널(aaPanel, 1Panel, cPanel)과 비교했을 때 CHost가 가진 구조적 강점입니다.",
     c_col_item:"비교 항목",
     c_r1_k:"코어 엔진 및 메모리", c_r1_ch:"Rust 단일 바이너리 (20MB 미만)", c_r1_aa:"Python 데몬 (150MB 이상)", c_r1_1p:"Go + Docker 필수 (200MB 이상)", c_r1_cp:"Perl/상용 데몬 (500MB 이상)",
@@ -544,7 +596,17 @@ const I18N = {
     sol_crust_t:"CRust",
     sol_crust_d:"Next-gen pure Rust forum framework with Axum & SQLite FTS5 real-time search. Uses under 15MB RAM with auto-supervisor management.",
     sol_cboard_t:"CBoard",
-    sol_cboard_d:"Modern community engine with dark/light themes. Instant vhost & MariaDB binding with one-click deployment.", 
+    sol_cboard_d:"Modern community engine with dark/light themes. Instant vhost & MariaDB binding with one-click deployment.",
+    fw_all_title:"🧩 Site Creation Wizard — All 11 One-Click Frameworks",
+    fw_all_sub:"Provision runtime, SSL, DB, and Nginx reverse proxy in a single click for any domain or subdomain",
+    fw_wp_d:"Auto-downloads latest WordPress with Nginx rewrite rules and MariaDB integration.",
+    fw_laravel_d:"Ultra-fast setup via shared Composer vendor cache, public docroot, and try_files.",
+    fw_django_d:"Python web project provisioning with systemd daemon & Nginx reverse proxy.",
+    fw_express_d:"Lightweight Node.js API/web entry setup with port proxy & background service.",
+    fw_nextjs_d:"Full-stack React/TypeScript SSR app build, execution, and HTTPS domain routing.",
+    fw_spring_d:"Java JAR runner script, systemd unit registration, and Nginx reverse proxy.",
+    fw_blank_d:"Clean virtual host for static sites, landing pages, manual uploads, or Git deploy.",
+    fw_comm_d:"All 4 featured solutions above (CRust, CBoard, Gnuboard 5/7) are also 1-click ready.", 
     cmp_title:"Comparison with Popular Panels", cmp_sub:"Architectural advantages of CHost compared to aaPanel, 1Panel, and cPanel.",
     c_col_item:"Feature",
     c_r1_k:"Core Engine & RAM", c_r1_ch:"Single Rust Binary (< 20MB)", c_r1_aa:"Python Daemon (150MB+)", c_r1_1p:"Go + Docker Required (200MB+)", c_r1_cp:"Perl / Commercial (500MB+)",
@@ -573,6 +635,16 @@ const I18N = {
     tl_p_badge:"🟢 完全安全", tl_p_sum:"すべてのサービスとセキュリティが安全に稼働しています。", tl_p_tag:"リアルタイム9項目 · 1クリック解決",
     tl_i1:"サイト・サービス", tl_i2:"ディスク容量", tl_i3:"CPU・メモリ", tl_i4:"SSL証明書", tl_i5:"ファイアウォール", tl_i6:"管理者ログイン保護", tl_i7:"自動バックアップ", tl_i8:"外部通知チャネル", tl_i9:"パネル最新バージョン",
     tl_p_note:"💡 Web・DB・アプリ障害とサーバー異常をリアルタイム検知 · 100点は主要運用基準の達成を示し、外部相互監視にはProマルチサーバーを推奨します。",
+    fw_all_title:"🧩 サイト作成ウィザード — 全11種ワンクリックフレームワーク対応",
+    fw_all_sub:"ドメイン作成時にランタイム・SSL・DB・リバースプロキシを一括自動構成",
+    fw_wp_d:"最新WordPress自動取得、Nginxパーマリンクrewrite、MariaDB自動連携。",
+    fw_laravel_d:"Composer共通vendorキャッシュで高速導入、publicルート・try_files自動設定。",
+    fw_django_d:"Pythonアプリ構築とsystemd常駐・Nginxリバースプロキシを自動接続。",
+    fw_express_d:"軽量Node.js API/Web構成とポートプロキシ・サービス登録を自動化。",
+    fw_nextjs_d:"React・TypeScript SSRビルド・実行とHTTPSドメイン接続を一括構成。",
+    fw_spring_d:"Java JAR実行スクリプト・systemdサービス登録・Nginxプロキシ連携。",
+    fw_blank_d:"静的サイトやLP、Gitデプロイ向けのクリーンな仮想ホストを作成。",
+    fw_comm_d:"上記4種のコミュニティ(CRust・CBoard・Gnuboard 5/7)も同様に1クリック対応。",
     cmp_title:"主要パネルとの比較", cmp_sub:"aaPanel、1Panel、cPanelと比較したCHostの構造的な強みです。",
     c_col_item:"比較項目",
     c_r1_k:"コアとメモリ", c_r1_ch:"Rust単一バイナリ (20MB未満)", c_r1_aa:"Python常駐 (150MB以上)", c_r1_1p:"Go + Docker必須 (200MB以上)", c_r1_cp:"Perl/商用 (500MB以上)",
@@ -601,6 +673,16 @@ const I18N = {
     tl_p_badge:"🟢 完全安全", tl_p_sum:"所有服务与安全防护均在安全运行中。", tl_p_tag:"实时9项检测 · 一键修复",
     tl_i1:"站点与服务", tl_i2:"磁盘空间", tl_i3:"CPU 与内存", tl_i4:"SSL 安全证书", tl_i5:"防火墙 (UFW)", tl_i6:"登录安全防护", tl_i7:"定时自动备份", tl_i8:"外部通知渠道", tl_i9:"面板最新版本",
     tl_p_note:"💡 实时检测 Web、数据库、应用故障与服务器异常 · 100 分代表满足核心运维基准，跨主机外部互监建议使用 Pro 多服务器版。",
+    fw_all_title:"🧩 建站向导 — 面板内置全部 11 种一键框架支持",
+    fw_all_sub:"创建域名或子域名时一次性自动配置运行环境、SSL、数据库与反向代理",
+    fw_wp_d:"自动下载最新 WordPress、配置 Nginx 伪静态规则并联动 MariaDB。",
+    fw_laravel_d:"通过共享 Composer vendor 缓存极速安装，自动配置 public 目录与 try_files。",
+    fw_django_d:"自动构建 Python Web 项目并绑定 systemd 守护进程与 Nginx 反向代理。",
+    fw_express_d:"一键生成轻量 Node.js API/Web 入口并自动配置端口代理与后台托管。",
+    fw_nextjs_d:"支持 React/TypeScript 全栈 SSR 应用构建运行及 HTTPS 域名代理。",
+    fw_spring_d:"自动生成 Java JAR 启动脚本、注册 systemd 服务并配置 Nginx 代理。",
+    fw_blank_d:"为静态网页、着陆页或手动/Git 部署创建干净的基础虚拟主机。",
+    fw_comm_d:"上方 4 款社区/论坛系统（CRust、CBoard、Gnuboard 5/7）同样支持一键部署。",
     cmp_title:"与主流面板对比", cmp_sub:"相比 aaPanel、1Panel 和 cPanel，CHost 的核心结构优势如下。",
     c_col_item:"对比项",
     c_r1_k:"核心引擎与内存", c_r1_ch:"Rust 单一二进制 (< 20MB)", c_r1_aa:"Python 守护进程 (150MB+)", c_r1_1p:"Go + 依赖 Docker (200MB+)", c_r1_cp:"Perl / 商业版 (500MB+)",
@@ -629,6 +711,16 @@ const I18N = {
     tl_p_badge:"🟢 Todo Seguro", tl_p_sum:"Todos los servicios y protecciones funcionan de forma segura.", tl_p_tag:"9 Chequeos en Vivo · 1-Clic",
     tl_i1:"Sitios y Servicios", tl_i2:"Espacio en Disco", tl_i3:"CPU y Memoria", tl_i4:"Certificados SSL", tl_i5:"Firewall (UFW)", tl_i6:"Protección de Acceso", tl_i7:"Copia Automática", tl_i8:"Canales de Alerta", tl_i9:"Versión del Panel",
     tl_p_note:"💡 Detección en tiempo real de fallos Web, BD y apps · 100 pts indica cumplimiento operativo clave; se recomienda Pro Multi-Server para monitoreo externo cruzado.",
+    fw_all_title:"🧩 Asistente de Sitios — Los 11 Frameworks en 1 Clic",
+    fw_all_sub:"Configura runtime, SSL, base de datos y proxy inverso Nginx al instante",
+    fw_wp_d:"Descarga automática de WordPress, reglas rewrite de Nginx e integración MariaDB.",
+    fw_laravel_d:"Instalación ultrarrápida con caché compartida Composer vendor y try_files.",
+    fw_django_d:"Proyecto Python web con servicio systemd y proxy inverso Nginx automático.",
+    fw_express_d:"Configuración ligera Node.js API/Web con proxy de puerto y servicio continuo.",
+    fw_nextjs_d:"Compilación y ejecución SSR React/TypeScript con enrutamiento HTTPS.",
+    fw_spring_d:"Script de ejecución Java JAR, registro systemd y proxy inverso Nginx.",
+    fw_blank_d:"Host virtual limpio para sitios estáticos, landing pages o despliegue Git.",
+    fw_comm_d:"Las 4 soluciones comunitarias superiores (CRust, CBoard, Gnuboard 5/7) también en 1 clic.",
     cmp_title:"Comparación con Otros Paneles", cmp_sub:"Ventajas estructurales de CHost frente a aaPanel, 1Panel y cPanel.",
     c_col_item:"Característica",
     c_r1_k:"Motor y Memoria", c_r1_ch:"Binario único Rust (< 20MB)", c_r1_aa:"Demonio Python (150MB+)", c_r1_1p:"Go + Docker (200MB+)", c_r1_cp:"Perl / Comercial (500MB+)",
