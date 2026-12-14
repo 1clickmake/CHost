@@ -3033,15 +3033,15 @@ fn ensure_vapid_keys(db: &Database) -> Result<(String, String), String> {
     if !priv_pem.is_empty() && !pub_b64.is_empty() {
         return Ok((priv_pem, pub_b64));
     }
-    use p256::elliptic_curve::sec1::ToEncodedPoint;
+    use p256::elliptic_curve::{Generate, sec1::ToSec1Point};
     use p256::pkcs8::EncodePrivateKey;
     use base64::Engine;
-    let sk = p256::SecretKey::random(&mut rand::rngs::OsRng);
+    let sk = p256::SecretKey::generate();
     let pem = sk
         .to_pkcs8_pem(p256::pkcs8::LineEnding::LF)
         .map_err(|e| e.to_string())?
         .to_string();
-    let pub_bytes = sk.public_key().to_encoded_point(false);
+    let pub_bytes = sk.public_key().to_sec1_point(false);
     let pub_enc = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(pub_bytes.as_bytes());
     let _ = db.set_setting("pwa_vapid_private_pem", &pem);
     let _ = db.set_setting("pwa_vapid_public_b64", &pub_enc);
