@@ -1341,6 +1341,7 @@ async function loadLocale(lang) {
     loadRuntimes(false);
     loadSites();
     checkPanelVersion();
+    loadSafetyBanner();
   }
 }
 function showTab(name, btn) {
@@ -1868,7 +1869,7 @@ async function loadDashSafetyCheck() {
       warns.push(`<button class="btn btn-sm" style="border-color:rgba(245,158,11,.5);color:#fde68a" onclick="goSafetyTarget('db','bk-enabled')">${t('safe_bk_off', '⚠️ 예약 백업 OFF')}</button>`);
     }
     if (al && al.success && !al.enabled) {
-      warns.push(`<button class="btn btn-sm" style="border-color:rgba(245,158,11,.5);color:#fde68a" onclick="goSafetyTarget('settings','al-enabled')">${t('safe_al_off', '⚠️ 장애/디스크 알림 OFF')}</button>`);
+      warns.push(`<button class="btn btn-sm" style="border-color:rgba(245,158,11,.5);color:#fde68a" onclick="goSafetyTarget('alerts','al-enabled')">${t('safe_al_off', '⚠️ 장애/디스크 알림 OFF')}</button>`);
     }
     if (warns.length > 0) {
       box.innerHTML = warns.join('');
