@@ -5586,7 +5586,8 @@ async fn handle_runtimes_install(
         if cfg!(unix) {
             let run_step = |label: &str, cmd: &str| {
                 append(&format!("\n>>> Installing [{}]...", label));
-                match Command::new("bash").args(["-c", cmd]).output() {
+                let safe_cmd = cmd.replace("apt-get ", "apt-get -o DPkg::Lock::Timeout=180 ");
+                match Command::new("bash").args(["-c", &safe_cmd]).output() {
                     Ok(o) => {
                         let out = String::from_utf8_lossy(&o.stdout);
                         let err = String::from_utf8_lossy(&o.stderr);
