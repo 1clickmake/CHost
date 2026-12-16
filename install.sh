@@ -22,6 +22,18 @@ INSTALL_DIR="/opt/chost"
 DATA_DIR="/var/lib/chost"
 mkdir -p "$INSTALL_DIR" "$DATA_DIR" /www/wwwroot
 
+# 저사양(<=2GB) VPS에서 스왑이 없으면 MariaDB/패키지 설치 중 OOM 방지를 위해 1GB 스왑 자동 생성
+MEM_MB=$(awk '/MemTotal/ {print int($2/1024)}' /proc/meminfo 2>/dev/null || echo 0)
+if [ "$MEM_MB" -gt 0 ] && [ "$MEM_MB" -le 2048 ] && [ -z "$(swapon --show --noheadings 2>/dev/null || true)" ] && [ ! -f /swapfile ]; then
+  echo "Low-RAM VPS (${MEM_MB}MB) with no swap detected; creating 1GB /swapfile..."
+  (fallocate -l 1G /swapfile 2>/dev/null || dd if=/dev/zero of=/swapfile bs=1M count=1024 status=none) \
+    && chmod 600 /swapfile \
+    && mkswap /swapfile >/dev/null \
+    && swapon /swapfile \
+    && (grep -q '/swapfile' /etc/fstab || echo '/swapfile none swap sw 0 0' >> /etc/fstab) \
+    || rm -f /swapfile
+fi
+
 DOWNLOAD_URL=$(curl -sSL "https://api.github.com/repos/1clickmake/CHost/releases/latest" \
   | grep "browser_download_url" \
   | grep "$ASSET_TAG" \

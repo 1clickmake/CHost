@@ -5624,7 +5624,13 @@ async fn handle_runtimes_install(
                     "apache2" => run_step("Apache2 (80/443)", "systemctl disable --now nginx 2>/dev/null || true; DEBIAN_FRONTEND=noninteractive apt-get install -y apache2 && a2enmod rewrite proxy proxy_http proxy_fcgi setenvif ssl && systemctl enable --now apache2"),
                     "mariadb" => run_step("MariaDB", "DEBIAN_FRONTEND=noninteractive apt-get install -y mariadb-server && systemctl enable --now mariadb"),
                     "postgresql" => run_step("PostgreSQL", "DEBIAN_FRONTEND=noninteractive apt-get install -y postgresql && systemctl enable --now postgresql"),
-                    "certbot" => run_step("Certbot", "DEBIAN_FRONTEND=noninteractive apt-get install -y certbot python3-certbot-nginx python3-certbot-apache && (if systemctl is-active --quiet apache2 && ! systemctl is-active --quiet nginx; then systemctl disable --now nginx 2>/dev/null || true; else systemctl disable --now apache2 2>/dev/null || true; fi)"),
+                    "certbot" => {
+                        let use_apache = items.iter().any(|x| x == "apache2")
+                            || (!items.iter().any(|x| x == "nginx") && detect_active_webserver() == "apache2");
+                        let plugin_pkg = if use_apache { "python3-certbot-apache" } else { "python3-certbot-nginx" };
+                        let cmd = format!("DEBIAN_FRONTEND=noninteractive apt-get install -y certbot {}", plugin_pkg);
+                        run_step("Certbot", &cmd);
+                    }
                     "php8.3" => run_step("PHP 8.3", "DEBIAN_FRONTEND=noninteractive apt-get install -y php8.3-fpm php8.3-mysql php8.3-mbstring php8.3-xml php8.3-curl php8.3-zip php8.3-gd && systemctl enable --now php8.3-fpm && (systemctl is-enabled --quiet nginx 2>/dev/null && systemctl disable --now apache2 2>/dev/null || true)"),
                     "php8.4" => run_step("PHP 8.4", "DEBIAN_FRONTEND=noninteractive apt-get install -y php8.4-fpm php8.4-mysql php8.4-mbstring php8.4-xml php8.4-curl php8.4-zip php8.4-gd && systemctl enable --now php8.4-fpm && (systemctl is-enabled --quiet nginx 2>/dev/null && systemctl disable --now apache2 2>/dev/null || true)"),
                     "php8.1" => run_step("PHP 8.1", "DEBIAN_FRONTEND=noninteractive apt-get install -y php8.1-fpm php8.1-mysql php8.1-mbstring php8.1-xml php8.1-curl php8.1-zip php8.1-gd && systemctl enable --now php8.1-fpm && (systemctl is-enabled --quiet nginx 2>/dev/null && systemctl disable --now apache2 2>/dev/null || true)"),
