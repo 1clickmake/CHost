@@ -135,9 +135,16 @@
           <img src="/assets/docs/chippo_thumbs_up.png" alt="Chippo - CHost Official Mascot" />
         </div>
         <div class="hero-copy">
-          <span class="pill" data-i18n="hero_pill">초기 설치 단 6MB · RAM 15MB · 제로 백도어 국산 오픈소스</span>
-          <h1 data-i18n="hero_title">불필요한 런타임 부담 제로!<br>100% Rust 초경량 한국형 웹 서버 패널</h1>
-          <p data-i18n="hero_desc">무거운 파이썬 venv나 불필요한 의존성 없이 단일 Rust 바이너리(약 6MB)로 깔끔하게 동작합니다. RAM 15MB 초경량 메모리로 월 5천원 저가 VPS에서도 날아다니며, 그누보드 최신 버전(5·7) 지원, 도메인 연결, 무료 SSL, PHP 최신 버전 관리, 내장 DB 스튜디오까지 한 화면에서 완벽 제어하세요.</p>
+          <span class="pill" data-i18n="hero_pill">배포 5.7MB · 실행 약 8.0MB(20MB 미만) · MIT 오픈소스</span>
+          <h1 data-i18n="hero_title">Docker 없이, 1~2GB VPS에<br>바로 올리는 Rust 서버 패널</h1>
+          <p data-i18n="hero_desc">1GB 저가 VPS에서도 가볍게 동작합니다. 11종 앱 원클릭 배포, 도메인·무료 SSL, 다중 PHP, 내장 DB 스튜디오, 5단계 신호등 점검까지 한 화면에서 제어하세요.</p>
+          <div style="margin:0 0 10px; padding:10px 14px; border-radius:10px; background:rgba(15,23,42,0.85); border:1px solid rgba(56,189,248,0.3); display:flex; align-items:center; justify-content:space-between; gap:10px; max-width:680px;">
+            <code id="hero-install-cmd" style="font-size:12.5px; color:#e2e8f0; overflow-x:auto; white-space:nowrap;">curl -sSL https://raw.githubusercontent.com/1clickmake/CHost/main/install.sh | sudo bash</code>
+            <button type="button" onclick="navigator.clipboard.writeText(document.getElementById('hero-install-cmd').textContent.trim()); this.textContent='Copied!'; setTimeout(()=>this.textContent='Copy',1500);" style="flex-shrink:0; padding:5px 12px; border-radius:6px; border:1px solid rgba(56,189,248,0.4); background:rgba(56,189,248,0.15); color:#38bdf8; font-size:12px; font-weight:700; cursor:pointer;">Copy</button>
+          </div>
+          <div style="margin:0 0 22px; font-size:13px; color:#34d399; font-weight:600;" data-i18n="hero_pro_note">
+            🎁 12월 31일까지 신청하시는 모든 분께 CHost Pro 라이선스를 드립니다. (리뷰 조건 없음) · <a href="https://forum.cmake.work/board/pro_apply" target="_blank" style="color:#38bdf8; text-decoration:underline;">Pro 신청하기 →</a>
+          </div>
           <div class="actions">
             <a href="/docs" class="btn btn-primary" data-i18n="btn_docs">개발자 문서 보기</a>
             <a href="https://forum.cmake.work/board/free?category=CHost" target="_blank" class="btn" data-i18n="btn_forum">포럼 게시판</a>
@@ -370,14 +377,14 @@
         <tbody>
           <tr>
             <td data-i18n="c_r1_k">코어 엔진 및 메모리</td>
-            <td class="hl" data-i18n="c_r1_ch">Rust 단일 바이너리 (20MB 미만)</td>
-            <td data-i18n="c_r1_aa">Python 데몬 (150MB 이상)</td>
+            <td class="hl" data-i18n="c_r1_ch">Rust 단일 바이너리 (실행 약 8.0MB, 20MB 미만)</td>
+            <td data-i18n="c_r1_aa">Python 데몬 (순수 패널 약 60MB)</td>
             <td data-i18n="c_r1_1p">Go + Docker 필수 (200MB 이상)</td>
             <td data-i18n="c_r1_cp">Perl/상용 데몬 (500MB 이상)</td>
           </tr>
           <tr>
             <td data-i18n="c_r0_k">기본 설치 용량</td>
-            <td class="hl" data-i18n="c_r0_ch">압축 2.6MB / 설치 후 약 6MB</td>
+            <td class="hl" data-i18n="c_r0_ch">압축 5.7MB / 실행 약 8.0MB</td>
             <td data-i18n="c_r0_aa">300 ~ 500MB 이상</td>
             <td data-i18n="c_r0_1p">500MB ~ 1GB 이상 (Docker 포함)</td>
             <td data-i18n="c_r0_cp">3 ~ 5GB 이상</td>
@@ -429,7 +436,7 @@
             <td class="hl" data-i18n="c_r6_ch">MIT 오픈소스 무료 (Open-Core)</td>
             <td data-i18n="c_r6_aa">기본 무료 + 일부 유료 플러그인</td>
             <td data-i18n="c_r6_1p">기본 무료 + PRO 에디션</td>
-            <td class="data-i18n-none" data-i18n="c_r6_cp">월간 유료 라이선스 필수</td>
+            <td class="data-i18n-none" data-i18n="c_r6_cp">월간 유료 라이선스 필수 (cPanel Solo 월 $32.99)</td>
           </tr>
         </tbody>
       </table>
@@ -521,9 +528,9 @@ async function startPolarProCheckout(plan, inputId, btn) {
 const I18N = {
   ko: {
     nav_home:"홈", nav_docs:"개발자 문서", nav_forum:"포럼 게시판",
-    hero_pill:"초기 설치 단 6MB · RAM 15MB · 제로 백도어 국산 오픈소스",
-    hero_title:"불필요한 런타임 부담 제로!<br>100% Rust 초경량 한국형 웹 서버 패널",
-    hero_desc:"무거운 파이썬 venv나 불필요한 의존성 없이 단일 Rust 바이너리(약 6MB)로 깔끔하게 동작합니다. RAM 15MB 초경량 메모리로 월 5천원 저가 VPS에서도 날아다니며, 그누보드 최신 버전(5·7) 지원, 도메인 연결, 무료 SSL, PHP 최신 버전 관리, 내장 DB 스튜디오까지 한 화면에서 완벽 제어하세요.",
+    hero_pill:"배포 5.7MB · 실행 약 8.0MB(20MB 미만) · MIT 오픈소스",
+    hero_title:"Docker 없이, 1~2GB VPS에<br>바로 올리는 Rust 서버 패널",
+    hero_desc:"1GB 저가 VPS에서도 가볍게 동작합니다. 11종 앱 원클릭 배포, 도메인·무료 SSL, 다중 PHP, 내장 DB 스튜디오, 5단계 신호등 점검까지 한 화면에서 제어하세요.",
     btn_copy:"복사", btn_copied:"복사됨", btn_docs:"개발자 문서 보기", btn_forum:"포럼 게시판", btn_github:"소스코드 (GitHub)",
     arch_title:"핵심 아키텍처", arch_sub:"불필요한 기능을 덜어내고 서버 운영의 95%를 차지하는 핵심 기능만 가볍게 담았습니다.",
     f1_t:"초경량 단일 바이너리 (의존성 제로)", f1_d:"Axum과 Tokio 기반 순수 Rust 단일 바이너리로 메모리 15~20MB 미만으로 동작합니다. 수백 MB에 달하는 파이썬 venv나 무거운 도커 데몬을 강제하지 않아 깨끗한 순정 서버를 100% 보존합니다.",
@@ -559,21 +566,21 @@ const I18N = {
     fw_comm_d:"상단 4종 대표 커뮤니티·포럼 솔루션도 사이트 생성 마법사에서 동일하게 원클릭 설치.", 
     cmp_title:"유명 서버 패널과의 차이점 비교", cmp_sub:"기존 대표 패널(aaPanel, 1Panel, cPanel)과 비교했을 때 CHost가 가진 구조적 강점입니다.",
     c_col_item:"비교 항목",
-    c_r1_k:"코어 엔진 및 메모리", c_r1_ch:"Rust 단일 바이너리 (20MB 미만)", c_r1_aa:"Python 데몬 (150MB 이상)", c_r1_1p:"Go + Docker 필수 (200MB 이상)", c_r1_cp:"Perl/상용 데몬 (500MB 이상)",
-    c_r0_k:"기본 설치 용량", c_r0_ch:"압축 2.6MB / 설치 후 약 6MB", c_r0_aa:"300 ~ 500MB 이상 (venv 등 무거운 의존성)", c_r0_1p:"500MB ~ 1GB 이상 (Docker 포함)", c_r0_cp:"3 ~ 5GB 이상",
+    c_r1_k:"코어 엔진 및 메모리", c_r1_ch:"Rust 단일 바이너리 (실행 약 8.0MB, 20MB 미만)", c_r1_aa:"Python 데몬 (순수 패널 약 60MB)", c_r1_1p:"Go + Docker 필수 (200MB 이상)", c_r1_cp:"Perl/상용 데몬 (500MB 이상)",
+    c_r0_k:"기본 설치 용량", c_r0_ch:"압축 5.7MB / 실행 약 8.0MB", c_r0_aa:"300 ~ 500MB 이상 (venv 등 무거운 의존성)", c_r0_1p:"500MB ~ 1GB 이상 (Docker 포함)", c_r0_cp:"3 ~ 5GB 이상",
     c_r7_k:"보안 및 백도어 우려", c_r7_ch:"100% 국산 오픈소스 (외부 텔레메트리 핑 제로)", c_r7_aa:"불투명한 외부 텔레메트리 통신 및 데이터 수집 우려", c_r7_1p:"중국계 기반 오픈소스", c_r7_cp:"미국계 폐쇄형 상용",
     c_r8_k:"한국 웹 (그누보드5·7) 호환", c_r8_ch:"그누보드 최신 버전(5·7) 설치 지원 & 네이버 SMTP 최적화", c_r8_aa:"rewrite 수동 설정 필요, 한글 세션 잔오류", c_r8_1p:"컨테이너 격리로 국내 솔루션 세팅 번거로움", c_r8_cp:"해외 웹(워드프레스 등) 중심",
     c_r2_k:"PHP 다중 버전 설치", c_r2_ch:"APT 패키지 10~20초 설치", c_r2_aa:"소스 컴파일 위주 (10분 이상 소요)", c_r2_1p:"컨테이너 이미지 기반", c_r2_cp:"EasyApache 패키지",
     c_r3_k:"다중 언어 앱 관리", c_r3_ch:"Rust/Python/Node/PHP 프리셋 내장", c_r3_aa:"개별 플러그인 설치 필요", c_r3_1p:"Docker 컨테이너 중심", c_r3_cp:"PHP 위주 (타 언어 제한적)",
     c_r4_k:"데이터베이스 조회", c_r4_ch:"내장 DB 스튜디오 (phpMyAdmin 불필요)", c_r4_aa:"phpMyAdmin 별도 설치 필요", c_r4_1p:"외부 컨테이너 추가 필요", c_r4_cp:"phpMyAdmin 번들",
     c_r5_k:"한국어 및 투명성", c_r5_ch:"네이티브 한국어 + 5개국어 / 오픈소스", c_r5_aa:"중국계 기반 / 번역투 UI", c_r5_1p:"중국계 기반 / 번역 지원", c_r5_cp:"영어 중심 / 폐쇄형 상용",
-    c_r6_k:"라이선스 및 비용", c_r6_ch:"MIT 오픈소스 무료 (Open-Core)", c_r6_aa:"기본 무료 + 일부 유료 플러그인", c_r6_1p:"기본 무료 + PRO 에디션", c_r6_cp:"월간 유료 라이선스 필수"
+    c_r6_k:"라이선스 및 비용", c_r6_ch:"MIT 오픈소스 무료 (Open-Core)", c_r6_aa:"기본 무료 + 일부 유료 플러그인", c_r6_1p:"기본 무료 + PRO 에디션", c_r6_cp:"월간 유료 라이선스 필수 (cPanel Solo 월 $32.99)"
   },
   en: {
     nav_home:"Home", nav_docs:"Developer Docs", nav_forum:"Forum",
-    hero_pill:"Rust Single Binary · Open Source Server Panel",
-    hero_title:"Lightweight &amp; Simple<br>K-Style Modern Web Server Panel",
-    hero_desc:"Runs as a single Rust binary with zero bloat. Manage domains, SSL certificates, multi-version PHP switching, Rust/Python/Node apps, and an integrated multi-DB studio in one place.",
+    hero_pill:"5.7MB Binary · ~8.0MB RAM (<20MB) · MIT Open Source",
+    hero_title:"Lightweight Rust Server Panel<br>Built for 1-2GB VPS Without Docker",
+    hero_desc:"Runs smoothly even on a 1GB VPS. One-click 11 app presets, domain &amp; free SSL, multi-PHP, built-in DB studio, and 5-tier health checks in one screen.",
     btn_copy:"Copy", btn_copied:"Copied", btn_docs:"Read Docs", btn_forum:"Community Forum", btn_github:"Source (GitHub)",
     arch_title:"Core Architecture", arch_sub:"Focused on the essential 95% of daily server operations without heavy overhead.",
     f1_t:"Ultra-Light Single Binary", f1_d:"Built with Axum and Tokio using under 20MB RAM with no Python or Docker daemon required.",
