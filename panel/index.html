@@ -2653,6 +2653,10 @@ async function createUnifiedSite() {
     const db_user = document.getElementById('sub-db-user').value.trim();
     const db_pass = document.getElementById('sub-db-pass').value.trim();
     const git_url = (document.getElementById('site-git').value || '').trim();
+    if (language === 'rust' && framework === 'blank' && !git_url) {
+      toast(t('err_rust_blank', 'Rust는 실행 가능한 앱(CRust 또는 Git 저장소)이 필요합니다. 빈 페이지는 Static HTML 또는 PHP를 선택해 주세요.'), 'err');
+      return;
+    }
     const site_type = language === 'php' ? 'php' : (['rust','python','node','java'].includes(language) ? 'proxy' : 'static');
 
     // Domain format validation before provisioning
@@ -2797,8 +2801,15 @@ function applyRtLabels() {
 function onSubLangChange() {
   const lang = document.getElementById('sub-lang').value;
   const fwSel = document.getElementById('sub-fw');
-  [...fwSel.options].forEach(o => { const ok = !o.dataset.lang || o.dataset.lang === lang; o.hidden = !ok; o.disabled = !ok; });
-  if (fwSel.selectedOptions[0] && fwSel.selectedOptions[0].disabled) fwSel.value = 'blank';
+  [...fwSel.options].forEach(o => {
+    const ok = (o.value === 'blank') ? (lang !== 'rust') : (!o.dataset.lang || o.dataset.lang === lang);
+    o.hidden = !ok;
+    o.disabled = !ok;
+  });
+  if (fwSel.selectedOptions[0] && fwSel.selectedOptions[0].disabled) {
+    const firstOk = [...fwSel.options].find(o => !o.disabled);
+    fwSel.value = firstOk ? firstOk.value : 'blank';
+  }
   const rtEl = document.getElementById('sub-php');
   const portEl = document.getElementById('sub-port');
   const opts = LANG_RUNTIMES[lang] || [];

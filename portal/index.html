@@ -7,13 +7,17 @@
   <style>
     :root { --bg:#090d16; --surface:#111827; --card:#151e30; --border:#233048; --text:#f3f4f6; --muted:#9ca3af; --accent:#6366f1; --ok:#10b981; }
     * { box-sizing:border-box; margin:0; padding:0; }
+    html, body { overflow-x:hidden; }
     body { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--text); line-height:1.6; }
     a { color:inherit; text-decoration:none; }
-    .nav { border-bottom:1px solid var(--border); background:rgba(17,24,39,.92); backdrop-filter:blur(8px); position:sticky; top:0; z-index:20; }
-    .nav-inner { max-width:1120px; margin:0 auto; padding:0 24px; height:64px; display:flex; align-items:center; justify-content:space-between; gap:12px; }
-    .brand { display:flex; align-items:center; gap:10px; font-weight:800; font-size:19px; letter-spacing:-.3px; }
-    .nav-links { display:flex; gap:18px; font-size:14px; font-weight:600; color:var(--muted); align-items:center; flex-wrap:wrap; }
+    .nav { border-bottom:1px solid var(--border); background:rgba(17,24,39,.94); backdrop-filter:blur(8px); position:sticky; top:0; z-index:40; }
+    .nav-inner { max-width:1120px; margin:0 auto; padding:0 24px; height:64px; display:flex; align-items:center; justify-content:space-between; gap:12px; position:relative; }
+    .brand { display:flex; align-items:center; gap:10px; font-weight:800; font-size:19px; letter-spacing:-.3px; flex-shrink:0; }
+    .nav-links { display:flex; gap:18px; font-size:14px; font-weight:600; color:var(--muted); align-items:center; }
     .nav-links a:hover, .nav-links a.active { color:var(--text); }
+    .nav-links a { white-space:nowrap; }
+    .nav-mobile-ctrl { display:none; align-items:center; gap:8px; flex-shrink:0; }
+    .nav-toggle { display:none; align-items:center; justify-content:center; width:38px; height:38px; border-radius:8px; border:1px solid var(--border); background:var(--surface); color:var(--text); cursor:pointer; }
     select.lang-sel { background:var(--surface); border:1px solid var(--border); color:var(--text); padding:7px 10px; border-radius:8px; font-size:13px; cursor:pointer; }
     .btn { display:inline-flex; align-items:center; gap:8px; padding:10px 18px; border-radius:8px; font-size:14px; font-weight:600; border:1px solid var(--border); background:var(--surface); cursor:pointer; color:var(--text); }
     .btn-primary { background:var(--accent); border-color:var(--accent); color:#fff; }
@@ -78,15 +82,37 @@
     .cmd-box code { font-family:Consolas,monospace; font-size:13px; color:#a5b4fc; overflow-x:auto; white-space:nowrap; }
     .actions { display:flex; justify-content:flex-start; gap:12px; flex-wrap:wrap; }
     @media (max-width:860px) {
+      .nav-inner { padding:0 16px; }
+      .nav-mobile-ctrl { display:flex; }
+      .nav-toggle { display:inline-flex; }
+      .nav-links {
+        display:none;
+        position:absolute;
+        top:64px;
+        left:0;
+        right:0;
+        background:rgba(17,24,39,.98);
+        border-bottom:1px solid var(--border);
+        padding:16px 20px;
+        flex-direction:column;
+        align-items:stretch;
+        gap:12px;
+        z-index:50;
+        box-shadow:0 16px 32px rgba(0,0,0,.55);
+      }
+      .nav-links.open { display:flex; }
+      .nav-links .lang-sel-desktop { display:none; }
+      .nav-links .btn { justify-content:center; }
       .hero-top { flex-direction: column; text-align: center; gap: 24px; }
-      .hero-mascot img { width: 185px; }
+      .hero-mascot img { width: 175px; }
+      .hero-copy { width: 100%; max-width: 100%; }
       .hero p { margin: 0 auto 24px; }
       .actions { justify-content: center; }
     }
     .section { max-width:1120px; margin:0 auto; padding:42px 24px; }
     .section-title { font-size:24px; font-weight:700; margin-bottom:8px; }
     .section-sub { font-size:14px; color:var(--muted); margin-bottom:22px; }
-    .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); gap:18px; }
+    .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr)); gap:18px; }
     .card { background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:22px; }
     .card h3 { font-size:16px; margin-bottom:8px; color:#f9fafb; }
     .card p { font-size:14px; color:var(--muted); }
@@ -101,7 +127,15 @@
     table.cmp td.hl { background:rgba(99,102,241,.09); color:#e0e7ff; font-weight:600; }
     table.cmp th.hl { background:rgba(99,102,241,.2); color:#c7d2fe; }
     .footer { border-top:1px solid var(--border); padding:32px 24px; text-align:center; font-size:13px; color:var(--muted); margin-top:40px; }
-    @media (max-width:640px) { .hero h1 { font-size:28px; } }
+    @media (max-width:640px) {
+      .hero { padding: 36px 16px 40px !important; margin-bottom: 24px !important; }
+      .hero h1 { font-size:26px; }
+      .hero p { font-size:14.5px; }
+      .actions .btn { flex:1 1 140px; justify-content:center; padding:10px 12px; font-size:13px; }
+      .section { padding:30px 16px; }
+      .event-banner { padding:18px 16px !important; }
+      .event-actions { min-width:0 !important; width:100%; }
+    }
   </style>
 </head>
 <body>
@@ -111,12 +145,25 @@
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#6366f1" stroke-width="2.2"><rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/><circle cx="7" cy="7" r="1" fill="#10b981"/><circle cx="7" cy="17" r="1" fill="#10b981"/></svg>
         <span>CHost</span>
       </a>
-      <nav class="nav-links">
+      <div class="nav-mobile-ctrl">
+        <a href="https://forum.cmake.work/board/pro_apply" target="_blank" data-i18n="nav_pro_free" style="padding:6px 10px; border-radius:7px; background:linear-gradient(135deg,#10b981,#0ea5e9); color:#fff; font-size:12px; font-weight:700; white-space:nowrap;">Pro 무료 신청</a>
+        <select id="lang-select-mobile" class="lang-sel" aria-label="Language" onchange="setLang(this.value)">
+          <option value="ko">한국어</option>
+          <option value="en">English</option>
+          <option value="ja">日本語</option>
+          <option value="zh-CN">简体中文</option>
+          <option value="es">Español</option>
+        </select>
+        <button type="button" id="nav-toggle" class="nav-toggle" aria-label="Toggle Menu" aria-expanded="false" onclick="toggleMobileNav()">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+        </button>
+      </div>
+      <nav id="nav-links" class="nav-links">
         <a href="/" class="active" data-i18n="nav_home">홈</a>
         <a href="/docs" data-i18n="nav_docs">개발자 문서</a>
-        <a href="/blog/secure-97" style="color:#34d399; font-weight:700;">보안 97점</a>
+        <a href="/blog/secure-97" style="color:#34d399; font-weight:700;" data-i18n="nav_sec">보안 97점</a>
         <a href="https://forum.cmake.work/board/free?category=CHost" target="_blank" data-i18n="nav_forum">포럼 게시판</a>
-        <select id="lang-select" class="lang-sel" onchange="setLang(this.value)">
+        <select id="lang-select" class="lang-sel lang-sel-desktop" aria-label="Language" onchange="setLang(this.value)">
           <option value="ko">한국어</option>
           <option value="en">English</option>
           <option value="ja">日本語</option>
@@ -124,6 +171,7 @@
           <option value="es">Español</option>
         </select>
         <a href="https://github.com/1clickmake/CHost" target="_blank" class="btn" style="padding:7px 14px">GitHub</a>
+        <a href="https://forum.cmake.work/board/pro_apply" target="_blank" class="btn" data-i18n="nav_pro_badge" style="padding:7px 12px; background:linear-gradient(135deg,#10b981,#0ea5e9); border-color:transparent; color:#fff; font-weight:700; font-size:13px;">Pro 무료 신청 <span style="font-size:11px;opacity:.9;font-weight:500;">(12/31까지 심사 없음)</span></a>
       </nav>
     </div>
   </header>
@@ -138,14 +186,15 @@
           <span class="pill" data-i18n="hero_pill">배포 5.7MB · 실행 약 8.0MB(20MB 미만) · MIT 오픈소스</span>
           <h1 data-i18n="hero_title">Docker 없이, 1~2GB VPS에<br>바로 올리는 Rust 서버 패널</h1>
           <p data-i18n="hero_desc">1GB 저가 VPS에서도 가볍게 동작합니다. 11종 앱 원클릭 배포, 도메인·무료 SSL, 다중 PHP, 내장 DB 스튜디오, 5단계 신호등 점검까지 한 화면에서 제어하세요.</p>
-          <div style="margin:0 0 10px; padding:10px 14px; border-radius:10px; background:rgba(15,23,42,0.85); border:1px solid rgba(56,189,248,0.3); display:flex; align-items:center; justify-content:space-between; gap:10px; max-width:680px;">
-            <code id="hero-install-cmd" style="font-size:12.5px; color:#e2e8f0; overflow-x:auto; white-space:nowrap;">curl -sSL https://raw.githubusercontent.com/1clickmake/CHost/main/install.sh | sudo bash</code>
+          <div style="margin:0 0 10px; padding:10px 14px; border-radius:10px; background:rgba(15,23,42,0.85); border:1px solid rgba(56,189,248,0.3); display:flex; align-items:center; justify-content:space-between; gap:10px; width:100%; max-width:680px;">
+            <code id="hero-install-cmd" style="font-size:12.5px; color:#e2e8f0; overflow-x:auto; white-space:nowrap; min-width:0; flex:1;">curl -sSL https://raw.githubusercontent.com/1clickmake/CHost/main/install.sh | sudo bash</code>
             <button type="button" onclick="navigator.clipboard.writeText(document.getElementById('hero-install-cmd').textContent.trim()); this.textContent='Copied!'; setTimeout(()=>this.textContent='Copy',1500);" style="flex-shrink:0; padding:5px 12px; border-radius:6px; border:1px solid rgba(56,189,248,0.4); background:rgba(56,189,248,0.15); color:#38bdf8; font-size:12px; font-weight:700; cursor:pointer;">Copy</button>
           </div>
           <div style="margin:0 0 22px; font-size:13px; color:#34d399; font-weight:600;" data-i18n="hero_pro_note">
             🎁 12월 31일까지 신청하시는 모든 분께 CHost Pro 라이선스를 드립니다. (리뷰 조건 없음) · <a href="https://forum.cmake.work/board/pro_apply" target="_blank" style="color:#38bdf8; text-decoration:underline;">Pro 신청하기 →</a>
           </div>
           <div class="actions">
+            <a href="https://forum.cmake.work/board/pro_apply" target="_blank" class="btn" data-i18n="btn_pro_free" style="background:linear-gradient(135deg,#10b981,#0ea5e9); border-color:transparent; color:#fff; font-weight:700;">🎁 Pro 무료 신청 (12/31까지)</a>
             <a href="/docs" class="btn btn-primary" data-i18n="btn_docs">개발자 문서 보기</a>
             <a href="https://forum.cmake.work/board/free?category=CHost" target="_blank" class="btn" data-i18n="btn_forum">포럼 게시판</a>
             <a href="https://github.com/1clickmake/CHost" target="_blank" class="btn" data-i18n="btn_github">소스코드 (GitHub)</a>
@@ -160,11 +209,11 @@
             <span style="width: 11px; height: 11px; border-radius: 50%; background: #ef4444; display: inline-block;"></span>
             <span style="width: 11px; height: 11px; border-radius: 50%; background: #eab308; display: inline-block;"></span>
             <span style="width: 11px; height: 11px; border-radius: 50%; background: #10b981; display: inline-block;"></span>
-            <span style="margin-left: 10px; font-size: 12px; color: #9ca3af; font-family: monospace;">CHost v0.1.65 대시보드 미리보기</span>
+            <span style="margin-left: 10px; font-size: 12px; color: #9ca3af; font-family: monospace;" data-i18n="preview_title">CHost v0.1.65 대시보드 미리보기</span>
           </div>
-          <span style="font-size: 11px; color: #34d399; font-weight: 700; background: rgba(16, 185, 129, 0.15); padding: 3px 10px; border-radius: 999px;">대시보드 화면</span>
+            <span style="font-size:11px; color:#34d399; font-weight:700; background:rgba(16, 185, 129, 0.15); padding:3px 9px; border-radius:999px;" data-i18n="preview_badge">대시보드 화면</span>
         </div>
-        <img src="/assets/docs/chost_dashboard.png?v=20261215" alt="CHost v0.1.65 대시보드 실서버 화면" style="width: 100%; height: auto; display: block;" loading="lazy" />
+        <img src="/assets/docs/chost_dashboard.png?v=20261215" alt="CHost v0.1.65 대시보드 실서버 화면" data-i18n-alt="preview_alt" style="width: 100%; height: auto; display: block;" loading="lazy" />
       </div>
     </div>
   </section>
@@ -230,7 +279,7 @@
         </h2>
         <p class="section-sub" data-i18n="sol_sub" style="margin-bottom:0;">전통의 그누보드부터 차세대 초고속 Rust 포럼까지, 복잡한 설정 없이 원클릭으로 즉시 설치하고 완벽하게 제어합니다.</p>
       </div>
-      <a href="https://forum.cmake.work" target="_blank" class="btn" style="font-size:13px; padding:7px 14px; border-color:rgba(99,102,241,0.4); color:#c7d2fe;">
+      <a href="https://forum.cmake.work" target="_blank" class="btn" style="font-size:13px; padding:7px 14px; border-color:rgba(99,102,241,0.4); color:#c7d2fe;" data-i18n="sol_forum_btn">
         포럼 바로가기 ↗
       </a>
     </div>
@@ -240,7 +289,7 @@
       <div class="card" style="border:1px solid rgba(99, 102, 241, 0.35); background:linear-gradient(180deg, rgba(99, 102, 241, 0.06) 0%, rgba(17, 24, 39, 0.95) 100%); display:flex; flex-direction:column; justify-content:space-between;">
         <div>
           <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:12px;">
-            <span style="font-size:11.5px; font-weight:800; color:#a5b4fc; background:rgba(99, 102, 241, 0.18); padding:3px 9px; border-radius:6px;">Rust 엔진 프레임워크</span>
+            <span style="font-size:11.5px; font-weight:800; color:#a5b4fc; background:rgba(99, 102, 241, 0.18); padding:3px 9px; border-radius:6px;" data-i18n="sol_crust_badge">Rust 엔진 프레임워크</span>
             <span style="font-size:12px; color:var(--muted); font-weight:600;">Axum · SQLite FTS5</span>
           </div>
           <h3 style="font-size:17px; margin-bottom:8px; color:#c7d2fe; font-weight:800;" data-i18n="sol_crust_t">CRust (씨러스트)</h3>
@@ -250,7 +299,7 @@
         </div>
         <div style="margin-top:16px; padding-top:14px; border-top:1px solid rgba(255,255,255,0.06); display:flex; justify-content:flex-end;">
           <a href="https://crust.cmake.work" target="_blank" rel="noopener noreferrer" class="btn" style="padding:6px 14px; font-size:12.5px; font-weight:700; border-radius:8px; border-color:rgba(99,102,241,0.45); color:#c7d2fe; display:inline-flex; align-items:center; gap:6px;">
-            <span>데모보기</span>
+            <span data-i18n="sol_demo_btn">데모보기</span>
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
           </a>
         </div>
@@ -260,7 +309,7 @@
       <div class="card" style="border:1px solid rgba(6, 182, 212, 0.28); background:linear-gradient(180deg, rgba(6, 182, 212, 0.04) 0%, rgba(17, 24, 39, 0.95) 100%); display:flex; flex-direction:column; justify-content:space-between;">
         <div>
           <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:12px;">
-            <span style="font-size:11.5px; font-weight:800; color:#06b6d4; background:rgba(6, 182, 212, 0.12); padding:3px 9px; border-radius:6px;">PHP 프레임워크</span>
+            <span style="font-size:11.5px; font-weight:800; color:#06b6d4; background:rgba(6, 182, 212, 0.12); padding:3px 9px; border-radius:6px;" data-i18n="sol_cboard_badge">PHP 프레임워크</span>
             <span style="font-size:12px; color:var(--muted); font-weight:600;">PHP 8 · MySQL 8</span>
           </div>
           <h3 style="font-size:17px; margin-bottom:8px; color:#22d3ee; font-weight:800;" data-i18n="sol_cboard_t">CBoard (씨보드)</h3>
@@ -270,7 +319,7 @@
         </div>
         <div style="margin-top:16px; padding-top:14px; border-top:1px solid rgba(255,255,255,0.06); display:flex; justify-content:flex-end;">
           <a href="https://cboard.cmake.work" target="_blank" rel="noopener noreferrer" class="btn" style="padding:6px 14px; font-size:12.5px; font-weight:700; border-radius:8px; border-color:rgba(6,182,212,0.45); color:#a5f3fc; display:inline-flex; align-items:center; gap:6px;">
-            <span>데모보기</span>
+            <span data-i18n="sol_demo_btn">데모보기</span>
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
           </a>
         </div>
@@ -280,7 +329,7 @@
       <div class="card" style="border:1px solid rgba(245, 158, 11, 0.28); background:linear-gradient(180deg, rgba(245, 158, 11, 0.04) 0%, rgba(17, 24, 39, 0.95) 100%); display:flex; flex-direction:column; justify-content:space-between;">
         <div>
           <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:12px;">
-            <span style="font-size:11.5px; font-weight:800; color:#f59e0b; background:rgba(245, 158, 11, 0.12); padding:3px 9px; border-radius:6px;">대한민국 웹 표준</span>
+            <span style="font-size:11.5px; font-weight:800; color:#f59e0b; background:rgba(245, 158, 11, 0.12); padding:3px 9px; border-radius:6px;" data-i18n="sol_gnu5_badge">대한민국 웹 표준</span>
             <span style="font-size:12px; color:var(--muted); font-weight:600;">PHP 7.4 ~ 8.4</span>
           </div>
           <h3 style="font-size:17px; margin-bottom:8px; color:#fbbf24; font-weight:800;" data-i18n="sol_gnuboard5_t">그누보드5 (Gnuboard 5)</h3>
@@ -290,7 +339,7 @@
         </div>
         <div style="margin-top:16px; padding-top:14px; border-top:1px solid rgba(255,255,255,0.06); display:flex; justify-content:flex-end;">
           <a href="https://sir.kr/" target="_blank" rel="noopener noreferrer" class="btn" style="padding:6px 14px; font-size:12.5px; font-weight:700; border-radius:8px; border-color:rgba(245,158,11,0.45); color:#fde68a; display:inline-flex; align-items:center; gap:6px;">
-            <span>그누보드 바로가기</span>
+            <span data-i18n="sol_gnu_btn">그누보드 바로가기</span>
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
           </a>
         </div>
@@ -300,7 +349,7 @@
       <div class="card" style="border:1px solid rgba(16, 185, 129, 0.28); background:linear-gradient(180deg, rgba(16, 185, 129, 0.04) 0%, rgba(17, 24, 39, 0.95) 100%); display:flex; flex-direction:column; justify-content:space-between;">
         <div>
           <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:12px;">
-            <span style="font-size:11.5px; font-weight:800; color:#10b981; background:rgba(16, 185, 129, 0.12); padding:3px 9px; border-radius:6px;">차세대 PHP 엔진</span>
+            <span style="font-size:11.5px; font-weight:800; color:#10b981; background:rgba(16, 185, 129, 0.12); padding:3px 9px; border-radius:6px;" data-i18n="sol_gnu7_badge">차세대 PHP 엔진</span>
             <span style="font-size:12px; color:var(--muted); font-weight:600;">PHP 8.2 ~ 8.4+</span>
           </div>
           <h3 style="font-size:17px; margin-bottom:8px; color:#34d399; font-weight:800;" data-i18n="sol_gnuboard7_t">그누보드7 (Gnuboard 7)</h3>
@@ -310,7 +359,7 @@
         </div>
         <div style="margin-top:16px; padding-top:14px; border-top:1px solid rgba(255,255,255,0.06); display:flex; justify-content:flex-end;">
           <a href="https://sir.kr/" target="_blank" rel="noopener noreferrer" class="btn" style="padding:6px 14px; font-size:12.5px; font-weight:700; border-radius:8px; border-color:rgba(16,185,129,0.45); color:#a7f3d0; display:inline-flex; align-items:center; gap:6px;">
-            <span>그누보드 바로가기</span>
+            <span data-i18n="sol_gnu_btn">그누보드 바로가기</span>
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
           </a>
         </div>
@@ -329,7 +378,7 @@
           <div style="font-size:12px;color:#94a3b8;line-height:1.5" data-i18n="fw_wp_d">최신 워드프레스 자동 다운로드, 퍼머링크 Nginx rewrite, MariaDB 자동 연동.</div>
         </div>
         <div style="padding:11px 13px;border-radius:10px;background:rgba(9,14,26,0.65);border:1px solid rgba(239,68,68,0.28)">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px"><strong style="color:#fca5a5;font-size:13.5px">Laravel</strong><span style="font-size:11px;color:#f87171;background:rgba(239,68,68,0.12);padding:2px 7px;border-radius:6px">PHP · 공용 vendor</span></div>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px"><strong style="color:#fca5a5;font-size:13.5px">Laravel</strong><span style="font-size:11px;color:#f87171;background:rgba(239,68,68,0.12);padding:2px 7px;border-radius:6px" data-i18n="fw_laravel_badge">PHP · 공용 vendor</span></div>
           <div style="font-size:12px;color:#94a3b8;line-height:1.5" data-i18n="fw_laravel_d">Composer 공용 vendor 캐싱으로 초고속 설치, public 루트·Nginx try_files 자동 설정.</div>
         </div>
         <div style="padding:11px 13px;border-radius:10px;background:rgba(9,14,26,0.65);border:1px solid rgba(16,185,129,0.28)">
@@ -444,41 +493,40 @@
   </section>
 
   <!-- CHost Pro Pricing (Polar Sandbox) -->
-  <section id="pro-pricing" style="max-width:1080px; margin:0 auto 56px; padding:0 24px;">
+  <section id="pro-pricing" style="max-width:1080px; margin:0 auto 56px; padding:0 16px;">
     <div style="text-align:center; margin-bottom:28px;">
       <h2 style="font-size:28px; font-weight:800; margin:0 0 8px;">👑 CHost Pro Edition</h2>
-      <p style="color:#94a3b8; font-size:15px; margin:0;">멀티 서버 통합 관리 · S3/WebDAV 원격 백업 · AI 서버 닥터 · Git 롤백 센터 · 용량 다이어트</p>
+      <p style="color:#94a3b8; font-size:15px; margin:0;" data-i18n="pro_sub">멀티 서버 통합 관리 · S3/WebDAV 원격 백업 · AI 서버 닥터 · Git 롤백 센터 · 용량 다이어트</p>
     </div>
-    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(280px, 1fr)); gap:20px;">
+    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap:20px;">
       <div style="background:rgba(15,23,42,0.8); border:1px solid rgba(148,163,184,0.2); border-radius:16px; padding:28px;">
         <div style="font-size:13px; font-weight:700; color:#38bdf8; margin-bottom:6px;">MONTHLY</div>
         <div style="font-size:32px; font-weight:800; margin-bottom:6px;">$9 <span style="font-size:14px; font-weight:500; color:#94a3b8;">/ month</span></div>
-        <p style="font-size:13px; color:#94a3b8; margin:0 0 18px;">월간 구독 · 결제 즉시 이메일로 EdDSA 라이선스 키 자동 발급</p>
-        <input type="email" id="polar-email-monthly" placeholder="라이선스 수신 이메일 입력" style="width:100%; box-sizing:border-box; padding:10px 12px; border-radius:8px; border:1px solid rgba(148,163,184,0.25); background:#020617; color:#fff; margin-bottom:10px; font-size:13px;" />
-        <button type="button" onclick="startPolarProCheckout('monthly', 'polar-email-monthly', this)" style="width:100%; padding:12px; border-radius:10px; border:none; background:linear-gradient(135deg,#3b82f6,#6366f1); color:#fff; font-weight:700; font-size:14px; cursor:pointer;">💳 Monthly 시작하기 (Polar Sandbox)</button>
+        <p style="font-size:13px; color:#94a3b8; margin:0 0 18px;" data-i18n="pro_m_desc">월간 구독 · 결제 즉시 이메일로 EdDSA 라이선스 키 자동 발급</p>
+        <input type="email" id="polar-email-monthly" data-i18n-placeholder="pro_email_ph" placeholder="라이선스 수신 이메일 입력" style="width:100%; box-sizing:border-box; padding:10px 12px; border-radius:8px; border:1px solid rgba(148,163,184,0.25); background:#020617; color:#fff; margin-bottom:10px; font-size:13px;" />
+        <button type="button" onclick="startPolarProCheckout('monthly', 'polar-email-monthly', this)" data-i18n="pro_m_btn" style="width:100%; padding:12px; border-radius:10px; border:none; background:linear-gradient(135deg,#3b82f6,#6366f1); color:#fff; font-weight:700; font-size:14px; cursor:pointer;">💳 Monthly 시작하기 (Polar Sandbox)</button>
       </div>
       <div style="background:rgba(30,27,75,0.72); border:1.5px solid rgba(251,191,36,0.5); border-radius:16px; padding:28px; position:relative;">
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
           <span style="font-size:13px; font-weight:700; color:#fbbf24;">YEARLY · 27% SAVE</span>
-          <span style="font-size:11px; padding:2px 8px; border-radius:999px; background:rgba(251,191,36,0.18); color:#fde68a; font-weight:700;">추천</span>
+          <span style="font-size:11px; padding:2px 8px; border-radius:999px; background:rgba(251,191,36,0.18); color:#fde68a; font-weight:700;" data-i18n="pro_rec">추천</span>
         </div>
         <div style="font-size:32px; font-weight:800; margin-bottom:6px;">$79 <span style="font-size:14px; font-weight:500; color:#94a3b8;">/ year</span></div>
-        <p style="font-size:13px; color:#cbd5e1; margin:0 0 18px;">연간 구독 · 약 27% 할인 + 우선 기술 지원 포함</p>
-        <input type="email" id="polar-email-yearly" placeholder="라이선스 수신 이메일 입력" style="width:100%; box-sizing:border-box; padding:10px 12px; border-radius:8px; border:1px solid rgba(251,191,36,0.35); background:#020617; color:#fff; margin-bottom:10px; font-size:13px;" />
-        <button type="button" onclick="startPolarProCheckout('yearly', 'polar-email-yearly', this)" style="width:100%; padding:12px; border-radius:10px; border:none; background:linear-gradient(135deg,#f59e0b,#ec4899); color:#fff; font-weight:700; font-size:14px; cursor:pointer;">👑 Yearly 시작하기 (Polar Sandbox)</button>
+        <p style="font-size:13px; color:#cbd5e1; margin:0 0 18px;" data-i18n="pro_y_desc">연간 구독 · 약 27% 할인 + 우선 기술 지원 포함</p>
+        <input type="email" id="polar-email-yearly" data-i18n-placeholder="pro_email_ph" placeholder="라이선스 수신 이메일 입력" style="width:100%; box-sizing:border-box; padding:10px 12px; border-radius:8px; border:1px solid rgba(251,191,36,0.35); background:#020617; color:#fff; margin-bottom:10px; font-size:13px;" />
+        <button type="button" onclick="startPolarProCheckout('yearly', 'polar-email-yearly', this)" data-i18n="pro_y_btn" style="width:100%; padding:12px; border-radius:10px; border:none; background:linear-gradient(135deg,#f59e0b,#ec4899); color:#fff; font-weight:700; font-size:14px; cursor:pointer;">👑 Yearly 시작하기 (Polar Sandbox)</button>
       </div>
     </div>
 
     <!-- Year-End Pro Event Welcome Banner (KR + EN) -->
-    <div style="margin-top:24px; background:linear-gradient(135deg, rgba(16,185,129,0.12), rgba(56,189,248,0.12)); border:1px solid rgba(52,211,153,0.4); border-radius:16px; padding:24px 28px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:20px;">
-      <div style="flex:1 1 520px;">
-        <div style="display:inline-block; font-size:11.5px; font-weight:800; padding:3px 10px; border-radius:999px; background:rgba(16,185,129,0.18); color:#34d399; margin-bottom:8px;">🎁 YEAR-END PRO EVENT · 12월 31일까지 신청 전원 Pro 무료</div>
-        <h3 style="margin:0 0 8px; font-size:19px; font-weight:800; color:#f8fafc;">12월 31일까지 신청하시는 모든 분께 CHost Pro 라이선스를 드립니다! (리뷰 조건 없음)</h3>
-        <p style="margin:0 0 6px; font-size:13.5px; color:#cbd5e1; line-height:1.6;">1~2GB 저가 VPS에서 CHost를 직접 사용해 보실 개인 개발자라면 누구나 12월 31일까지 포럼에서 <strong>리뷰 조건 없이 CHost Pro 라이선스</strong>를 무료로 발급받으실 수 있습니다.</p>
-        <p style="margin:0; font-size:13px; color:#94a3b8; line-height:1.55;"><strong>English:</strong> Apply on the forum by December 31 and receive a <strong>FREE CHost Pro License Key</strong> — no review required!</p>
+    <div class="event-banner" style="margin-top:24px; background:linear-gradient(135deg, rgba(16,185,129,0.12), rgba(56,189,248,0.12)); border:1px solid rgba(52,211,153,0.4); border-radius:16px; padding:24px 28px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:20px;">
+      <div style="flex:1 1 520px; min-width:0;">
+        <div style="display:inline-block; font-size:11.5px; font-weight:800; padding:3px 10px; border-radius:999px; background:rgba(16,185,129,0.18); color:#34d399; margin-bottom:8px;" data-i18n="ev_badge">🎁 YEAR-END PRO EVENT · 12월 31일까지 신청 전원 Pro 무료</div>
+        <h3 style="margin:0 0 8px; font-size:19px; font-weight:800; color:#f8fafc;" data-i18n="ev_title">12월 31일까지 신청하시는 모든 분께 CHost Pro 라이선스를 드립니다! (리뷰 조건 없음)</h3>
+        <p style="margin:0 0 6px; font-size:13.5px; color:#cbd5e1; line-height:1.6;" data-i18n="ev_desc">1~2GB 저가 VPS에서 CHost를 직접 사용해 보실 개인 개발자라면 누구나 12월 31일까지 포럼에서 <strong>리뷰 조건 없이 CHost Pro 라이선스</strong>를 무료로 발급받으실 수 있습니다.</p>
       </div>
-      <div style="display:flex; flex-direction:column; gap:8px; min-width:220px;">
-        <a href="https://forum.cmake.work/board/pro_apply" target="_blank" style="display:inline-flex; align-items:center; justify-content:center; gap:8px; padding:12px 18px; border-radius:10px; background:linear-gradient(135deg,#10b981,#0ea5e9); color:#fff; font-weight:800; font-size:13.5px; text-decoration:none;">👑 12/31 전원 Pro 신청 / Apply</a>
+      <div class="event-actions" style="display:flex; flex-direction:column; gap:8px; min-width:220px;">
+        <a href="https://forum.cmake.work/board/pro_apply" target="_blank" data-i18n="ev_apply_btn" style="display:inline-flex; align-items:center; justify-content:center; gap:8px; padding:12px 18px; border-radius:10px; background:linear-gradient(135deg,#10b981,#0ea5e9); color:#fff; font-weight:800; font-size:13.5px; text-decoration:none;">👑 12/31 전원 Pro 신청하기</a>
         <a href="mailto:info@cmake.work?subject=CHost%20Pro%20License%20Inquiry" style="display:inline-flex; align-items:center; justify-content:center; gap:8px; padding:9px 16px; border-radius:10px; border:1px solid rgba(148,163,184,0.35); background:rgba(15,23,42,0.75); color:#e2e8f0; font-weight:700; font-size:12.5px; text-decoration:none;">✉️ info@cmake.work</a>
       </div>
     </div>
@@ -527,11 +575,13 @@ async function startPolarProCheckout(plan, inputId, btn) {
 <script>
 const I18N = {
   ko: {
-    nav_home:"홈", nav_docs:"개발자 문서", nav_forum:"포럼 게시판",
+    nav_home:"홈", nav_docs:"개발자 문서", nav_sec:"보안 97점", nav_forum:"포럼 게시판", nav_pro_free:"Pro 무료 신청", nav_pro_badge:"Pro 무료 신청 <span style=\"font-size:11px;opacity:.9;font-weight:500;\">(12/31까지 심사 없음)</span>",
     hero_pill:"배포 5.7MB · 실행 약 8.0MB(20MB 미만) · MIT 오픈소스",
     hero_title:"Docker 없이, 1~2GB VPS에<br>바로 올리는 Rust 서버 패널",
     hero_desc:"1GB 저가 VPS에서도 가볍게 동작합니다. 11종 앱 원클릭 배포, 도메인·무료 SSL, 다중 PHP, 내장 DB 스튜디오, 5단계 신호등 점검까지 한 화면에서 제어하세요.",
-    btn_copy:"복사", btn_copied:"복사됨", btn_docs:"개발자 문서 보기", btn_forum:"포럼 게시판", btn_github:"소스코드 (GitHub)",
+    hero_pro_note:"🎁 12월 31일까지 신청하시는 모든 분께 CHost Pro 라이선스를 드립니다. (리뷰 조건 없음) · <a href=\"https://forum.cmake.work/board/pro_apply\" target=\"_blank\" style=\"color:#38bdf8; text-decoration:underline;\">Pro 신청하기 →</a>",
+    preview_title:"CHost v0.1.65 대시보드 미리보기", preview_badge:"대시보드 화면", preview_alt:"CHost v0.1.65 대시보드 실서버 화면",
+    btn_copy:"복사", btn_copied:"복사됨", btn_pro_free:"🎁 Pro 무료 신청 (12/31까지)", btn_docs:"개발자 문서 보기", btn_forum:"포럼 게시판", btn_github:"소스코드 (GitHub)",
     arch_title:"핵심 아키텍처", arch_sub:"불필요한 기능을 덜어내고 서버 운영의 95%를 차지하는 핵심 기능만 가볍게 담았습니다.",
     f1_t:"초경량 단일 바이너리 (의존성 제로)", f1_d:"Axum과 Tokio 기반 순수 Rust 단일 바이너리로 메모리 15~20MB 미만으로 동작합니다. 수백 MB에 달하는 파이썬 venv나 무거운 도커 데몬을 강제하지 않아 깨끗한 순정 서버를 100% 보존합니다.",
     f2_t:"도메인 및 SSL 자동화", f2_d:"/www/wwwroot 경로 기반 사이트 생성, Nginx 리버스 프록시 설정, Certbot HTTPS 발급을 클릭 한 번으로 처리합니다.",
@@ -546,6 +596,9 @@ const I18N = {
     tl_p_note:"💡 웹·DB·앱 장애 및 서버 이상 실시간 감지 · 100점은 핵심 운영 기준 충족을 뜻하며 외부 상호 감시는 Pro 멀티서버를 권장합니다.",
     sol_title:"원클릭 웹 프레임워크 & 커뮤니티 솔루션 지원",
     sol_sub:"전통의 그누보드부터 차세대 초고속 Rust 포럼까지, 복잡한 설정 없이 원클릭으로 즉시 설치하고 완벽하게 제어합니다.",
+    sol_forum_btn:"포럼 바로가기 ↗",
+    sol_crust_badge:"Rust 엔진 프레임워크", sol_cboard_badge:"PHP 프레임워크", sol_gnu5_badge:"대한민국 웹 표준", sol_gnu7_badge:"차세대 PHP 엔진",
+    sol_demo_btn:"데모보기", sol_gnu_btn:"그누보드 바로가기",
     sol_gnuboard5_t:"그누보드5 (Gnuboard 5)",
     sol_gnuboard5_d:"국내 커뮤니티 및 영카트 쇼핑몰의 표준! CHost 패널에서 Nginx rewrite 규칙을 자동 주입하며, 한글 세션 및 네이버/다음 SMTP 메일 발송까지 원클릭으로 완벽 세팅합니다.",
     sol_gnuboard7_t:"그누보드7 (Gnuboard 7)",
@@ -557,6 +610,7 @@ const I18N = {
     fw_all_title:"🧩 패널 사이트 생성 마법사 — 전체 원클릭 프레임워크 지원 (11종)",
     fw_all_sub:"도메인/서브도메인 생성 시 런타임·SSL·DB·리버스 프록시까지 한 번에 자동 구성",
     fw_wp_d:"최신 워드프레스 자동 다운로드, 퍼머링크 Nginx rewrite, MariaDB 자동 연동.",
+    fw_laravel_badge:"PHP · 공용 vendor",
     fw_laravel_d:"Composer 공용 vendor 캐싱으로 초고속 설치, public 루트·Nginx try_files 자동 설정.",
     fw_django_d:"Python 웹 앱 프로젝트 생성 및 systemd 데몬·Nginx 리버스 프록시 자동 연결.",
     fw_express_d:"초경량 Node.js API·웹 서버 엔트리 구성 및 포트 프록시·무중단 서비스 등록.",
@@ -574,14 +628,27 @@ const I18N = {
     c_r3_k:"다중 언어 앱 관리", c_r3_ch:"Rust/Python/Node/PHP 프리셋 내장", c_r3_aa:"개별 플러그인 설치 필요", c_r3_1p:"Docker 컨테이너 중심", c_r3_cp:"PHP 위주 (타 언어 제한적)",
     c_r4_k:"데이터베이스 조회", c_r4_ch:"내장 DB 스튜디오 (phpMyAdmin 불필요)", c_r4_aa:"phpMyAdmin 별도 설치 필요", c_r4_1p:"외부 컨테이너 추가 필요", c_r4_cp:"phpMyAdmin 번들",
     c_r5_k:"한국어 및 투명성", c_r5_ch:"네이티브 한국어 + 5개국어 / 오픈소스", c_r5_aa:"중국계 기반 / 번역투 UI", c_r5_1p:"중국계 기반 / 번역 지원", c_r5_cp:"영어 중심 / 폐쇄형 상용",
-    c_r6_k:"라이선스 및 비용", c_r6_ch:"MIT 오픈소스 무료 (Open-Core)", c_r6_aa:"기본 무료 + 일부 유료 플러그인", c_r6_1p:"기본 무료 + PRO 에디션", c_r6_cp:"월간 유료 라이선스 필수 (cPanel Solo 월 $32.99)"
+    c_r6_k:"라이선스 및 비용", c_r6_ch:"MIT 오픈소스 무료 (Open-Core)", c_r6_aa:"기본 무료 + 일부 유료 플러그인", c_r6_1p:"기본 무료 + PRO 에디션", c_r6_cp:"월간 유료 라이선스 필수 (cPanel Solo 월 $32.99)",
+    pro_sub:"멀티 서버 통합 관리 · S3/WebDAV 원격 백업 · AI 서버 닥터 · Git 롤백 센터 · 용량 다이어트",
+    pro_m_desc:"월간 구독 · 결제 즉시 이메일로 EdDSA 라이선스 키 자동 발급",
+    pro_email_ph:"라이선스 수신 이메일 입력",
+    pro_m_btn:"💳 Monthly 시작하기 (Polar Sandbox)",
+    pro_rec:"추천",
+    pro_y_desc:"연간 구독 · 약 27% 할인 + 우선 기술 지원 포함",
+    pro_y_btn:"👑 Yearly 시작하기 (Polar Sandbox)",
+    ev_badge:"🎁 YEAR-END PRO EVENT · 12월 31일까지 신청 전원 Pro 무료",
+    ev_title:"12월 31일까지 신청하시는 모든 분께 CHost Pro 라이선스를 드립니다! (리뷰 조건 없음)",
+    ev_desc:"1~2GB 저가 VPS에서 CHost를 직접 사용해 보실 개인 개발자라면 누구나 12월 31일까지 포럼에서 <strong>리뷰 조건 없이 CHost Pro 라이선스</strong>를 무료로 발급받으실 수 있습니다.",
+    ev_apply_btn:"👑 12/31 전원 Pro 신청하기"
   },
   en: {
-    nav_home:"Home", nav_docs:"Developer Docs", nav_forum:"Forum",
+    nav_home:"Home", nav_docs:"Developer Docs", nav_sec:"97/100 Security", nav_forum:"Forum", nav_pro_free:"Free Pro", nav_pro_badge:"Free Pro <span style=\"font-size:11px;opacity:.9;font-weight:500;\">(No review by 12/31)</span>",
     hero_pill:"5.7MB Binary · ~8.0MB RAM (<20MB) · MIT Open Source",
     hero_title:"Lightweight Rust Server Panel<br>Built for 1-2GB VPS Without Docker",
     hero_desc:"Runs smoothly even on a 1GB VPS. One-click 11 app presets, domain &amp; free SSL, multi-PHP, built-in DB studio, and 5-tier health checks in one screen.",
-    btn_copy:"Copy", btn_copied:"Copied", btn_docs:"Read Docs", btn_forum:"Community Forum", btn_github:"Source (GitHub)",
+    hero_pro_note:"🎁 Free CHost Pro License for everyone applying by Dec 31 (no review required) · <a href=\"https://forum.cmake.work/board/pro_apply\" target=\"_blank\" style=\"color:#38bdf8; text-decoration:underline;\">Apply for Pro →</a>",
+    preview_title:"CHost v0.1.65 Dashboard Preview", preview_badge:"Live Panel UI", preview_alt:"CHost v0.1.65 Live Server Dashboard",
+    btn_copy:"Copy", btn_copied:"Copied", btn_pro_free:"🎁 Free Pro License (by 12/31)", btn_docs:"Read Docs", btn_forum:"Community Forum", btn_github:"Source (GitHub)",
     arch_title:"Core Architecture", arch_sub:"Focused on the essential 95% of daily server operations without heavy overhead.",
     f1_t:"Ultra-Light Single Binary", f1_d:"Built with Axum and Tokio using under 20MB RAM with no Python or Docker daemon required.",
     f2_t:"Domain & SSL Automation", f2_d:"Create sites under /www/wwwroot, generate Nginx reverse proxies, and issue Certbot SSL in one click.",
@@ -596,6 +663,9 @@ const I18N = {
     tl_p_note:"💡 Real-time web, DB & app anomaly detection · 100 pts indicates core operational readiness; Pro Multi-Server is recommended for external cross-node monitoring.",
     sol_title:"One-Click Web Solutions & Framework Support",
     sol_sub:"From legacy Gnuboard to next-generation high-speed Rust forums, install and manage solutions effortlessly in one click.",
+    sol_forum_btn:"Visit Forum ↗",
+    sol_crust_badge:"Rust Engine Framework", sol_cboard_badge:"PHP Framework", sol_gnu5_badge:"Korean Web Standard", sol_gnu7_badge:"Next-Gen PHP Engine",
+    sol_demo_btn:"Live Demo", sol_gnu_btn:"Visit Gnuboard",
     sol_gnuboard5_t:"Gnuboard 5",
     sol_gnuboard5_d:"The standard for Korean communities & YoungCart e-commerce! Auto-configured Nginx rewrites, Korean sessions, and Naver SMTP integration.",
     sol_gnuboard7_t:"Gnuboard 7",
@@ -607,6 +677,7 @@ const I18N = {
     fw_all_title:"🧩 Site Creation Wizard — All 11 One-Click Frameworks",
     fw_all_sub:"Provision runtime, SSL, DB, and Nginx reverse proxy in a single click for any domain or subdomain",
     fw_wp_d:"Auto-downloads latest WordPress with Nginx rewrite rules and MariaDB integration.",
+    fw_laravel_badge:"PHP · Shared vendor",
     fw_laravel_d:"Ultra-fast setup via shared Composer vendor cache, public docroot, and try_files.",
     fw_django_d:"Python web project provisioning with systemd daemon & Nginx reverse proxy.",
     fw_express_d:"Lightweight Node.js API/web entry setup with port proxy & background service.",
@@ -616,20 +687,35 @@ const I18N = {
     fw_comm_d:"All 4 featured solutions above (CRust, CBoard, Gnuboard 5/7) are also 1-click ready.", 
     cmp_title:"Comparison with Popular Panels", cmp_sub:"Architectural advantages of CHost compared to aaPanel, 1Panel, and cPanel.",
     c_col_item:"Feature",
-    c_r1_k:"Core Engine & RAM", c_r1_ch:"Single Rust Binary (< 20MB)", c_r1_aa:"Python Daemon (150MB+)", c_r1_1p:"Go + Docker Required (200MB+)", c_r1_cp:"Perl / Commercial (500MB+)",
-    c_r0_k:"Install Footprint", c_r0_ch:"2.6MB archive / ~6MB installed", c_r0_aa:"300 - 500MB+", c_r0_1p:"500MB - 1GB+ (with Docker)", c_r0_cp:"3 - 5GB+",
+    c_r1_k:"Core Engine & RAM", c_r1_ch:"Single Rust Binary (~8.0MB RAM, <20MB)", c_r1_aa:"Python Daemon (~60MB+)", c_r1_1p:"Go + Docker Required (200MB+)", c_r1_cp:"Perl / Commercial (500MB+)",
+    c_r0_k:"Install Footprint", c_r0_ch:"5.7MB archive / ~8.0MB running", c_r0_aa:"300 - 500MB+", c_r0_1p:"500MB - 1GB+ (with Docker)", c_r0_cp:"3 - 5GB+",
+    c_r7_k:"Security & Telemetry", c_r7_ch:"100% Korean Open Source (Zero external telemetry)", c_r7_aa:"Opaque external telemetry concerns", c_r7_1p:"China-based open source", c_r7_cp:"US proprietary commercial",
+    c_r8_k:"Korean Web (Gnuboard 5/7)", c_r8_ch:"Gnuboard 5/7 auto-setup & Naver SMTP ready", c_r8_aa:"Manual rewrite & session tweaks needed", c_r8_1p:"Container isolation adds setup friction", c_r8_cp:"WordPress / Western web focused",
     c_r2_k:"Multi-PHP Setup", c_r2_ch:"APT Package (10-20s)", c_r2_aa:"Source Compile (10+ min)", c_r2_1p:"Container Image", c_r2_cp:"EasyApache Packages",
     c_r3_k:"Multi-Language Apps", c_r3_ch:"Built-in Rust/Python/Node/PHP Presets", c_r3_aa:"Separate Plugins Required", c_r3_1p:"Docker-centric", c_r3_cp:"PHP-focused",
     c_r4_k:"Database Management", c_r4_ch:"Built-in DB Studio (No phpMyAdmin)", c_r4_aa:"Requires phpMyAdmin", c_r4_1p:"Requires Extra Container", c_r4_cp:"Bundled phpMyAdmin",
     c_r5_k:"i18n & Transparency", c_r5_ch:"5 Languages / Open Source", c_r5_aa:"China-based / Machine Translation", c_r5_1p:"China-based / Translated", c_r5_cp:"English-first / Proprietary",
-    c_r6_k:"License & Cost", c_r6_ch:"MIT Open Source (Open-Core)", c_r6_aa:"Freemium + Paid Plugins", c_r6_1p:"Freemium + PRO Edition", c_r6_cp:"Monthly Paid License"
+    c_r6_k:"License & Cost", c_r6_ch:"MIT Open Source (Open-Core)", c_r6_aa:"Freemium + Paid Plugins", c_r6_1p:"Freemium + PRO Edition", c_r6_cp:"Monthly Paid License ($32.99/mo+)",
+    pro_sub:"Multi-Server Management · S3/WebDAV Remote Backup · AI Server Doctor · Git Rollback · Disk Diet",
+    pro_m_desc:"Monthly subscription · Instant EdDSA license key delivery via email",
+    pro_email_ph:"Enter email for license delivery",
+    pro_m_btn:"💳 Start Monthly (Polar Sandbox)",
+    pro_rec:"Recommended",
+    pro_y_desc:"Annual subscription · ~27% off + priority technical support",
+    pro_y_btn:"👑 Start Yearly (Polar Sandbox)",
+    ev_badge:"🎁 YEAR-END PRO EVENT · Free Pro for all applicants until Dec 31",
+    ev_title:"Get a FREE CHost Pro License by applying before December 31! (No review required)",
+    ev_desc:"Any solo developer running CHost on a 1-2GB VPS can apply on the forum by Dec 31 to receive a <strong>FREE CHost Pro License Key</strong> with zero review conditions.",
+    ev_apply_btn:"👑 Apply for Free Pro (by 12/31)"
   },
   ja: {
-    nav_home:"ホーム", nav_docs:"開発者ドキュメント", nav_forum:"フォーラム",
-    hero_pill:"Rust Single Binary · Open Source Server Panel",
-    hero_title:"軽量でシンプルな<br>韓国発モダンWebサーバーパネル",
-    hero_desc:"重い依存関係なしで単一Rustバイナリとして動作します。ドメイン接続、SSL証明書、PHP複数バージョン切替、Rust/Python/Nodeアプリ管理、内蔵DBスタジオを一画面で提供します。",
-    btn_copy:"コピー", btn_copied:"コピー完了", btn_docs:"ドキュメント", btn_forum:"フォーラム", btn_github:"GitHub",
+    nav_home:"ホーム", nav_docs:"開発者ドキュメント", nav_sec:"セキュリティ97点", nav_forum:"フォーラム", nav_pro_free:"Pro無料申請", nav_pro_badge:"Pro無料申請 <span style=\"font-size:11px;opacity:.9;font-weight:500;\">(12/31まで審査なし)</span>",
+    hero_pill:"配布 5.7MB · 実行 約8.0MB (20MB未満) · MITオープンソース",
+    hero_title:"Docker不要、1〜2GB VPSに<br>そのまま載るRustサーバーパネル",
+    hero_desc:"1GBの低価格VPSでも軽快に動作します。11種のワンクリック導入、ドメイン・無料SSL、複数PHP、内蔵DBスタジオ、5段階シグナル診断を1画面で管理できます。",
+    hero_pro_note:"🎁 12月31日までのお申し込みで全員にCHost Proライセンスを無料進呈（レビュー条件なし） · <a href=\"https://forum.cmake.work/board/pro_apply\" target=\"_blank\" style=\"color:#38bdf8; text-decoration:underline;\">Proを申し込む →</a>",
+    preview_title:"CHost v0.1.65 ダッシュボードプレビュー", preview_badge:"ダッシュボード画面", preview_alt:"CHost v0.1.65 実サーバーダッシュボード画面",
+    btn_copy:"コピー", btn_copied:"コピー完了", btn_pro_free:"🎁 Pro無料申請 (12/31まで)", btn_docs:"ドキュメント", btn_forum:"フォーラム", btn_github:"GitHub",
     arch_title:"コアアーキテクチャ", arch_sub:"不要な機能を省き、日常のサーバー運用に必要な核心機能だけを軽量に実装しました。",
     f1_t:"超軽量単一バイナリ", f1_d:"AxumとTokioベースでメモリ20MB未満で動作し、PythonやDockerを強制しません。",
     f2_t:"ドメイン・SSL自動化", f2_d:"/www/wwwrootベースでサイト作成、Nginx設定、Certbot SSL発行をワンクリックで実行します。",
@@ -642,9 +728,23 @@ const I18N = {
     tl_p_badge:"🟢 完全安全", tl_p_sum:"すべてのサービスとセキュリティが安全に稼働しています。", tl_p_tag:"リアルタイム9項目 · 1クリック解決",
     tl_i1:"サイト・サービス", tl_i2:"ディスク容量", tl_i3:"CPU・メモリ", tl_i4:"SSL証明書", tl_i5:"ファイアウォール", tl_i6:"管理者ログイン保護", tl_i7:"自動バックアップ", tl_i8:"外部通知チャネル", tl_i9:"パネル最新バージョン",
     tl_p_note:"💡 Web・DB・アプリ障害とサーバー異常をリアルタイム検知 · 100点は主要運用基準の達成を示し、外部相互監視にはProマルチサーバーを推奨します。",
+    sol_title:"ワンクリックWebフレームワーク & コミュニティ対応",
+    sol_sub:"定番のGnuboardから次世代の超高速Rustフォーラムまで、複雑な設定なしでワンクリック導入・管理できます。",
+    sol_forum_btn:"フォーラムへ ↗",
+    sol_crust_badge:"Rustエンジン", sol_cboard_badge:"PHPフレームワーク", sol_gnu5_badge:"韓国Web標準", sol_gnu7_badge:"次世代PHPエンジン",
+    sol_demo_btn:"デモを見る", sol_gnu_btn:"Gnuboard公式へ",
+    sol_gnuboard5_t:"Gnuboard 5",
+    sol_gnuboard5_d:"韓国コミュニティ・ECの標準！Nginx rewrite自動注入、セッション設定、Naver/Daum SMTP送信までワンクリックで最適化します。",
+    sol_gnuboard7_t:"Gnuboard 7",
+    sol_gnuboard7_d:"最新PHP 8.x環境に最適化された次世代Gnuboard導入に対応。強固なセキュリティ規格と高速DB設計を安定稼働させます。",
+    sol_crust_t:"CRust",
+    sol_crust_d:"単一バイナリで動く次世代Rustフォーラム！FTS5全文検索、メモリ15MBの超省エネ、Supervisor自動登録で無停止運用が可能です。",
+    sol_cboard_t:"CBoard",
+    sol_cboard_d:"モダンUIとダーク/ライトモード対応！仮想ホストとMariaDB自動連携で数クリックですぐにコミュニティを開設できます。",
     fw_all_title:"🧩 サイト作成ウィザード — 全11種ワンクリックフレームワーク対応",
     fw_all_sub:"ドメイン作成時にランタイム・SSL・DB・リバースプロキシを一括自動構成",
     fw_wp_d:"最新WordPress自動取得、Nginxパーマリンクrewrite、MariaDB自動連携。",
+    fw_laravel_badge:"PHP · 共通vendor",
     fw_laravel_d:"Composer共通vendorキャッシュで高速導入、publicルート・try_files自動設定。",
     fw_django_d:"Pythonアプリ構築とsystemd常駐・Nginxリバースプロキシを自動接続。",
     fw_express_d:"軽量Node.js API/Web構成とポートプロキシ・サービス登録を自動化。",
@@ -654,20 +754,35 @@ const I18N = {
     fw_comm_d:"上記4種のコミュニティ(CRust・CBoard・Gnuboard 5/7)も同様に1クリック対応。",
     cmp_title:"主要パネルとの比較", cmp_sub:"aaPanel、1Panel、cPanelと比較したCHostの構造的な強みです。",
     c_col_item:"比較項目",
-    c_r1_k:"コアとメモリ", c_r1_ch:"Rust単一バイナリ (20MB未満)", c_r1_aa:"Python常駐 (150MB以上)", c_r1_1p:"Go + Docker必須 (200MB以上)", c_r1_cp:"Perl/商用 (500MB以上)",
-    c_r0_k:"基本インストール容量", c_r0_ch:"圧縮 2.6MB / 展開後 約6MB", c_r0_aa:"300〜500MB以上", c_r0_1p:"500MB〜1GB以上 (Docker含む)", c_r0_cp:"3〜5GB以上",
+    c_r1_k:"コアとメモリ", c_r1_ch:"Rust単一バイナリ (約8.0MB / 20MB未満)", c_r1_aa:"Python常駐 (約60MB+)", c_r1_1p:"Go + Docker必須 (200MB以上)", c_r1_cp:"Perl/商用 (500MB以上)",
+    c_r0_k:"基本インストール容量", c_r0_ch:"圧縮 5.7MB / 実行 約8.0MB", c_r0_aa:"300〜500MB以上", c_r0_1p:"500MB〜1GB以上 (Docker含む)", c_r0_cp:"3〜5GB以上",
+    c_r7_k:"セキュリティ・テレメトリ", c_r7_ch:"100%韓国発OSS (外部テレメトリ通信ゼロ)", c_r7_aa:"不透明な外部通信・収集の懸念", c_r7_1p:"中国系OSS基盤", c_r7_cp:"米国系クローズド商用",
+    c_r8_k:"韓国Web (Gnuboard 5/7)", c_r8_ch:"Gnuboard 5/7自動構築 & Naver SMTP最適化", c_r8_aa:"rewrite手動設定・セッション調整が必要", c_r8_1p:"コンテナ分離で導入が煩雑", c_r8_cp:"WordPress等海外Web中心",
     c_r2_k:"PHP複数バージョン", c_r2_ch:"APT高速導入 (10〜20秒)", c_r2_aa:"ソースビルド (10分以上)", c_r2_1p:"コンテナベース", c_r2_cp:"EasyApache",
     c_r3_k:"多言語アプリ管理", c_r3_ch:"Rust/Python/Node/PHP標準対応", c_r3_aa:"プラグイン追加が必要", c_r3_1p:"Docker中心", c_r3_cp:"PHP中心",
     c_r4_k:"DB管理", c_r4_ch:"内蔵DBスタジオ (phpMyAdmin不要)", c_r4_aa:"phpMyAdmin別途必要", c_r4_1p:"追加コンテナ必要", c_r4_cp:"phpMyAdmin同梱",
     c_r5_k:"多言語と透明性", c_r5_ch:"5言語標準対応 / オープンソース", c_r5_aa:"中国系ベース", c_r5_1p:"中国系ベース", c_r5_cp:"英語中心 / 商用",
-    c_r6_k:"ライセンス", c_r6_ch:"MITオープンソース無料", c_r6_aa:"一部有料プラグイン", c_r6_1p:"PRO版あり", c_r6_cp:"月額ライセンス必須"
+    c_r6_k:"ライセンス", c_r6_ch:"MITオープンソース無料 (Open-Core)", c_r6_aa:"一部有料プラグイン", c_r6_1p:"PRO版あり", c_r6_cp:"月額ライセンス必須 ($32.99/月〜)",
+    pro_sub:"マルチサーバー統合管理 · S3/WebDAV遠隔バックアップ · AIサーバー診断 · Gitロールバック · 容量ダイエット",
+    pro_m_desc:"月額プラン · 決済完了後メールでEdDSAライセンスキーを即時発行",
+    pro_email_ph:"ライセンス受信メールアドレスを入力",
+    pro_m_btn:"💳 Monthlyを始める (Polar Sandbox)",
+    pro_rec:"おすすめ",
+    pro_y_desc:"年額プラン · 約27%割引 + 優先技術サポート付き",
+    pro_y_btn:"👑 Yearlyを始める (Polar Sandbox)",
+    ev_badge:"🎁 YEAR-END PRO EVENT · 12月31日まで応募者全員Pro無料",
+    ev_title:"12月31日までにお申し込みの全員にCHost Proライセンスを無料進呈！（レビュー条件なし）",
+    ev_desc:"1〜2GBの低価格VPSでCHostをご利用いただく個人開発者なら、12月31日までフォーラムから<strong>レビュー条件なしでCHost Proライセンス</strong>を無料取得できます。",
+    ev_apply_btn:"👑 12/31まで無料Proを申し込む"
   },
   "zh-CN": {
-    nav_home:"首页", nav_docs:"开发文档", nav_forum:"社区论坛",
-    hero_pill:"Rust Single Binary · Open Source Server Panel",
-    hero_title:"轻量简洁的<br>韩系现代 Web 服务器管理面板",
-    hero_desc:"基于单一 Rust 二进制运行，无需繁重依赖。一站式管理域名、SSL 证书、多版本 PHP 切换、Rust/Python/Node 应用及内置多数据库工作室。",
-    btn_copy:"复制", btn_copied:"已复制", btn_docs:"查看文档", btn_forum:"社区论坛", btn_github:"GitHub 源码",
+    nav_home:"首页", nav_docs:"开发文档", nav_sec:"安全评分97", nav_forum:"社区论坛", nav_pro_free:"免费申请 Pro", nav_pro_badge:"免费申请 Pro <span style=\"font-size:11px;opacity:.9;font-weight:500;\">(12/31前免审核)</span>",
+    hero_pill:"安装包 5.7MB · 运行约 8.0MB (<20MB) · MIT 开源",
+    hero_title:"无需 Docker，轻松部署到<br>1~2GB VPS 的 Rust 服务器面板",
+    hero_desc:"在 1GB 轻量 VPS 上也能流畅运行。一键部署 11 种应用、域名与免费 SSL、多版本 PHP、内置数据库工作室及 5 级红绿灯体检。",
+    hero_pro_note:"🎁 12月31日前申请的所有用户均免费获赠 CHost Pro 授权（无评测条件） · <a href=\"https://forum.cmake.work/board/pro_apply\" target=\"_blank\" style=\"color:#38bdf8; text-decoration:underline;\">立即申请 Pro →</a>",
+    preview_title:"CHost v0.1.65 控制台预览", preview_badge:"实时面板界面", preview_alt:"CHost v0.1.65 实机控制台界面",
+    btn_copy:"复制", btn_copied:"已复制", btn_pro_free:"🎁 免费申请 Pro (12/31前)", btn_docs:"查看文档", btn_forum:"社区论坛", btn_github:"GitHub 源码",
     arch_title:"核心架构", arch_sub:"去除冗余组件，专注于日常服务器运维 95% 的核心需求。",
     f1_t:"超轻量单一二进制", f1_d:"基于 Axum 与 Tokio 构建，内存占用低于 20MB，不强制依赖 Python 或 Docker。",
     f2_t:"域名与 SSL 自动化", f2_d:"基于 /www/wwwroot 创建站点，一键配置 Nginx 反向代理与 Certbot HTTPS 证书。",
@@ -680,9 +795,23 @@ const I18N = {
     tl_p_badge:"🟢 完全安全", tl_p_sum:"所有服务与安全防护均在安全运行中。", tl_p_tag:"实时9项检测 · 一键修复",
     tl_i1:"站点与服务", tl_i2:"磁盘空间", tl_i3:"CPU 与内存", tl_i4:"SSL 安全证书", tl_i5:"防火墙 (UFW)", tl_i6:"登录安全防护", tl_i7:"定时自动备份", tl_i8:"外部通知渠道", tl_i9:"面板最新版本",
     tl_p_note:"💡 实时检测 Web、数据库、应用故障与服务器异常 · 100 分代表满足核心运维基准，跨主机外部互监建议使用 Pro 多服务器版。",
+    sol_title:"一键 Web 框架与社区系统支持",
+    sol_sub:"从经典 Gnuboard 到新一代高速 Rust 论坛，无需繁琐配置即可一键部署并完全掌控。",
+    sol_forum_btn:"前往论坛 ↗",
+    sol_crust_badge:"Rust 引擎框架", sol_cboard_badge:"PHP 框架", sol_gnu5_badge:"韩国 Web 标准", sol_gnu7_badge:"新一代 PHP 引擎",
+    sol_demo_btn:"查看演示", sol_gnu_btn:"前往 Gnuboard",
+    sol_gnuboard5_t:"Gnuboard 5",
+    sol_gnuboard5_d:"韩国社区与 YoungCart 商城标准！自动注入 Nginx 伪静态规则，一键优化韩文会话与 Naver/Daum SMTP 邮件发送。",
+    sol_gnuboard7_t:"Gnuboard 7",
+    sol_gnuboard7_d:"针对最新 PHP 8.x 环境优化的新一代 Gnuboard！稳定驱动强化的安全规范与高速数据库查询架构。",
+    sol_crust_t:"CRust",
+    sol_crust_d:"单一二进制驱动的新一代高性能 Rust 论坛框架！支持 FTS5 实时全文检索，仅占 15MB 内存并自动托管守护进程。",
+    sol_cboard_t:"CBoard",
+    sol_cboard_d:"支持深色/浅色主题的现代社区系统！通过 CHost 虚拟主机与 MariaDB 自动联动，几步点击即可快速上线。",
     fw_all_title:"🧩 建站向导 — 面板内置全部 11 种一键框架支持",
     fw_all_sub:"创建域名或子域名时一次性自动配置运行环境、SSL、数据库与反向代理",
     fw_wp_d:"自动下载最新 WordPress、配置 Nginx 伪静态规则并联动 MariaDB。",
+    fw_laravel_badge:"PHP · 共享 vendor",
     fw_laravel_d:"通过共享 Composer vendor 缓存极速安装，自动配置 public 目录与 try_files。",
     fw_django_d:"自动构建 Python Web 项目并绑定 systemd 守护进程与 Nginx 反向代理。",
     fw_express_d:"一键生成轻量 Node.js API/Web 入口并自动配置端口代理与后台托管。",
@@ -692,20 +821,35 @@ const I18N = {
     fw_comm_d:"上方 4 款社区/论坛系统（CRust、CBoard、Gnuboard 5/7）同样支持一键部署。",
     cmp_title:"与主流面板对比", cmp_sub:"相比 aaPanel、1Panel 和 cPanel，CHost 的核心结构优势如下。",
     c_col_item:"对比项",
-    c_r1_k:"核心引擎与内存", c_r1_ch:"Rust 单一二进制 (< 20MB)", c_r1_aa:"Python 守护进程 (150MB+)", c_r1_1p:"Go + 依赖 Docker (200MB+)", c_r1_cp:"Perl / 商业版 (500MB+)",
-    c_r0_k:"基础安装体积", c_r0_ch:"安装包 2.6MB / 解压约 6MB", c_r0_aa:"300 ~ 500MB 以上", c_r0_1p:"500MB ~ 1GB 以上 (含 Docker)", c_r0_cp:"3 ~ 5GB 以上",
+    c_r1_k:"核心引擎与内存", c_r1_ch:"Rust 单一二进制 (约 8.0MB / <20MB)", c_r1_aa:"Python 守护进程 (约 60MB+)", c_r1_1p:"Go + 依赖 Docker (200MB+)", c_r1_cp:"Perl / 商业版 (500MB+)",
+    c_r0_k:"基础安装体积", c_r0_ch:"安装包 5.7MB / 运行约 8.0MB", c_r0_aa:"300 ~ 500MB 以上", c_r0_1p:"500MB ~ 1GB 以上 (含 Docker)", c_r0_cp:"3 ~ 5GB 以上",
+    c_r7_k:"安全与遥测隐私", c_r7_ch:"100% 开源透明（零外部遥测请求）", c_r7_aa:"存在不透明外部遥测与数据收集担忧", c_r7_1p:"商业生态开源方案", c_r7_cp:"美国闭源商业软件",
+    c_r8_k:"韩国 Web (Gnuboard 5/7)", c_r8_ch:"支持 Gnuboard 5/7 一键部署与 Naver SMTP 优化", c_r8_aa:"需手动配置伪静态与会话兼容", c_r8_1p:"容器隔离导致配置繁琐", c_r8_cp:"以 WordPress 等欧美应用为主",
     c_r2_k:"多版本 PHP 安装", c_r2_ch:"APT 软件包 10~20 秒完成", c_r2_aa:"源码编译 (通常 10 分钟以上)", c_r2_1p:"容器镜像方式", c_r2_cp:"EasyApache",
     c_r3_k:"多语言应用管理", c_r3_ch:"内置 Rust/Python/Node/PHP 预设", c_r3_aa:"需安装独立插件", c_r3_1p:"以 Docker 容器为主", c_r3_cp:"以 PHP 为主",
     c_r4_k:"数据库管理", c_r4_ch:"内置 DB 工作室 (无需 phpMyAdmin)", c_r4_aa:"需单独安装 phpMyAdmin", c_r4_1p:"需额外容器", c_r4_cp:"内置 phpMyAdmin",
     c_r5_k:"多语言与透明度", c_r5_ch:"5 种语言原生支持 / 开源", c_r5_aa:"商业插件生态", c_r5_1p:"开源 + 商业版", c_r5_cp:"英文为主 / 闭源",
-    c_r6_k:"授权与费用", c_r6_ch:"MIT 开源免费 (Open-Core)", c_r6_aa:"基础免费 + 付费插件", c_r6_1p:"基础免费 + PRO 版", c_r6_cp:"需按月付费订阅"
+    c_r6_k:"授权与费用", c_r6_ch:"MIT 开源免费 (Open-Core)", c_r6_aa:"基础免费 + 付费插件", c_r6_1p:"基础免费 + PRO 版", c_r6_cp:"需按月付费订阅 ($32.99/月起)",
+    pro_sub:"多服务器统一管理 · S3/WebDAV 远程备份 · AI 服务器医生 · Git 回滚中心 · 空间瘦身",
+    pro_m_desc:"按月订阅 · 支付后立即通过邮件自动发送 EdDSA 授权密钥",
+    pro_email_ph:"输入接收授权的邮箱地址",
+    pro_m_btn:"💳 开启 Monthly (Polar Sandbox)",
+    pro_rec:"推荐",
+    pro_y_desc:"按年订阅 · 约享 7.3 折优惠 + 优先技术支持",
+    pro_y_btn:"👑 开启 Yearly (Polar Sandbox)",
+    ev_badge:"🎁 YEAR-END PRO EVENT · 12月31日前申请全员免费送 Pro",
+    ev_title:"12月31日前申请的所有用户均可免费获得 CHost Pro 授权！（无评测要求）",
+    ev_desc:"只要是在 1~2GB 轻量 VPS 上使用 CHost 的个人开发者，12月31日前在论坛申请即可<strong>无评测条件免费领取 CHost Pro 授权密钥</strong>。",
+    ev_apply_btn:"👑 12/31 前免费申请 Pro"
   },
   es: {
-    nav_home:"Inicio", nav_docs:"Documentación", nav_forum:"Foro",
-    hero_pill:"Rust Single Binary · Open Source Server Panel",
-    hero_title:"Panel de Servidor Moderno<br>K-Style, Ligero y Sencillo",
-    hero_desc:"Funciona como un único binario en Rust sin dependencias pesadas. Gestiona dominios, SSL, cambio de versión PHP, apps Rust/Python/Node y estudio Multi-DB integrado.",
-    btn_copy:"Copiar", btn_copied:"Copiado", btn_docs:"Ver Docs", btn_forum:"Foro", btn_github:"GitHub",
+    nav_home:"Inicio", nav_docs:"Documentación", nav_sec:"Seguridad 97", nav_forum:"Foro", nav_pro_free:"Pro Gratis", nav_pro_badge:"Pro Gratis <span style=\"font-size:11px;opacity:.9;font-weight:500;\">(Sin reseña 31/12)</span>",
+    hero_pill:"Binario 5.7MB · ~8.0MB RAM (<20MB) · MIT Open Source",
+    hero_title:"Panel de Servidor en Rust<br>para VPS de 1-2GB sin Docker",
+    hero_desc:"Funciona con fluidez incluso en VPS de 1GB. 11 apps en 1 clic, dominio y SSL gratis, multi-PHP, estudio DB integrado y semáforo de salud en 5 niveles.",
+    hero_pro_note:"🎁 Licencia CHost Pro GRATIS para todos los que soliciten antes del 31 de dic (sin reseña obligatoria) · <a href=\"https://forum.cmake.work/board/pro_apply\" target=\"_blank\" style=\"color:#38bdf8; text-decoration:underline;\">Solicitar Pro →</a>",
+    preview_title:"Vista Previa del Panel CHost v0.1.65", preview_badge:"Interfaz en Vivo", preview_alt:"Panel de CHost v0.1.65 en Servidor Real",
+    btn_copy:"Copiar", btn_copied:"Copiado", btn_pro_free:"🎁 Pro Gratis (hasta 31/12)", btn_docs:"Ver Docs", btn_forum:"Foro", btn_github:"GitHub",
     arch_title:"Arquitectura Principal", arch_sub:"Diseñado para cubrir el 95% de las tareas diarias de servidor sin sobrecarga.",
     f1_t:"Binario Único Ultraligero", f1_d:"Construido con Axum y Tokio usando menos de 20MB de RAM, sin exigir Python ni Docker.",
     f2_t:"Dominios y SSL Automáticos", f2_d:"Crea sitios en /www/wwwroot, configura Nginx y emite certificados Certbot en un clic.",
@@ -718,9 +862,23 @@ const I18N = {
     tl_p_badge:"🟢 Todo Seguro", tl_p_sum:"Todos los servicios y protecciones funcionan de forma segura.", tl_p_tag:"9 Chequeos en Vivo · 1-Clic",
     tl_i1:"Sitios y Servicios", tl_i2:"Espacio en Disco", tl_i3:"CPU y Memoria", tl_i4:"Certificados SSL", tl_i5:"Firewall (UFW)", tl_i6:"Protección de Acceso", tl_i7:"Copia Automática", tl_i8:"Canales de Alerta", tl_i9:"Versión del Panel",
     tl_p_note:"💡 Detección en tiempo real de fallos Web, BD y apps · 100 pts indica cumplimiento operativo clave; se recomienda Pro Multi-Server para monitoreo externo cruzado.",
+    sol_title:"Soluciones Web y Frameworks en 1 Clic",
+    sol_sub:"Desde el clásico Gnuboard hasta foros Rust ultrarrápidos de nueva generación, instala y gestiona todo en un clic.",
+    sol_forum_btn:"Ir al Foro ↗",
+    sol_crust_badge:"Framework Rust", sol_cboard_badge:"Framework PHP", sol_gnu5_badge:"Estándar Web Coreano", sol_gnu7_badge:"Motor PHP Nueva Gen",
+    sol_demo_btn:"Ver Demo", sol_gnu_btn:"Ir a Gnuboard",
+    sol_gnuboard5_t:"Gnuboard 5",
+    sol_gnuboard5_d:"¡El estándar de comunidades y comercio en Corea! Reglas Nginx rewrite automáticas, sesiones coreanas y SMTP Naver en 1 clic.",
+    sol_gnuboard7_t:"Gnuboard 7",
+    sol_gnuboard7_d:"Optimizado para entornos PHP 8.x modernos con seguridad avanzada y arquitectura de base de datos acelerada.",
+    sol_crust_t:"CRust",
+    sol_crust_d:"Foro Rust de alto rendimiento en un solo binario con búsqueda FTS5 en tiempo real, <15MB RAM y servicio systemd automático.",
+    sol_cboard_t:"CBoard",
+    sol_cboard_d:"Motor de comunidad moderno con tema claro/oscuro, vhost instantáneo y enlace automático con MariaDB en 1 clic.",
     fw_all_title:"🧩 Asistente de Sitios — Los 11 Frameworks en 1 Clic",
     fw_all_sub:"Configura runtime, SSL, base de datos y proxy inverso Nginx al instante",
     fw_wp_d:"Descarga automática de WordPress, reglas rewrite de Nginx e integración MariaDB.",
+    fw_laravel_badge:"PHP · Vendor compartido",
     fw_laravel_d:"Instalación ultrarrápida con caché compartida Composer vendor y try_files.",
     fw_django_d:"Proyecto Python web con servicio systemd y proxy inverso Nginx automático.",
     fw_express_d:"Configuración ligera Node.js API/Web con proxy de puerto y servicio continuo.",
@@ -730,30 +888,84 @@ const I18N = {
     fw_comm_d:"Las 4 soluciones comunitarias superiores (CRust, CBoard, Gnuboard 5/7) también en 1 clic.",
     cmp_title:"Comparación con Otros Paneles", cmp_sub:"Ventajas estructurales de CHost frente a aaPanel, 1Panel y cPanel.",
     c_col_item:"Característica",
-    c_r1_k:"Motor y Memoria", c_r1_ch:"Binario único Rust (< 20MB)", c_r1_aa:"Demonio Python (150MB+)", c_r1_1p:"Go + Docker (200MB+)", c_r1_cp:"Perl / Comercial (500MB+)",
-    c_r0_k:"Tamaño de Instalación", c_r0_ch:"2.6MB comprimido / ~6MB instalado", c_r0_aa:"300 - 500MB+", c_r0_1p:"500MB - 1GB+ (con Docker)", c_r0_cp:"3 - 5GB+",
+    c_r1_k:"Motor y Memoria", c_r1_ch:"Binario único Rust (~8.0MB / <20MB)", c_r1_aa:"Demonio Python (~60MB+)", c_r1_1p:"Go + Docker (200MB+)", c_r1_cp:"Perl / Comercial (500MB+)",
+    c_r0_k:"Tamaño de Instalación", c_r0_ch:"5.7MB comprimido / ~8.0MB en uso", c_r0_aa:"300 - 500MB+", c_r0_1p:"500MB - 1GB+ (con Docker)", c_r0_cp:"3 - 5GB+",
+    c_r7_k:"Seguridad y Telemetría", c_r7_ch:"100% Código Abierto (Cero telemetría externa)", c_r7_aa:"Dudas sobre telemetría externa opaca", c_r7_1p:"Open source de base china", c_r7_cp:"Comercial propietario (EE. UU.)",
+    c_r8_k:"Web Coreana (Gnuboard 5/7)", c_r8_ch:"Soporte Gnuboard 5/7 y SMTP Naver optimizado", c_r8_aa:"Requiere ajustes manuales de rewrite", c_r8_1p:"Mayor fricción por aislamiento Docker", c_r8_cp:"Enfocado en WordPress / web occidental",
     c_r2_k:"Instalación Multi-PHP", c_r2_ch:"Paquetes APT (10-20s)", c_r2_aa:"Compilación fuente (10+ min)", c_r2_1p:"Contenedores", c_r2_cp:"EasyApache",
     c_r3_k:"Apps Multi-Lenguaje", c_r3_ch:"Presets Rust/Python/Node/PHP", c_r3_aa:"Requiere plugins extra", c_r3_1p:"Basado en Docker", c_r3_cp:"Enfocado en PHP",
     c_r4_k:"Gestión de DB", c_r4_ch:"Estudio DB Integrado (Sin phpMyAdmin)", c_r4_aa:"Requiere phpMyAdmin", c_r4_1p:"Contenedor adicional", c_r4_cp:"phpMyAdmin incluido",
     c_r5_k:"Idiomas y Transparencia", c_r5_ch:"5 Idiomas / Código Abierto", c_r5_aa:"Traducciones parciales", c_r5_1p:"Base china / Traducido", c_r5_cp:"Inglés / Propietario",
-    c_r6_k:"Licencia y Costo", c_r6_ch:"MIT Open Source (Open-Core)", c_r6_aa:"Freemium + Plugins pagos", c_r6_1p:"Freemium + Edición PRO", c_r6_cp:"Suscripción mensual"
+    c_r6_k:"Licencia y Costo", c_r6_ch:"MIT Open Source (Open-Core)", c_r6_aa:"Freemium + Plugins pagos", c_r6_1p:"Freemium + Edición PRO", c_r6_cp:"Suscripción mensual ($32.99/mes+)",
+    pro_sub:"Gestión Multi-Servidor · Backup Remoto S3/WebDAV · Doctor IA · Rollback Git · Dieta de Disco",
+    pro_m_desc:"Suscripción mensual · Envío instantáneo de clave EdDSA por correo",
+    pro_email_ph:"Ingresa tu correo para recibir la licencia",
+    pro_m_btn:"💳 Iniciar Monthly (Polar Sandbox)",
+    pro_rec:"Recomendado",
+    pro_y_desc:"Suscripción anual · ~27% de descuento + soporte prioritario",
+    pro_y_btn:"👑 Iniciar Yearly (Polar Sandbox)",
+    ev_badge:"🎁 EVENTO PRO FIN DE AÑO · Pro gratis hasta el 31 de dic",
+    ev_title:"¡Consigue una licencia CHost Pro GRATIS solicitándola antes del 31 de diciembre! (Sin reseña)",
+    ev_desc:"Cualquier desarrollador que pruebe CHost en un VPS de 1-2GB puede solicitar en el foro hasta el 31 de dic una <strong>licencia CHost Pro gratuita</strong> sin condiciones.",
+    ev_apply_btn:"👑 Solicitar Pro Gratis (hasta 31/12)"
   }
 };
+
+function toggleMobileNav(force) {
+  const nav = document.getElementById('nav-links');
+  const btn = document.getElementById('nav-toggle');
+  if (!nav || !btn) return;
+  const open = typeof force === 'boolean' ? force : !nav.classList.contains('open');
+  nav.classList.toggle('open', open);
+  btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+}
 
 let curLang = localStorage.getItem('chost_lang') || 'ko';
 function setLang(lang) {
   if (!I18N[lang]) lang = 'ko';
   curLang = lang;
   localStorage.setItem('chost_lang', lang);
-  document.getElementById('lang-select').value = lang;
+  document.documentElement.lang = lang;
+  const desk = document.getElementById('lang-select');
+  const mob = document.getElementById('lang-select-mobile');
+  if (desk) desk.value = lang;
+  if (mob) mob.value = lang;
   const dict = I18N[lang];
   document.querySelectorAll('[data-i18n]').forEach(el => {
     const k = el.getAttribute('data-i18n');
     if (dict[k]) el.innerHTML = dict[k];
   });
+  document.querySelectorAll('[data-i18n-placeholder]').forEach(el => {
+    const k = el.getAttribute('data-i18n-placeholder');
+    if (dict[k]) el.setAttribute('placeholder', dict[k]);
+  });
+  document.querySelectorAll('[data-i18n-alt]').forEach(el => {
+    const k = el.getAttribute('data-i18n-alt');
+    if (dict[k]) el.setAttribute('alt', dict[k]);
+  });
 }
 function copyCmd() {}
 setLang(curLang);
+
+(function propagateUtm() {
+  const params = new URLSearchParams(window.location.search);
+  let utm = (params.get('utm_source') || '').trim();
+  if (utm) {
+    try { localStorage.setItem('chost_utm_source', utm); } catch (e) {}
+  } else {
+    try { utm = (localStorage.getItem('chost_utm_source') || '').trim(); } catch (e) {}
+  }
+  if (!utm) return;
+  document.querySelectorAll('a[href*="forum.cmake.work/board/pro_apply"]').forEach(a => {
+    try {
+      const u = new URL(a.href);
+      if (!u.searchParams.get('utm_source')) {
+        u.searchParams.set('utm_source', utm);
+        a.href = u.toString();
+      }
+    } catch (e) {}
+  });
+})();
 </script>
 </body>
 </html>

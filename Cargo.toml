@@ -1,6 +1,6 @@
 [package]
 name = "chost"
-version = "0.1.67"
+version = "0.1.68"
 edition = "2021"
 license = "MIT"
 description = "CHost - Lightweight Korean Modern Web Server Management Panel in Rust"
