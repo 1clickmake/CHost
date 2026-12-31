@@ -1580,6 +1580,17 @@
         </section>
 
         <section id="tab-security" class="hidden">
+          <div class="card" style="margin-bottom:14px">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;flex-wrap:wrap;gap:8px">
+              <div>
+                <h3 style="margin:0;font-size:15px">🛡️ 원클릭 웹셸 검사 (<code>/www/wwwroot/*</code>)</h3>
+                <div style="font-size:12px;color:var(--muted);margin-top:4px">상시 데몬 없이 버튼 클릭 시에만 1회 스캔하며, 자동 삭제 없이 관리자 확인 후 격리·삭제합니다.</div>
+              </div>
+              <button id="ws-scan-btn" class="btn btn-primary btn-sm" onclick="runWebshellScan()">🔍 지금 1회 스캔</button>
+            </div>
+            <div id="ws-scan-meta" style="font-size:12px;color:var(--muted);margin-bottom:8px"></div>
+            <div id="ws-scan-result"></div>
+          </div>
           <div class="card">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;flex-wrap:wrap;gap:8px">
               <div style="display:flex;align-items:center;gap:8px">
@@ -2130,6 +2141,58 @@ async function entryClear() {
   const r = await api('/api/security/entry', { method: 'POST', body: JSON.stringify({ path: '' }) });
   opsMsg('entry-msg', r.success, r.success ? t('entry_cleared', '✅ 보안 경로가 해제되었습니다. 기본 주소(/)로 이동합니다...') : (r.error || 'Failed'));
   if (r.success) setTimeout(() => { location.href = '/'; }, 1500);
+}
+async function runWebshellScan() {
+  const btn = document.getElementById('ws-scan-btn');
+  const meta = document.getElementById('ws-scan-meta');
+  const box = document.getElementById('ws-scan-result');
+  if (btn) { btn.disabled = true; btn.textContent = '⏳ 스캔 중...'; }
+  if (meta) meta.textContent = '';
+  if (box) box.innerHTML = '';
+  try {
+    const r = await api('/api/security/webshell-scan', { method: 'POST', body: '{}' });
+    if (!r || !r.success) {
+      if (box) box.innerHTML = `<div style="color:#f87171;font-size:12px">❌ 스캔 실패: ${escAttr((r && r.error) || 'error')}</div>`;
+      return;
+    }
+    const list = r.findings || [];
+    if (meta) meta.innerHTML = `대상: <code>${escAttr(r.scan_root)}</code> · 총 스캔: <strong>${r.scanned_files}개</strong> · 의심 파일: <strong style="color:${list.length ? '#f87171' : '#4ade80'}">${list.length}건</strong>`;
+    if (!list.length) {
+      if (box) box.innerHTML = '<div style="padding:14px;text-align:center;color:#4ade80;font-size:13px;font-weight:700">✅ 의심 파일이 발견되지 않았습니다.</div>';
+      return;
+    }
+    let rows = list.map(f => {
+      const dt = f.modified_ts ? new Date(f.modified_ts * 1000).toLocaleString() : '-';
+      const pEnc = encodeURIComponent(f.path);
+      return `<tr>
+        <td><code style="font-size:11px;word-break:break-all">${escAttr(f.path)}</code></td>
+        <td style="color:#f87171;font-size:12px;font-weight:700">${escAttr(f.reason)}</td>
+        <td style="font-size:12px">${f.size} B</td>
+        <td style="font-size:11px">${escAttr(dt)}</td>
+        <td><code style="font-size:11px;word-break:break-all">${escAttr(f.preview || '-')}</code></td>
+        <td style="white-space:nowrap">
+          <button class="btn btn-sm" onclick="wsAction(decodeURIComponent('${pEnc}'),'quarantine')">격리</button>
+          <button class="btn btn-sm" style="color:#f87171" onclick="wsAction(decodeURIComponent('${pEnc}'),'delete')">삭제</button>
+        </td>
+      </tr>`;
+    }).join('');
+    if (box) box.innerHTML = `<div style="overflow-x:auto"><table><thead><tr><th>파일 경로</th><th>탐지 사유</th><th>크기</th><th>수정일</th><th>미리보기</th><th>관리</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = '🔍 지금 1회 스캔'; }
+  }
+}
+async function wsAction(path, action) {
+  const msg = action === 'quarantine'
+    ? '이 파일을 /var/backups/chost_quarantine 폴더로 격리하시겠습니까?\n\n' + path
+    : '정말 영구 삭제하시겠습니까? 복구할 수 없습니다.\n\n' + path;
+  if (!confirm(msg)) return;
+  const r = await api('/api/security/webshell-action', { method: 'POST', body: JSON.stringify({ path, action }) });
+  if (r && r.success) {
+    alert(r.message || '완료');
+    runWebshellScan();
+  } else {
+    alert('실패: ' + ((r && r.error) || 'error'));
+  }
 }
 let _dashSitesTs = 0;
 async function loadDashSites(force) {

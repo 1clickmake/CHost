@@ -3577,6 +3577,222 @@ async fn handle_entry_save(
     resp
 }
 
+#[derive(Deserialize)]
+struct WebshellActionReq {
+    path: String,
+    action: String,
+}
+
+fn is_upload_like_dir(path_lower: &str) -> bool {
+    ["/data/", "/uploads/", "/upload/", "/files/", "/images/", "/img/", "/attach/"]
+        .iter()
+        .any(|seg| path_lower.contains(seg))
+}
+
+fn detect_webshell_pattern(content: &str) -> Option<&'static str> {
+    let lower = content.to_ascii_lowercase();
+    let patterns = [
+        ("eval(", "eval("),
+        ("shell_exec(", "shell_exec("),
+        ("system(", "system("),
+        ("passthru(", "passthru("),
+        ("proc_open(", "proc_open("),
+        ("popen(", "popen("),
+        ("gzinflate(", "gzinflate("),
+        ("assert($_", "assert($_"),
+    ];
+    for (pat, label) in patterns {
+        if let Some(pos) = lower.find(pat) {
+            if pat == "eval(" || pat == "system(" {
+                // Avoid matching benign words like "interval(" or "filesystem("
+                if pos > 0 {
+                    let prev = lower.as_bytes()[pos - 1];
+                    if prev.is_ascii_alphanumeric() || prev == b'_' {
+                        continue;
+                    }
+                }
+            }
+            return Some(label);
+        }
+    }
+    if lower.contains("base64_decode(") && (lower.contains("eval") || lower.contains("$_")) {
+        return Some("base64_decode + eval/$_");
+    }
+    None
+}
+
+fn scan_dir_webshells(
+    dir: &std::path::Path,
+    scanned_files: &mut usize,
+    findings: &mut Vec<serde_json::Value>,
+) {
+    if findings.len() >= 200 {
+        return;
+    }
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        if findings.len() >= 200 {
+            break;
+        }
+        let path = entry.path();
+        let name = entry.file_name().to_string_lossy().to_string();
+        if path.is_dir() {
+            if matches!(
+                name.as_str(),
+                "node_modules" | ".git" | "target" | "vendor" | ".quarantine" | "chost_quarantine"
+            ) {
+                continue;
+            }
+            scan_dir_webshells(&path, scanned_files, findings);
+            continue;
+        }
+        if !path.is_file() {
+            continue;
+        }
+        *scanned_files += 1;
+        let path_str = path.to_string_lossy().replace('\\', "/");
+        let path_lower = path_str.to_ascii_lowercase();
+        let ext = path
+            .extension()
+            .and_then(|e| e.to_str())
+            .map(|e| e.to_ascii_lowercase())
+            .unwrap_or_default();
+
+        let is_exec_ext = matches!(
+            ext.as_str(),
+            "php" | "phtml" | "php3" | "php4" | "php5" | "php7" | "phar" | "sh" | "cgi" | "pl"
+        );
+        let in_upload = is_upload_like_dir(&path_lower);
+
+        let Ok(meta) = entry.metadata() else { continue };
+        let size = meta.len();
+        let modified = meta
+            .modified()
+            .ok()
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+
+        let mut reasons: Vec<String> = Vec::new();
+        let mut preview = String::new();
+
+        if in_upload && is_exec_ext {
+            reasons.push(format!("업로드 폴더 내 실행 확장자 (.{})", ext));
+        }
+
+        if (is_exec_ext || in_upload) && size > 0 && size <= 1_048_576 {
+            if let Ok(bytes) = std::fs::read(&path) {
+                let text = String::from_utf8_lossy(&bytes);
+                if let Some(pat) = detect_webshell_pattern(&text) {
+                    reasons.push(format!("위험 함수 패턴 ({})", pat));
+                    let lower = text.to_ascii_lowercase();
+                    if let Some(pos) = lower.find(&pat.split(' ').next().unwrap_or(pat)) {
+                        let start = text[..pos].rfind('\n').map(|i| i + 1).unwrap_or(0);
+                        let end = text[pos..].find('\n').map(|i| pos + i).unwrap_or(text.len());
+                        preview = text[start..end].trim().chars().take(160).collect();
+                    }
+                }
+            }
+        }
+
+        if !reasons.is_empty() {
+            if preview.is_empty() && size > 0 && size <= 65_536 {
+                if let Ok(bytes) = std::fs::read(&path) {
+                    let text = String::from_utf8_lossy(&bytes);
+                    preview = text.lines().next().unwrap_or("").trim().chars().take(160).collect();
+                }
+            }
+            findings.push(json!({
+                "path": path_str,
+                "reason": reasons.join(", "),
+                "size": size,
+                "modified_ts": modified,
+                "preview": preview,
+            }));
+        }
+    }
+}
+
+async fn handle_webshell_scan(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+) -> Response {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    let root = std::path::Path::new("/www/wwwroot");
+    let mut scanned_files = 0_usize;
+    let mut findings: Vec<serde_json::Value> = Vec::new();
+    let scan_root_str = if root.is_dir() {
+        scan_dir_webshells(root, &mut scanned_files, &mut findings);
+        "/www/wwwroot".to_string()
+    } else {
+        "N/A (/www/wwwroot 없음)".to_string()
+    };
+    state.db.log_audit(
+        "admin",
+        "WEBSHELL_SCAN",
+        &scan_root_str,
+        &format!("files={}, findings={}", scanned_files, findings.len()),
+    );
+    Json(json!({
+        "success": true,
+        "scan_root": scan_root_str,
+        "scanned_files": scanned_files,
+        "findings": findings,
+    }))
+    .into_response()
+}
+
+async fn handle_webshell_action(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Json(req): Json<WebshellActionReq>,
+) -> Response {
+    if !is_authed(&state, &headers) {
+        return unauthorized();
+    }
+    let base = match std::fs::canonicalize("/www/wwwroot") {
+        Ok(b) => b,
+        Err(_) => return bad_req("/www/wwwroot 경로를 찾을 수 없습니다."),
+    };
+    let target = match std::fs::canonicalize(req.path.trim()) {
+        Ok(t) => t,
+        Err(_) => return bad_req("대상 파일을 찾을 수 없습니다."),
+    };
+    if !target.starts_with(&base) || !target.is_file() {
+        return bad_req("허용된 /www/wwwroot 내부 파일만 처리할 수 있습니다.");
+    }
+    let target_str = target.to_string_lossy().to_string();
+    match req.action.as_str() {
+        "quarantine" => {
+            let qdir = std::path::Path::new("/var/backups/chost_quarantine");
+            let _ = std::fs::create_dir_all(qdir);
+            let fname = target.file_name().and_then(|s| s.to_str()).unwrap_or("file");
+            let ts = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_secs();
+            let dest = qdir.join(format!("{}_{}.quarantined", ts, fname));
+            if let Err(e) = std::fs::rename(&target, &dest) {
+                return bad_req(&format!("격리 실패: {}", e));
+            }
+            state.db.log_audit("admin", "WEBSHELL_QUARANTINE", &target_str, &dest.to_string_lossy());
+            Json(json!({ "success": true, "message": format!("격리 완료: {}", dest.to_string_lossy()) })).into_response()
+        }
+        "delete" => {
+            if let Err(e) = std::fs::remove_file(&target) {
+                return bad_req(&format!("삭제 실패: {}", e));
+            }
+            state.db.log_audit("admin", "WEBSHELL_DELETE", &target_str, "deleted by admin");
+            Json(json!({ "success": true, "message": "삭제 완료" })).into_response()
+        }
+        _ => bad_req("지원하지 않는 작업입니다."),
+    }
+}
+
 fn bad_req(msg: &str) -> Response {
     (StatusCode::BAD_REQUEST, Json(json!({ "success": false, "error": msg }))).into_response()
 }
@@ -8182,6 +8398,8 @@ async fn main() {
     .route("/api/security/2fa/disable", post(handle_totp_disable))
     .route("/api/security/whitelist", post(handle_whitelist_save))
     .route("/api/security/entry", post(handle_entry_save))
+    .route("/api/security/webshell-scan", post(handle_webshell_scan))
+    .route("/api/security/webshell-action", post(handle_webshell_action))
     .route("/api/db/mariadb/csv", get(handle_maria_csv))
     .route("/api/db/mariadb/users", get(handle_maria_users))
     .route("/api/db/mariadb/create", post(handle_maria_create))
