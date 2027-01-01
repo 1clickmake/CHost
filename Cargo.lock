@@ -258,7 +258,7 @@ dependencies = [
 
 [[package]]
 name = "chost"
-version = "0.1.68"
+version = "0.1.69"
 dependencies = [
  "argon2",
  "axum",
